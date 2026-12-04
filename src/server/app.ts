@@ -1,0 +1,99 @@
+import path from "node:path";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { AppConfig } from "./config/index.js";
+import { BrowserSessionManager } from "./browser/index.js";
+import { OperationScheduler } from "./execution/index.js";
+import { startHttpServer, loadOrCreateMcpToken, randomToken, type RunningHttpServer } from "./http/index.js";
+import { createMcpEndpoint, type McpEndpoint } from "./mcp/endpoint.js";
+import { SERVER_INSTRUCTIONS } from "./mcp/instructions.js";
+import { registerTools } from "./mcp/tools/index.js";
+
+export const APP_VERSION = "0.1.0";
+
+export interface AppOptions {
+  config: AppConfig;
+  uiDir: string;
+  resourcesDir: string;
+  log?: (msg: string) => void;
+}
+
+/**
+ * The single, independently running local application: MCP endpoint, local API, bundled UI,
+ * browser sessions and run state in one Node.js process (§2). Only shutdown() performs final cleanup.
+ */
+export class App {
+  readonly config: AppConfig;
+  readonly scheduler: OperationScheduler;
+  readonly sessions: BrowserSessionManager;
+  readonly uiSecret = randomToken();
+  readonly mcpToken: string;
+  readonly mcpTokenFile: string;
+  http?: RunningHttpServer;
+  mcp?: McpEndpoint;
+  private stopping?: Promise<void>;
+  readonly log: (msg: string) => void;
+
+  constructor(readonly opts: AppOptions) {
+    this.config = opts.config;
+    this.log = opts.log ?? ((m) => process.stderr.write(`[browser-testing] ${m}\n`));
+    this.scheduler = new OperationScheduler({
+      log: this.log,
+      onStuck: async (spec) => {
+        // Controlled recovery: an operation that never settled leaves its session unreliable.
+        if (spec.sessionId && this.sessions.has(spec.sessionId)) await this.sessions.close(spec.sessionId);
+      },
+    });
+    this.sessions = new BrowserSessionManager(this.config, { log: this.log });
+    const tok = loadOrCreateMcpToken(this.config.dataDir);
+    this.mcpToken = tok.token;
+    this.mcpTokenFile = tok.file;
+  }
+
+  createMcpServer(clientSessionId: () => string | undefined): McpServer {
+    const server = new McpServer({ name: "browser-testing", version: APP_VERSION }, { instructions: SERVER_INSTRUCTIONS });
+    registerTools(server, { app: this, clientSessionId });
+    return server;
+  }
+
+  get url(): string {
+    if (!this.http) throw new Error("app not started");
+    return this.http.url;
+  }
+
+  get mcpUrl(): string {
+    return `${this.url}mcp`;
+  }
+
+  async start(): Promise<void> {
+    this.mcp = createMcpEndpoint({
+      createServer: (id) => this.createMcpServer(id),
+      onClientConnected: (id) => this.log(`MCP client connected (${id.slice(0, 8)})`),
+      onClientClosed: (id) => this.log(`MCP client disconnected (${id.slice(0, 8)})`),
+      log: this.log,
+    });
+    this.http = await startHttpServer({
+      host: this.config.server.host,
+      port: this.config.server.port,
+      uiDir: this.opts.uiDir,
+      uiSecret: this.uiSecret,
+      mcpToken: this.mcpToken,
+      mcpRouter: this.mcp.router,
+      log: this.log,
+    });
+  }
+
+  /** Explicit application shutdown: reject new work, settle operations, close browsers, stop HTTP. */
+  shutdown(): Promise<void> {
+    this.stopping ??= (async () => {
+      await this.scheduler.shutdown(this.config.timeouts.operationMs);
+      await this.sessions.shutdown();
+      await this.mcp?.closeAll();
+      await this.http?.close();
+    })();
+    return this.stopping;
+  }
+}
+
+export function defaultDirs(packageRoot: string): { uiDir: string; resourcesDir: string } {
+  return { uiDir: path.join(packageRoot, "dist/ui"), resourcesDir: path.join(packageRoot, "resources") };
+}
