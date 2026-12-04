@@ -1,0 +1,154 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { Locator, Page } from "playwright";
+import { z } from "zod";
+import { describeTarget, TargetSchema, type Target } from "../../browser/index.js";
+import { safeUrlForLog, truncate } from "../../security/index.js";
+import { defineTool, execute, ToolError, type ToolDeps } from "./runtime.js";
+import { pageArg, runArg, sessionArg } from "./common.js";
+import { resolvePage, resolveTarget } from "./pageOps.js";
+
+const CHECKS = ["visible", "hidden", "enabled", "disabled", "checked", "unchecked", "text", "exactText", "value", "count", "url", "title"] as const;
+type Check = (typeof CHECKS)[number];
+
+interface Evaluation {
+  pass: boolean;
+  actual: string;
+}
+
+async function evaluate(page: Page, loc: Locator | undefined, check: Check, expected: string | number | undefined): Promise<Evaluation> {
+  const exp = expected === undefined ? "" : String(expected);
+  const first = loc?.first();
+  switch (check) {
+    case "url": {
+      const url = page.url();
+      return { pass: url.includes(exp), actual: safeUrlForLog(url) };
+    }
+    case "title": {
+      const t = await page.title();
+      return { pass: t.includes(exp), actual: t };
+    }
+    case "count": {
+      const n = await loc!.count();
+      return { pass: n === Number(expected), actual: String(n) };
+    }
+    case "hidden": {
+      const v = (await loc!.count()) > 0 && (await first!.isVisible());
+      return { pass: !v, actual: v ? "visible" : "hidden" };
+    }
+    default: {
+      if ((await loc!.count()) === 0) return { pass: false, actual: "element not found" };
+      if (check === "visible") {
+        const v = await first!.isVisible();
+        return { pass: v, actual: v ? "visible" : "hidden" };
+      }
+      if (check === "enabled" || check === "disabled") {
+        const e = await first!.isEnabled();
+        return { pass: check === "enabled" ? e : !e, actual: e ? "enabled" : "disabled" };
+      }
+      if (check === "checked" || check === "unchecked") {
+        const c = await first!.isChecked();
+        return { pass: check === "checked" ? c : !c, actual: c ? "checked" : "unchecked" };
+      }
+      if (check === "value") {
+        const v = await first!.inputValue();
+        return { pass: v === exp, actual: v };
+      }
+      const text = ((await first!.innerText()) ?? "").replace(/\s+/g, " ").trim();
+      return { pass: check === "exactText" ? text === exp.trim() : text.includes(exp), actual: text };
+    }
+  }
+}
+
+function needsTarget(check: Check): boolean {
+  return check !== "url" && check !== "title";
+}
+
+/** Polls with auto-waiting semantics until the condition holds or the bounded timeout elapses. */
+async function poll(page: Page, loc: Locator | undefined, check: Check, expected: string | number | undefined, timeoutMs: number): Promise<Evaluation & { waitedMs: number }> {
+  const start = Date.now();
+  let last: Evaluation = { pass: false, actual: "" };
+  for (;;) {
+    try {
+      last = await evaluate(page, loc, check, expected);
+    } catch (e) {
+      last = { pass: false, actual: (e as Error).message.split("\n")[0] ?? "error" };
+    }
+    if (last.pass || Date.now() - start >= timeoutMs) return { ...last, waitedMs: Date.now() - start };
+    await page.waitForTimeout(Math.min(150, Math.max(0, timeoutMs - (Date.now() - start))));
+  }
+}
+
+export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
+  const { app } = deps;
+  const cap = () => app.config.timeouts.actionMs * 6;
+  const shape = {
+    run: runArg,
+    sessionId: sessionArg,
+    pageId: pageArg,
+    check: z.enum(CHECKS).describe("visible|hidden|enabled|disabled|checked|unchecked|text (contains)|exactText|value|count need a target; url/title check the page (contains)."),
+    target: TargetSchema.optional(),
+    expected: z.union([z.string().max(500), z.number()]).optional().describe("Expected text/value/count/url fragment/title fragment."),
+    timeoutMs: z.number().int().min(0).max(120_000).optional(),
+  };
+  const validate = (a: { check: Check; target?: Target | undefined; expected?: unknown }) => {
+    if (needsTarget(a.check) && !a.target) throw new ToolError(`check '${a.check}' needs a target`, "ERROR", "INVALID_ARGS");
+    if (["text", "exactText", "value", "count", "url", "title"].includes(a.check) && a.expected === undefined) throw new ToolError(`check '${a.check}' needs expected`, "ERROR", "INVALID_ARGS");
+  };
+  const describe = (a: { check: Check; target?: Target | undefined; expected?: unknown }) =>
+    `${a.target ? `${describeTarget(a.target)} ` : ""}${a.check}${a.expected !== undefined ? ` ${JSON.stringify(a.expected)}` : ""}`;
+
+  defineTool(
+    server,
+    "browser_assert",
+    "Verify one expected condition with bounded auto-waiting. Returns OK (passed) or FAILED with expected vs actual. Use this — not action success — as evidence for a requirement.",
+    shape,
+    async (a) => {
+      validate(a);
+      const timeoutMs = Math.min(a.timeoutMs ?? app.config.timeouts.actionMs, cap());
+      return execute(deps, {
+        tool: "browser_assert",
+        kind: "observation",
+        ...(a.run ? { runId: a.run } : {}),
+        sessionId: a.sessionId,
+        pageId: a.pageId ?? "p1",
+        timeoutMs: timeoutMs + 10_000,
+        run: async () => {
+          const tracked = resolvePage(app, a.sessionId, a.pageId);
+          const loc = a.target ? await resolveTarget(app, a.sessionId, tracked, a.target) : undefined;
+          return poll(tracked.page, loc, a.check, a.expected, timeoutMs);
+        },
+        ok: (v) =>
+          v.pass
+            ? { passed: true }
+            : { status: "FAILED", passed: false, expected: truncate(describe(a), 300), actual: truncate(v.actual, 300) },
+        summary: (v, st) => `assert ${describe(a)} [${a.sessionId}/${a.pageId ?? "p1"}]: ${v && !v.pass ? "FAILED" : st}${v && !v.pass ? ` (actual ${truncate(v.actual, 120)})` : ""}`,
+      });
+    },
+  );
+
+  defineTool(
+    server,
+    "browser_wait_for",
+    "Wait (bounded) until one condition holds, e.g. after an asynchronous action. Returns OK or TIMEOUT with the last observed value; this is not an assertion verdict.",
+    shape,
+    async (a) => {
+      validate(a);
+      const timeoutMs = Math.min(a.timeoutMs ?? app.config.timeouts.actionMs, cap());
+      return execute(deps, {
+        tool: "browser_wait_for",
+        kind: "observation",
+        ...(a.run ? { runId: a.run } : {}),
+        sessionId: a.sessionId,
+        pageId: a.pageId ?? "p1",
+        timeoutMs: timeoutMs + 10_000,
+        run: async () => {
+          const tracked = resolvePage(app, a.sessionId, a.pageId);
+          const loc = a.target ? await resolveTarget(app, a.sessionId, tracked, a.target) : undefined;
+          return poll(tracked.page, loc, a.check, a.expected, timeoutMs);
+        },
+        ok: (v) => (v.pass ? { waitedMs: v.waitedMs } : { status: "TIMEOUT", error: `condition not met within ${timeoutMs} ms`, actual: truncate(v.actual, 300) }),
+        summary: (v, st) => `wait for ${describe(a)}: ${v && !v.pass ? "TIMEOUT" : st}`,
+      });
+    },
+  );
+}

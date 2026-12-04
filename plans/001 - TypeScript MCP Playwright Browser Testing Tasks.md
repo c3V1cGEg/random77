@@ -67,7 +67,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: each tool tested against the fixture app; disallowed domain rejected.
 - [x] **T20** `browser_snapshot`: ARIA-snapshot-based, scoped (page or component), bounded output with explicit truncation/continuation; optional element references scoped to session+page, invalidated after relevant page changes, cross-session/stale refs rejected.
   Done when: tests cover scoping, truncation indicator, stale and cross-session rejection.
-- [ ] **T21** `browser_wait_for` and `browser_assert` using Playwright auto-waiting/assertions with bounded, configurable timeouts; assertion results are distinct from action success.
+- [x] **T21** `browser_wait_for` and `browser_assert` using Playwright auto-waiting/assertions with bounded, configurable timeouts; assertion results are distinct from action success.
   Done when: pass and fail assertions return correct structured results.
 - [ ] **T22** Evidence tools: `browser_screenshot` (stored in run artifacts, returns relative path, not base64 by default), `browser_console_logs`, `browser_network_errors` (sanitized, bounded, on demand), `browser_upload_file` (approved directory only).
   Done when: artifacts written in the run dir; upload outside approved dir rejected.
