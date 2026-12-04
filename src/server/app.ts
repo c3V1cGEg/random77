@@ -17,6 +17,8 @@ export interface AppOptions {
   config: AppConfig;
   uiDir: string;
   resourcesDir: string;
+  /** Response limit for get_testing_skill bundles (default DEFAULT_MAX_BUNDLE_BYTES). */
+  maxSkillBundleBytes?: number;
   log?: (msg: string) => void;
 }
 
