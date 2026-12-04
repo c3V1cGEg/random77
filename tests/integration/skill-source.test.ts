@@ -1,0 +1,73 @@
+import fs from "node:fs";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { App } from "../../src/server/app.js";
+import { connectClient, startTestApp, type TestClient } from "../helpers/app.js";
+
+const ROOT = path.resolve("resources/skills/browser-testing");
+const PLAN = path.resolve("plans/001 - TypeScript MCP Playwright Browser Testing Implementation Plan.md");
+/** Tools the skill names that are scheduled for later milestones (multi-session, focus, distribution). */
+const NOT_YET_IMPLEMENTED = new Set(["browser_switch", "browser_focus", "get_testing_skill"]);
+
+function walk(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+}
+
+/** Expands shorthand like `test_run_start/list/attach` into full tool names. */
+function toolNames(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/\b((?:browser|test_run|get)_[a-z_]+)((?:\/[a-z_]+)*)/g)) {
+    const first = m[1]!;
+    out.push(first);
+    const prefix = first.startsWith("test_run_") ? "test_run_" : first.startsWith("browser_") ? "browser_" : "";
+    for (const rest of (m[2] ?? "").split("/").filter(Boolean)) out.push(prefix + rest);
+  }
+  return out;
+}
+
+describe("skill source tree", () => {
+  let app: App;
+  let c: TestClient;
+  beforeAll(async () => {
+    app = await startTestApp();
+    c = await connectClient(app, undefined, { run: false });
+  });
+  afterAll(async () => {
+    await c.close();
+    await app.shutdown();
+  });
+
+  it("contains exactly the files of the plan manifest", () => {
+    const plan = fs.readFileSync(PLAN, "utf8");
+    const section = plan.slice(plan.indexOf("## File manifest"), plan.indexOf("## SKILL.md"));
+    const manifest = [...section.matchAll(/^- `([^`]+)`$/gm)].map((m) => m[1]!);
+    expect(manifest).toHaveLength(20);
+    const files = walk(ROOT).map((f) => path.relative(ROOT, f).split(path.sep).join("/"));
+    expect(files.sort()).toEqual([...manifest].sort());
+    for (const f of files) {
+      const body = fs.readFileSync(path.join(ROOT, f), "utf8");
+      expect(body.endsWith("\n") && !body.endsWith("\n\n"), f).toBe(true);
+      expect(body.includes("\r"), f).toBe(false);
+      expect(/^(BEGIN|END) FILE:/m.test(body), f).toBe(false);
+    }
+  });
+
+  it("has valid skill frontmatter with a semantic version", () => {
+    const skill = fs.readFileSync(path.join(ROOT, "SKILL.md"), "utf8");
+    const fm = /^---\n([\s\S]*?)\n---\n/.exec(skill)![1]!;
+    expect(fm).toMatch(/^name: browser-testing$/m);
+    expect(fm).toMatch(/^description: .{20,1024}$/m);
+    expect(fm).toMatch(/^ {2}version: "\d+\.\d+\.\d+"$/m);
+  });
+
+  it("references only tools the server implements (or has scheduled)", async () => {
+    const { tools } = await c.client.listTools();
+    const server = new Set(tools.map((t) => t.name));
+    const used = new Set(walk(ROOT).flatMap((f) => toolNames(fs.readFileSync(f, "utf8"))));
+    const unknown = [...used].filter((n) => !server.has(n) && !NOT_YET_IMPLEMENTED.has(n));
+    expect(unknown).toEqual([]);
+    for (const n of NOT_YET_IMPLEMENTED) if (server.has(n)) throw new Error(`${n} is implemented now; remove it from NOT_YET_IMPLEMENTED`);
+    // The run-coordination and reporting tools are all documented.
+    for (const n of [...server].filter((x) => x.startsWith("test_run_"))) expect(used, n).toContain(n);
+  });
+});

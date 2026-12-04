@@ -1,0 +1,9 @@
+# Evidence and reporting
+
+Keep the server's persisted chronological timeline as the source of truth. Store all artifacts in the approved run directory: plan.md, run.json, steps.jsonl, screenshots/, logs/, optional traces/, optional report.md. Do not overwrite prior runs. Use stable suite/run/case/step identifiers, ordered event sequences, timestamps, actor, session, role and tab where applicable. Link files by relative path. Record action intent and observed behavior separately; persist meaningful events as they occur.
+
+Result meanings: PASS = all required assertions verified; FAIL = observed mismatch against an established expectation; BLOCKED = prerequisite/control/technical uncertainty prevents verification; SKIPPED = intentionally excluded with reason; NOT_RUN = planned but not executed. Do not count blocked or skipped cases as passed. Separate tool errors from application defects. Record uncertain expectations as observations, not confirmed bugs.
+
+Collect screenshots for significant results, failures and manual checkpoints when permitted. Include only relevant sanitized console/network errors and reproducible details. Never record passwords, tokens, authentication storage or unapproved personal data. Redact before persistence where possible; omit unsafe evidence rather than claim it is sanitized.
+
+At completion, show a compact status/count summary and actual run URL. Ask if a detailed report is wanted unless preference is known. When requested, produce report.md with test_run_report (json=true adds report.json) using recorded evidence, with actual steps, expected versus observed outcomes, notes, manual intervention, instruction acknowledgments, plan revisions, limitations, cleanup and evidence links. If declined, keep all underlying evidence; reporting can be requested later without rerunning. Do not claim a file exists until its write is confirmed.

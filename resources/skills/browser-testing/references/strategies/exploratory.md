@@ -1,0 +1,3 @@
+# Exploratory testing
+
+Use for incomplete requirements, unfamiliar functionality or suspected unexpected behavior. Define a bounded charter, scope, time or effort limit, risks and stop conditions. Explore purposeful variations of user flows, states and inputs; capture observations and potential defects with reproducible steps. Verify suspected defects against known expectations or clearly mark them as questions. Avoid random destructive clicks, uncontrolled scope expansion and repeated unnecessary screenshots. Pause for authorization before entering a new risk area. Summarize what was explored, findings, limitations and follow-up cases.

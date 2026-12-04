@@ -1,0 +1,3 @@
+# Risk-based testing
+
+Use to prioritize scope, especially for larger tasks or limited time. Identify likely impact and likelihood qualitatively (high/medium/low), including data integrity, permissions, core workflows, changed dependencies and reversibility. Choose the smallest useful set of strategies and cases that covers critical acceptance criteria and high-risk areas first. Explain tradeoffs in the compact plan summary; record excluded or deferred coverage and rationale. Review priorities after blockers or new evidence and seek approval for material scope changes. Do not represent prioritized sampling as exhaustive verification.

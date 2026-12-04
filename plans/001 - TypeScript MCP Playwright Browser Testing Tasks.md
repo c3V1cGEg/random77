@@ -107,7 +107,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: integration test covers the full pause → manual change → resume flow.
 - [x] **T37** Report generation from persisted events: `report.md` (scope, strategies, environment, case IDs, actual ordered steps, expected vs observed, counts, defects with repro steps, notes, instructions, interventions, plan revisions, cleanup, relative evidence links), optional JSON report; planned-but-unexecuted steps separated; no reruns.
   Done when: report generated from a recorded fixture run matches its events.
-- [ ] **T38** Skill source tree: extract §14 file bodies into `resources/skills/browser-testing/` exactly; reconcile provisional tool names and arguments with the implemented schemas; bump version only per T01 rules.
+- [x] **T38** Skill source tree: extract §14 file bodies into `resources/skills/browser-testing/` exactly; reconcile provisional tool names and arguments with the implemented schemas; bump version only per T01 rules.
   Done when: every manifest file exists and tool names match the server.
 - [ ] **T39** `get_testing_skill(mode)`: `bundle` (bootstrap instructions, version, bundle ID, manifest with byte lengths + SHA-256 from actual bytes, unique BEGIN/END FILE markers, completion marker) and `version` modes; explicit failure instead of silent truncation; verify size limits in Claude Code.
   Done when: bundle round-trips byte-exact through a reference parser.

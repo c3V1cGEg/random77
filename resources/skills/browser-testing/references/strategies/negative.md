@@ -1,0 +1,3 @@
+# Negative testing
+
+Use when validation, invalid state transitions, failed submissions or rejected operations matter. Derive expected rejection from acceptance criteria or established rules; avoid guessing. Change one relevant condition at a time using safe invalid or missing values, duplicates or prohibited transitions. Verify the meaningful rejection and that prohibited side effects did not occur; check unchanged record state where possible. Restore valid data before dependent cases. Do not perform unapproved security attacks, excessive requests or production destructive tests. Log the invalid input class, expected error, actual result and state evidence.

@@ -1,0 +1,27 @@
+# Test report
+
+Suite / run: [actual IDs]
+Task, environment, skill version and approved plan revision: [actual]
+Run start/end/status: [actual]
+Summary: [pass/fail/blocked/skipped/not-run counts]
+Coverage and limitations: [verified and untested scope]
+
+| Case ID | Expected | Observed | Result | Evidence |
+|---|---|---|---|---|
+| [ID] | [expectation] | [observation] | [status] | [relative link] |
+
+## Actual execution timeline
+
+[Chronological actual steps, actor, role/session/tab, assertions, notes and evidence. Separate planned steps not executed.]
+
+## Defects and blocked cases
+
+[Reproduction, expected/observed, impact, evidence and uncertainty.]
+
+## Human interventions and retests
+
+[Notes, instruction/acknowledgment status, pause/resume, changed plan and independent retest outcomes.]
+
+## Cleanup and remaining work
+
+[Actual cleanup, limitations and follow-up. Do not invent outcomes.]

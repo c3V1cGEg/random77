@@ -1,0 +1,3 @@
+# Regression testing
+
+Use after changes or defect fixes. Identify changed behavior, previously failing cases, affected dependencies, shared workflows and risk. Reproduce the original failure conditions when safe, verify the intended fix and check adjacent unchanged behavior using independent fresh data. Compare equivalent expectations and environments; note differences in data, scope or prerequisites. Never rewrite historical failed runs. A passing retest is a new observation, not proof that all regressions are absent. Prioritize high-risk flows and record untested areas. Automated replay is not required for Phase 1.

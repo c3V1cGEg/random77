@@ -1,0 +1,7 @@
+# Functional UI testing
+
+Use when a task introduces or changes a user interface, business form, data grid, search, filter, navigation or interactive component. Derive observable requirements and expected state from the task and available specifications. Identify the component types and load only relevant component references (../components/tables.md, ../components/forms.md). For other controls, derive checks for initial state, valid interactions, state transitions, disabled/loading/error/empty states, reset and persistence where applicable.
+
+Verify each relevant function independently before testing interactions. Check actual values, row sets, data types, formatting, selection, enabled/disabled conditions and resulting application state, not just that a button reacts. Use meaningful fixtures and independent expected outcomes. Distinguish display format from the underlying value; do not infer storage types solely from rendered text. If the requirement is unknown, record an observation or ask for clarification. Include negative and boundary cases when justified, and use combinatorial testing for interactions. Keep all actions within the approved scope.
+
+For every case record the component, initial state, input, action, expected outcome, observed outcome, assertion and evidence. Record untested features and limitations, including when only the visible subset of data was inspected.

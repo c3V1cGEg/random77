@@ -1,0 +1,3 @@
+# Boundary testing
+
+Identify documented or observable limits: minimum/maximum, string length, number, date/time, precision or quantity. Use values at, just below and just above the relevant boundary when meaningful; include empty/null only where the domain permits. Choose representative equivalence partitions instead of testing every value. Keep boundary inputs fixed, and record exact units, timezone and rounding rules as applicable. Verify both acceptance/rejection and resulting stored/displayed value. If the limit is unspecified, label the observation and seek confirmation rather than inventing a requirement.

@@ -37,3 +37,8 @@ The provisional names become final: `test_run_start`, `test_run_list`, `test_run
 
 ## D8 — Tab/page identity (review R3)
 `pageId` is optional everywhere; it defaults to the session's primary page (`p1`). General tab management stays deferred.
+
+## D9 — Skill source and versioning
+- The canonical skill tree lives in `resources/skills/browser-testing/`, extracted verbatim from §14 of the plan (LF line endings, one trailing newline per file); only tool names and tool-specific hints were reconciled with the implemented schemas.
+- The skill version is the `metadata.version` field in `SKILL.md`, semantic versioning: patch for wording fixes, minor for new guidance or tools, major for changed workflows or incompatible tool usage. Every change to a file in the tree that is shipped to users bumps the version; the first release is `1.0.0`.
+- Tools that the skill names but that belong to later milestones (`browser_switch`, `browser_focus`, `get_testing_skill`) are tracked in `tests/integration/skill-source.test.ts` and removed from that list when implemented.

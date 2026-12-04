@@ -1,0 +1,3 @@
+# Happy path testing
+
+Use for core acceptance criteria and normal successful workflows. Identify the expected business state and required starting conditions. Create representative valid data, follow the ordinary user journey, and assert meaningful outcomes at important transitions and after reload or navigation when persistence is required. Verify the created record, displayed status or persisted value rather than relying on a success toast alone. Cover the main route first, then relevant valid alternatives if risk justifies them. Record preconditions, steps, expected and observed state, IDs and evidence. If a prerequisite fails, preserve the failure and block dependent cases rather than pretending success.

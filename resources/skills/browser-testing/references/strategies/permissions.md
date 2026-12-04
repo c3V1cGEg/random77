@@ -1,0 +1,3 @@
+# Permission testing
+
+Use when role, ownership or access restrictions are relevant. Establish an authorized permission matrix from requirements: role, resource, action, expected allow/deny. Test allowed actions as the intended role and denied actions using approved test accounts and objects; verify visible account identity. A hidden button alone is not proof of authorization enforcement. Where explicitly authorized, test normal direct navigation to known resources through the browser and verify denial and absence of unauthorized effects. Do not bypass security controls, extract secrets or probe unrelated endpoints. Distinguish confirmed denial from login expiry or technical failure. Record both positive and negative evidence.

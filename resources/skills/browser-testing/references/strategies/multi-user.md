@@ -1,0 +1,3 @@
+# Multi-user testing
+
+Use for cross-user handoffs, approval, ownership or simultaneous visibility. Define roles, profile IDs and independent session IDs; request manual authentication as needed. Verify each visible identity before actions. Keep sessions open and explicitly target the session and primary page. Create a record as requester, capture its current run identifier, find the same record as approver, perform the authorized transition, and return to requester to assert the final state. Verify isolation and intended visibility without exposing private data. Observe stale-state behavior and refresh according to actual requirements. Avoid concurrent conflicting mutations unless explicitly in scope. Record actor, role, session, entity and evidence at each handoff.
