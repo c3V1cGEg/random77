@@ -85,7 +85,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 
 ## M5 — Runs, persistence, UI, skill and end-to-end core (§6, §7, §9, §11 Phase 4–5)
 
-- [ ] **T27** Run store (`src/server/runs/`): suites and runs with stable IDs, per-run artifact directory `test-runs/<timestamp>-<slug>-<runId>/` with `plan.md`, `run.json`, `steps.jsonl`, `screenshots/`, `logs/`, optional `traces/`; collision-safe names; incremental durable writes.
+- [x] **T27** Run store (`src/server/runs/`): suites and runs with stable IDs, per-run artifact directory `test-runs/<timestamp>-<slug>-<runId>/` with `plan.md`, `run.json`, `steps.jsonl`, `screenshots/`, `logs/`, optional `traces/`; collision-safe names; incremental durable writes.
   Done when: crash-mid-run test keeps all evidence written so far.
 - [ ] **T28** Persisted ordered event stream as single source of truth (sequence numbers, timestamps, run/case/step/session/tab IDs, actor, type, status, sanitized content, evidence links); every tool call and browser action recorded with expected/actual and duration.
   Done when: events replay in order without loss or duplication.
