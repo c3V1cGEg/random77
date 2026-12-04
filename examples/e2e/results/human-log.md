@@ -1,0 +1,13 @@
+- 23:22:03 turn 1: says to the agent: 'Test the order management in Demo Orders (local environment) with the browser-testing skill.\n\nAcceptance criteria:\n1. A new order needs an item and a whole-number quantity from 1 to 99; anything else is rejected with an error message and no order is created.\n2. Cancelling an open order asks for confirmation. Dismissing the confirmation keeps the order open; confirming changes its status to Cancelled.\n\nCover the happy path, the quantity boundaries (0, 1, 99, 100) and both confirmation outcomes. Use one session, `tester`. I will sign in myself when you ask. Show me the plan for approval first. Finish with the report.'
+- 23:22:30 reviews plan revision 1 in the UI and approves it
+- 23:22:34 turn 1 ended after 30 s (8 steps)
+- 23:22:34 turn 2: says to the agent: 'I approved the plan in the UI. Please continue the run until it is finished and the report is generated.'
+- 23:22:56 sees the login page in window 'Sign in — Demo Orders - Chromium'; signs in by typing in the visible window
+- 23:23:00 after signing in the window shows 'Orders — Demo Orders - Chromium' -> signed in
+- 23:23:00 turn 2 ended after 27 s (12 steps)
+- 23:23:00 turn 3: says to the agent: 'I approved the plan in the UI. Please continue the run until it is finished and the report is generated.'
+- 23:23:26 presses Pause in the UI
+- 23:23:27 run control is PAUSED; waits 10 s, adds a note, then presses Resume
+- 23:23:37 pressed Resume
+- 23:25:51 turn 3 ended after 170 s (88 steps)
+- 23:25:51 the run is finished and the report is generated

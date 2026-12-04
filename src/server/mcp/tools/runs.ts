@@ -45,12 +45,29 @@ function requireAttached(deps: ToolDeps, runId: string) {
 }
 
 async function attachOrThrow(deps: ToolDeps, runId: string, clientId: string, takeover?: boolean) {
+  const attach = () => deps.app.runs.attach(runId, clientId, takeover ? { takeover } : {});
   try {
-    return await deps.app.runs.attach(runId, clientId, takeover ? { takeover } : {});
+    return await attach();
   } catch (e) {
-    if (e instanceof AttachError)
-      throw new ToolError(e.message, "ERROR", e.code, e.code === "RUN_TERMINAL" ? "Start a new run in the same suite for a rerun." : "Ask the human before taking over with takeover=true.");
-    throw e;
+    if (!(e instanceof AttachError)) throw e;
+    // The holder dropped its connection (e.g. the previous Claude Code process exited) and is about
+    // to be released: wait for that instead of asking for a takeover.
+    const holder = deps.app.runs.attachedClient(runId);
+    const releasing = e.code === "ATTACHED_ELSEWHERE" && holder ? deps.app.mcp?.releasingIn(holder) : undefined;
+    if (releasing !== undefined && holder) {
+      const deadline = Date.now() + releasing + 2_000;
+      while (Date.now() < deadline && deps.app.runs.attachedClient(runId) === holder) await new Promise((r) => setTimeout(r, 200));
+      if (deps.app.runs.attachedClient(runId) !== holder) {
+        try {
+          return await attach();
+        } catch (e2) {
+          if (!(e2 instanceof AttachError)) throw e2;
+          e = e2;
+        }
+      }
+    }
+    const err = e as AttachError;
+    throw new ToolError(err.message, "ERROR", err.code, err.code === "RUN_TERMINAL" ? "Start a new run in the same suite for a rerun." : "Ask the human before taking over with takeover=true.");
   }
 }
 

@@ -1,0 +1,83 @@
+{
+  "id": "r_c31z4vnm",
+  "suiteId": "s_khmg4fws",
+  "suiteName": "Demo Orders – order management",
+  "name": "Order management – create validation & cancel confirmation",
+  "task": "AC1: A new order needs an item and a whole-number quantity 1–99; anything else is rejected with an error message and no order is created. AC2: Cancelling an open order asks for confirmation; dismissing keeps it Open; confirming sets status Cancelled. Scope: happy path, quantity boundaries 0/1/99/100, both confirmation outcomes. Session: tester.",
+  "dir": "20261204T232226Z-order-management-create-validation-cance-r_c31z4vnm",
+  "mode": "interactive",
+  "lifecycle": "completed",
+  "control": "RUNNING",
+  "stepMode": false,
+  "plan": {
+    "state": "approved",
+    "revision": 1,
+    "approvedRevision": 1
+  },
+  "strategies": [
+    "happy-path",
+    "boundary",
+    "negative",
+    "functional-ui"
+  ],
+  "environment": "local – http://127.0.0.1:47950",
+  "sessions": [
+    {
+      "sessionId": "tester",
+      "profileId": "tester",
+      "role": "Order clerk"
+    }
+  ],
+  "cases": [
+    {
+      "id": "TC-01",
+      "title": "Happy path: create QA-happy-path, qty 5",
+      "result": "PASS",
+      "note": "Happy path order ORD-1004 created as expected"
+    },
+    {
+      "id": "TC-02",
+      "title": "Boundary: quantity 0 rejected (QA-boundary-0)",
+      "result": "PASS",
+      "note": "Quantity 0 correctly rejected, no order created"
+    },
+    {
+      "id": "TC-03",
+      "title": "Boundary: quantity 1 accepted (QA-boundary-1)",
+      "result": "PASS",
+      "note": "Lower boundary 1 accepted (ORD-1005)"
+    },
+    {
+      "id": "TC-04",
+      "title": "Boundary: quantity 99 accepted (QA-boundary-99)",
+      "result": "PASS",
+      "note": "Upper boundary 99 accepted (ORD-1006)"
+    },
+    {
+      "id": "TC-05",
+      "title": "Boundary: quantity 100 rejected (QA-boundary-100)",
+      "result": "FAIL",
+      "note": "FAIL: quantity 100 accepted (defect)"
+    },
+    {
+      "id": "TC-06",
+      "title": "Cancel ORD-1002, dismiss confirmation → stays Open",
+      "result": "PASS",
+      "note": "Dismissing the cancel confirmation keeps the order Open"
+    },
+    {
+      "id": "TC-07",
+      "title": "Cancel ORD-1004 (QA-happy-path), confirm → Cancelled",
+      "result": "PASS",
+      "note": "Confirming cancellation sets status to Cancelled"
+    }
+  ],
+  "instructions": [],
+  "uncertain": [],
+  "reconcileRequired": false,
+  "lastSeq": 99,
+  "createdAt": "2026-12-04T23:22:26.770Z",
+  "startedAt": "2026-12-04T23:22:26.770Z",
+  "endedAt": "2026-12-04T23:25:41.380Z",
+  "outcome": "6 PASS, 1 FAIL. Defect: quantity 100 accepted (ORD-1007 created) — upper bound of 1–99 not enforced. Qty 0 rejection, 1/99 acceptance, happy path and both cancel-confirmation outcomes work as specified."
+}

@@ -19,6 +19,8 @@ export interface AppOptions {
   resourcesDir: string;
   /** Response limit for get_testing_skill bundles (default DEFAULT_MAX_BUNDLE_BYTES). */
   maxSkillBundleBytes?: number;
+  /** How long an MCP client may be without its event stream before it counts as disconnected. */
+  mcpDisconnectGraceMs?: number;
   log?: (msg: string) => void;
 }
 
@@ -122,6 +124,7 @@ export class App {
     this.runs.startSweeper();
     this.mcp = createMcpEndpoint({
       createServer: (id) => this.createMcpServer(id),
+      ...(this.opts.mcpDisconnectGraceMs !== undefined ? { disconnectGraceMs: this.opts.mcpDisconnectGraceMs } : {}),
       onClientConnected: (id) => this.log(`MCP client connected (${id.slice(0, 8)})`),
       onClientClosed: (id) => {
         this.log(`MCP client disconnected (${id.slice(0, 8)})`);

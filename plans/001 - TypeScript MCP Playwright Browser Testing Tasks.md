@@ -116,7 +116,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: all scenarios executed and documented.
 - [x] **T41** Layer 3 templates and docs: `CLAUDE.md` template and example environment config (URLs, environments, auth procedure, roles/profiles, business rules, test data, allowed domains, permitted/prohibited operations, evidence rules); example testing prompts; authentication and execution workflow docs.
   Done when: templates validate against the config schema.
-- [ ] **T42** Single-session end-to-end validation with real Claude Code: manual login in a visible Chrome, agent plans, gets approval, tests step by step, handles a dialog, records evidence, pauses/resumes, finishes, generates report.
+- [x] **T42** Single-session end-to-end validation with real Claude Code: manual login in a visible Chrome, agent plans, gets approval, tests step by step, handles a dialog, records evidence, pauses/resumes, finishes, generates report.
   Done when: run artifacts committed as an example (sanitized) and results documented.
 - [ ] **T43** Token-efficiency measurement: measure UTF-8 request/response bytes and estimated tokens per call and per run for representative workflows; document results and remove unnecessary repeated content.
   Done when: measurement report in `docs/` and identified reductions applied.
