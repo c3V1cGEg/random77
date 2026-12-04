@@ -42,7 +42,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 
 ## M2 — Execution core and single browser session (§4, §5, §11 Phase 2)
 
-- [ ] **T10** Promise-based serialized browser operation scheduler (`src/server/execution/`): strict FIFO, per-operation timeouts, structured errors, graceful shutdown rejecting new work, no assumption that timeout/AbortSignal cancels an in-flight Playwright call.
+- [x] **T10** Promise-based serialized browser operation scheduler (`src/server/execution/`): strict FIFO, per-operation timeouts, structured errors, graceful shutdown rejecting new work, no assumption that timeout/AbortSignal cancels an in-flight Playwright call.
   Done when: tests prove ordering under concurrent submissions, timeout reporting and shutdown behavior.
 - [ ] **T11** Run-control gate: run-scoped admission check immediately before invocation (no await between admission and call), Pause → PAUSE_REQUESTED → PAUSED after settlement, Resume, Step (one-operation permit), Stop; blocked operations return PAUSED/STOPPED/REPLAN_REQUIRED without side effects.
   Done when: race tests with queued and in-flight operations pass.
