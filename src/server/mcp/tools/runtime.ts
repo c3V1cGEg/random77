@@ -254,7 +254,7 @@ export function blockedHint(reason: BlockReason): string {
     case "PLAN_NOT_APPROVED":
       return "Submit the plan with test_run_event(type='plan') and wait for approval.";
     case "INSTRUCTIONS_PENDING":
-      return "Read and acknowledge pending human instructions with test_run_read before mutating.";
+      return "Read pending human instructions (test_run_read what='instructions'), then acknowledge them with test_run_event(type='acknowledge') before mutating.";
     case "RECONCILE_REQUIRED":
       return "A previous operation is UNCERTAIN; inspect the state and record a reconcile event.";
     case "DIALOG_PENDING":

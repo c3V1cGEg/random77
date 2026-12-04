@@ -95,7 +95,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: tests cover agent replacement, stale attach, disconnect during a mutation.
 - [x] **T31** Resumption and restart recovery: rebuild suite/run list and checkpoints from disk after restart; uncertain operations recorded and require reconciliation; no automatic replay of possibly completed actions; terminal runs not reopened.
   Done when: restart test resumes a selected unfinished run without duplicating completed steps.
-- [ ] **T32** Human instructions and notes: instructions with stable IDs and queued/delivered/acknowledged states, required acknowledgment before resumed mutations; notes attached to an event or timeline position (annotations, not commands).
+- [x] **T32** Human instructions and notes: instructions with stable IDs and queued/delivered/acknowledged states, required acknowledgment before resumed mutations; notes attached to an event or timeline position (annotations, not commands).
   Done when: unacknowledged instruction blocks mutation in tests.
 - [ ] **T33** HTTP API + SSE: run list/detail, timeline with reconnect from last sequence, controls (Pause, Resume, Step, Stop, Approve plan, Add Note, Instruct Agent, manual intervention), run-scoped artifact serving only.
   Done when: API tests incl. SSE reconnect/replay and CSRF rejection pass.

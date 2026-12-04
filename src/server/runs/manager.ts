@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { EventType, NewRunEvent, RunEvent } from "../../shared/events.js";
-import { countResults, type RunRecord } from "../../shared/run.js";
+import { countResults, type Instruction, type RunRecord } from "../../shared/run.js";
+import { ID_PREFIX, newId } from "../../shared/ids.js";
 import type { Admission, OperationKind } from "../execution/index.js";
 import { RunControlGate } from "../execution/gate.js";
 import type { RunBinding, ToolRecord } from "../mcp/tools/runtime.js";
@@ -134,6 +135,57 @@ export class RunManager implements RunBinding {
         summary: `application restarted${wasActive ? " while the run was active" : ""}; live browser state did not survive${hadSessions ? " — reopen sessions, verify identity/authentication and page state, then record a reconcile event" : ""}`,
       });
     }
+  }
+
+  /** Queues a human instruction for acknowledged delivery. It never changes historic results. */
+  addInstruction(runId: string, text: string, author = "human"): Instruction {
+    if (this.isTerminal(runId)) throw new AttachError(`run ${runId} is ${this.store.get(runId).lifecycle}`, "RUN_TERMINAL");
+    const ins: Instruction = { id: newId(ID_PREFIX.instruction), text, state: "queued", createdAt: new Date().toISOString(), author: author.slice(0, 64) };
+    this.store.update(runId, (r) => void r.instructions.push(ins));
+    this.event(runId, { type: "instruction.queued", actor: "human", summary: `instruction ${ins.id}: ${text}`, status: "queued", data: { instructionId: ins.id, author: ins.author } });
+    return ins;
+  }
+
+  /** Marks queued instructions delivered once they were returned to the agent. */
+  deliverPending(runId: string): Instruction[] {
+    const queued = this.store.get(runId).instructions.filter((i) => i.state === "queued");
+    if (!queued.length) return [];
+    const at = new Date().toISOString();
+    this.store.update(runId, (r) => {
+      for (const i of r.instructions) if (i.state === "queued") Object.assign(i, { state: "delivered", deliveredAt: at });
+    });
+    for (const i of queued) this.event(runId, { type: "instruction.delivered", actor: "server", summary: `instruction ${i.id} delivered to the agent`, status: "delivered", data: { instructionId: i.id } });
+    return queued;
+  }
+
+  /** Agent acknowledgment; only delivered instructions can be acknowledged. Returns IDs acknowledged now. */
+  acknowledge(runId: string, ids: string[], response: string): { acknowledged: string[]; unknown: string[]; undelivered: string[] } {
+    const r0 = this.store.get(runId);
+    const unknown = ids.filter((id) => !r0.instructions.some((i) => i.id === id));
+    const undelivered = ids.filter((id) => r0.instructions.some((i) => i.id === id && i.state === "queued"));
+    const ack = ids.filter((id) => r0.instructions.some((i) => i.id === id && i.state === "delivered"));
+    if (ack.length) {
+      const at = new Date().toISOString();
+      this.store.update(runId, (r) => {
+        for (const i of r.instructions) if (ack.includes(i.id)) Object.assign(i, { state: "acknowledged", acknowledgedAt: at, response: response.slice(0, 1000) });
+      });
+      for (const id of ack) this.event(runId, { type: "instruction.acknowledged", actor: "agent", summary: `instruction ${id} acknowledged: ${response}`, status: "acknowledged", data: { instructionId: id } });
+    }
+    return { acknowledged: ack, unknown, undelivered };
+  }
+
+  /** A human note: an annotation on an event (refSeq) or the current timeline position, never a command. */
+  addNote(runId: string, text: string, author = "human", refSeq?: number): RunEvent {
+    const last = this.store.get(runId).lastSeq;
+    if (refSeq !== undefined && (refSeq < 1 || refSeq > last)) throw new RangeError(`refSeq ${refSeq} is outside the timeline (1..${last})`);
+    const ref = refSeq ?? (last > 0 ? last : undefined);
+    return this.event(runId, {
+      type: "note",
+      actor: "human",
+      summary: text,
+      ...(ref !== undefined ? { refSeq: ref } : {}),
+      data: { author: author.slice(0, 64), position: refSeq !== undefined ? "event" : "current" },
+    });
   }
 
   /** Associates a browser session (and its profile/role) with a run. */
@@ -333,6 +385,10 @@ export class RunManager implements RunBinding {
     }
     const gated = this.gate(runId).admit(kind);
     if (!gated.ok) return gated;
+    if (kind === "mutation" || kind === "dialog") {
+      const pending = rec.instructions.filter((i) => i.state !== "acknowledged");
+      if (pending.length) return { ok: false, reason: "INSTRUCTIONS_PENDING", detail: `unacknowledged human instructions: ${pending.map((i) => i.id).join(", ")}` };
+    }
     // Uncertain outcomes block further mutations until reconciled; observing (and reopening sessions) stays possible.
     if (rec.reconcileRequired && kind === "mutation" && tool !== "browser_open")
       return { ok: false, reason: "RECONCILE_REQUIRED", detail: rec.uncertain.length ? `uncertain operations: ${rec.uncertain.map((u) => `${u.operationId} (${u.tool})`).join(", ")}` : "actual state must be re-checked after an interruption" };

@@ -147,6 +147,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     async (a) => {
       requireOpen(deps, a.run);
       const att = await attachOrThrow(deps, a.run, clientId(), a.takeover);
+      runs.deliverPending(a.run);
       const url = uiUrl(a.run);
       return {
         status: "OK",
@@ -175,6 +176,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     { run: RunIdSchema },
     async (a) => {
       requireRun(deps, a.run);
+      if (runs.attachedClient(a.run) === deps.clientSessionId()) runs.deliverPending(a.run);
       return { status: "OK", ...runs.status(a.run) };
     },
   );
@@ -182,10 +184,11 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "test_run_event",
-    "Record a test event in the run timeline: plan (Markdown, new revision), case_start, case_result (PASS/FAIL/BLOCKED/SKIPPED/NOT_RUN), step (intent), defect (expected vs actual), observation, note, or reconcile (after inspecting actual state following UNCERTAIN results or an interruption; summary states what was observed). Browser tool calls are recorded automatically.",
+    "Record a run timeline event: plan (Markdown revision), case_start, case_result (PASS/FAIL/BLOCKED/SKIPPED/NOT_RUN), step, defect (expected vs actual), observation, note, acknowledge (delivered human instructions + your response), or reconcile (actual state re-checked after UNCERTAIN results or an interruption). Browser calls are recorded automatically.",
     {
       run: RunIdSchema,
-      type: z.enum(["plan", "case_start", "case_result", "step", "defect", "observation", "note", "reconcile"]),
+      type: z.enum(["plan", "case_start", "case_result", "step", "defect", "observation", "note", "reconcile", "acknowledge"]),
+      instructionIds: z.array(z.string().max(32)).max(20).optional().describe("Delivered human instruction IDs being acknowledged (type acknowledge); summary = how you will follow them."),
       operationIds: z.array(z.string().max(32)).max(20).optional().describe("Uncertain operation IDs this reconcile event resolves (default: all)."),
       summary: z.string().min(1).max(500).optional(),
       caseId: CaseIdSchema.optional(),
@@ -256,6 +259,14 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
           const ev = runs.event(a.run, { type: "case.result", actor: "agent", caseId, status: result, summary: a.summary ?? `case ${caseId}: ${result}`, ...common });
           return { status: "OK", seq: ev.seq };
         }
+        case "acknowledge": {
+          const ids = need(a.instructionIds, "instructionIds");
+          const res = runs.acknowledge(a.run, ids, need(a.summary, "summary"));
+          if (res.unknown.length) throw new ToolError(`unknown instruction IDs: ${res.unknown.join(", ")}`, "ERROR", "INVALID_ARGS");
+          if (res.undelivered.length) throw new ToolError(`instructions not read yet: ${res.undelivered.join(", ")}`, "ERROR", "NOT_DELIVERED", "Read them with test_run_read(what='instructions') first.");
+          const remaining = runs.store.get(a.run).instructions.filter((i) => i.state !== "acknowledged").map((i) => i.id);
+          return { status: "OK", acknowledged: res.acknowledged, ...(remaining.length ? { pending: remaining } : {}) };
+        }
         case "reconcile": {
           const ev = runs.reconcile(a.run, need(a.summary, "summary"), a.operationIds);
           const st = runs.store.get(a.run);
@@ -307,7 +318,8 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
           };
         }
         case "instructions":
-          return { status: "OK", instructions: rec.instructions.map((i) => ({ id: i.id, state: i.state, text: i.text, author: i.author, at: i.createdAt })) };
+          runs.deliverPending(a.run);
+          return { status: "OK", instructions: runs.store.get(a.run).instructions.map((i) => ({ id: i.id, state: i.state, text: i.text, author: i.author, at: i.createdAt })) };
         case "events": {
           const limit = a.limit ?? 50;
           const evs = runs.store.events(a.run, { afterSeq: a.afterSeq ?? 0, limit: limit + 1, ...(a.types ? { types: a.types } : {}), ...(a.caseId ? { caseId: a.caseId } : {}) });
@@ -366,10 +378,12 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
         stopInstr();
         extra.signal.removeEventListener("abort", onAbort);
       }
+      const delivered = runs.deliverPending(a.run);
       const st = runs.status(a.run);
+      const ackHint = "Human instruction(s) delivered in pendingInstructions; acknowledge them with test_run_event(type='acknowledge') before mutating.";
       if (paused())
-        return { status: "TIMEOUT", ...st, hint: pendingCount() > startPending ? "A human instruction arrived; read it with test_run_read(what='instructions')." : "Still paused. Wait again or report that the run is paused; do not retry blocked actions." };
-      return { status: "OK", ...st };
+        return { status: "TIMEOUT", ...st, hint: delivered.length ? ackHint : "Still paused. Wait again or report that the run is paused; do not retry blocked actions." };
+      return { status: "OK", ...st, ...(delivered.length ? { hint: ackHint } : {}) };
     },
   );
 
