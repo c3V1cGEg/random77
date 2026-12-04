@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { EventType, NewRunEvent, RunEvent } from "../../shared/events.js";
+import { buildReportData, renderMarkdown, type JsonReport } from "../reporting/report.js";
 import { countResults, type Instruction, type RunRecord, type TestCase } from "../../shared/run.js";
 import { ID_PREFIX, newId } from "../../shared/ids.js";
 import type { Admission, OperationKind } from "../execution/index.js";
@@ -332,6 +333,20 @@ export class RunManager implements RunBinding {
       ...extra,
       ...(retestOf ? { data: { retestOf } } : {}),
     });
+  }
+
+  /**
+   * Writes report.md (and optionally report.json) into the run folder from the persisted record and
+   * events only; nothing is re-executed. Works for finished runs as well.
+   */
+  generateReport(runId: string, opts: { json?: boolean } = {}): { path: string; jsonPath?: string; throughSeq: number; data: JsonReport } {
+    const run = this.store.get(runId);
+    const data = buildReportData({ run, events: this.store.events(runId), plan: this.store.readPlan(runId) });
+    const md = this.store.writeRunFile(runId, "report.md", renderMarkdown(data));
+    const json = opts.json ? this.store.writeRunFile(runId, "report.json", `${JSON.stringify(data, null, 2)}\n`) : undefined;
+    const files = ["report.md", ...(json ? ["report.json"] : [])];
+    this.event(runId, { type: "report.generated", actor: "server", summary: `report generated from events #1–#${data.throughSeq}`, evidence: files, data: { throughSeq: data.throughSeq } });
+    return { path: md, ...(json ? { jsonPath: json } : {}), throughSeq: data.throughSeq, data };
   }
 
   /** Associates a browser session (and its profile/role) with a run. */

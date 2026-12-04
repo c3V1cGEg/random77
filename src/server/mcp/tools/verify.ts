@@ -117,7 +117,10 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
             const pass = (a.expected === undefined || d.message.includes(String(a.expected))) && (!a.dialogType || d.type === a.dialogType);
             return { pass, actual: `${d.type}: ${d.message}` };
           },
-          ok: (v) => (v.pass ? { passed: true } : { status: "FAILED", passed: false, expected: truncate(`${a.dialogType ?? "dialog"} ${JSON.stringify(a.expected ?? "")}`, 300), actual: truncate(v.actual, 300) }),
+          ok: (v) => {
+            const expected = truncate(`${a.dialogType ?? "dialog"} ${JSON.stringify(a.expected ?? "")}`, 300);
+            return v.pass ? { passed: true, expected } : { status: "FAILED", passed: false, expected, actual: truncate(v.actual, 300) };
+          },
           summary: (v, st) => `assert dialog ${a.dialogType ?? ""} ${JSON.stringify(a.expected ?? "")}: ${v && !v.pass ? "FAILED" : st}`,
         });
       const timeoutMs = Math.min(a.timeoutMs ?? app.config.timeouts.actionMs, cap());
@@ -134,9 +137,7 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
           return poll(tracked.page, loc, a.check, a.expected, timeoutMs);
         },
         ok: (v) =>
-          v.pass
-            ? { passed: true }
-            : { status: "FAILED", passed: false, expected: truncate(describe(a), 300), actual: truncate(v.actual, 300) },
+          v.pass ? { passed: true, expected: truncate(describe(a), 300) } : { status: "FAILED", passed: false, expected: truncate(describe(a), 300), actual: truncate(v.actual, 300) },
         summary: (v, st) => `assert ${describe(a)} [${a.sessionId}/${a.pageId ?? "p1"}]: ${v && !v.pass ? "FAILED" : st}${v && !v.pass ? ` (actual ${truncate(v.actual, 120)})` : ""}`,
       });
     },
@@ -163,7 +164,7 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
           const loc = a.target ? await resolveTarget(app, a.sessionId, tracked, a.target) : undefined;
           return poll(tracked.page, loc, a.check, a.expected, timeoutMs);
         },
-        ok: (v) => (v.pass ? { waitedMs: v.waitedMs } : { status: "TIMEOUT", error: `condition not met within ${timeoutMs} ms`, actual: truncate(v.actual, 300) }),
+        ok: (v) => (v.pass ? { waitedMs: v.waitedMs, expected: truncate(describe(a), 300) } : { status: "TIMEOUT", error: `condition not met within ${timeoutMs} ms`, expected: truncate(describe(a), 300), actual: truncate(v.actual, 300) }),
         summary: (v, st) => `wait for ${describe(a)}: ${v && !v.pass ? "TIMEOUT" : st}`,
       });
     },

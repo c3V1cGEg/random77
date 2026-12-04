@@ -184,10 +184,11 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "test_run_event",
-    "Record a run timeline event: plan (Markdown revision), case_start, case_result (PASS/FAIL/BLOCKED/SKIPPED/NOT_RUN), step, defect (expected vs actual), observation, note, acknowledge (delivered human instructions + your response), or reconcile (actual state re-checked after UNCERTAIN results or an interruption). Browser calls are recorded automatically.",
+    "Record a run timeline event: plan (Markdown revision), case_start, case_result (PASS/FAIL/BLOCKED/SKIPPED/NOT_RUN), step, defect (expected vs actual), observation, note, cleanup, acknowledge (delivered human instructions + your response) or reconcile (state re-checked after UNCERTAIN results, interruption or intervention). Browser calls are recorded automatically.",
     {
       run: RunIdSchema,
-      type: z.enum(["plan", "case_start", "case_result", "step", "defect", "observation", "note", "reconcile", "acknowledge"]),
+      type: z.enum(["plan", "case_start", "case_result", "step", "defect", "observation", "note", "cleanup", "reconcile", "acknowledge"]),
+      cleanupStatus: z.enum(["done", "partial", "failed", "skipped"]).optional().describe("Outcome of a cleanup event (default done)."),
       instructionIds: z.array(z.string().max(32)).max(20).optional().describe("Delivered human instruction IDs being acknowledged (type acknowledge); summary = how you will follow them."),
       operationIds: z.array(z.string().max(32)).max(20).optional().describe("Uncertain operation IDs this reconcile event resolves (default: all)."),
       summary: z.string().min(1).max(500).optional(),
@@ -264,7 +265,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
         default: {
           const type = a.type === "step" ? "action" : a.type;
           const caseId = a.caseId ?? runs.store.get(a.run).currentCaseId;
-          const ev = runs.event(a.run, { type, actor: "agent", summary: need(a.summary, "summary"), ...(caseId ? { caseId } : {}), ...(a.type === "defect" ? { status: "DEFECT" } : {}), ...common });
+          const ev = runs.event(a.run, { type, actor: "agent", summary: need(a.summary, "summary"), ...(caseId ? { caseId } : {}), ...(a.type === "defect" ? { status: "DEFECT" } : a.type === "cleanup" ? { status: a.cleanupStatus ?? "done" } : {}), ...common });
           return { status: "OK", seq: ev.seq };
         }
       }
@@ -380,13 +381,35 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
 
   defineTool(
     server,
+    "test_run_report",
+    "Generate report.md (optionally report.json) in the run folder from the saved timeline and evidence, without re-running anything. Allowed for finished runs. Returns the path and counts; do not print the whole report unless asked.",
+    { run: RunIdSchema, json: z.boolean().optional().describe("Also write machine-readable report.json.") },
+    async (a): Promise<ToolResult> => {
+      requireRun(deps, a.run);
+      const r = runs.generateReport(a.run, { json: a.json });
+      const dir = runs.store.runDir(a.run);
+      return {
+        status: "OK",
+        path: path.join(dir, r.path),
+        ...(r.jsonPath ? { jsonPath: path.join(dir, r.jsonPath) } : {}),
+        relativePath: r.path,
+        throughSeq: r.throughSeq,
+        counts: r.data.counts,
+        defects: r.data.defects.length,
+        ...(r.data.limitations.length ? { limitations: r.data.limitations } : {}),
+      };
+    },
+  );
+
+  defineTool(
+    server,
     "test_run_finish",
     "Finish the run (completed, or stopped if the human stopped it). Remaining cases stay NOT_RUN. Terminal runs cannot be reopened. Then offer a report.",
     { run: RunIdSchema, outcome: z.string().max(2000).optional().describe("Short overall outcome.") },
     async (a) => {
       requireAttached(deps, a.run);
       const rec = runs.finish(a.run, a.outcome);
-      return { status: "OK", run: rec.id, lifecycle: rec.lifecycle, counts: countResults(rec.cases), hint: "Offer the human a Markdown report generated from the saved run artifacts." };
+      return { status: "OK", run: rec.id, lifecycle: rec.lifecycle, counts: countResults(rec.cases), hint: "Offer the human a Markdown report; generate it with test_run_report only if they want it (or asked before)." };
     },
   );
 }

@@ -31,6 +31,7 @@ export const EVENT_TYPES = [
   "intervention",
   "uncertain",
   "reconciled",
+  "cleanup",
   "report.generated",
 ] as const;
 export const EventTypeSchema = z.enum(EVENT_TYPES);

@@ -105,7 +105,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: unapproved plan blocks browser mutations.
 - [x] **T36** Manual intervention + reconciliation: after confirmed PAUSED humans act in the browser; on resume/step stale refs invalidated and re-observation required; intervention recorded; failed assertions never converted to pass, retests recorded separately.
   Done when: integration test covers the full pause → manual change → resume flow.
-- [ ] **T37** Report generation from persisted events: `report.md` (scope, strategies, environment, case IDs, actual ordered steps, expected vs observed, counts, defects with repro steps, notes, instructions, interventions, plan revisions, cleanup, relative evidence links), optional JSON report; planned-but-unexecuted steps separated; no reruns.
+- [x] **T37** Report generation from persisted events: `report.md` (scope, strategies, environment, case IDs, actual ordered steps, expected vs observed, counts, defects with repro steps, notes, instructions, interventions, plan revisions, cleanup, relative evidence links), optional JSON report; planned-but-unexecuted steps separated; no reruns.
   Done when: report generated from a recorded fixture run matches its events.
 - [ ] **T38** Skill source tree: extract §14 file bodies into `resources/skills/browser-testing/` exactly; reconcile provisional tool names and arguments with the implemented schemas; bump version only per T01 rules.
   Done when: every manifest file exists and tool names match the server.
