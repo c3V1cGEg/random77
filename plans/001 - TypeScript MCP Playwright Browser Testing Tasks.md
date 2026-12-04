@@ -33,7 +33,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 
 ## M1 — Configuration, contracts and security baseline (§7 Layer 3, §8, §6)
 
-- [ ] **T07** Configuration module (`src/server/config/`): runtime-validated config for bind host/port, artifact root, allowed domains (incl. redirects/auth domains), allowed profiles + profile directories, max simultaneous sessions, upload/download directories, timeouts, `slowMo`, production/destructive-operation restrictions, auto-focus flag. Fail fast with actionable errors.
+- [x] **T07** Configuration module (`src/server/config/`): runtime-validated config for bind host/port, artifact root, allowed domains (incl. redirects/auth domains), allowed profiles + profile directories, max simultaneous sessions, upload/download directories, timeouts, `slowMo`, production/destructive-operation restrictions, auto-focus flag. Fail fast with actionable errors.
   Done when: unit tests cover valid, missing and invalid config.
 - [ ] **T08** Shared contracts (`src/shared/`): IDs (suite, run, case, step, session, page/tab, dialog, operation, instruction, event), run/case/step statuses, control states (RUNNING, PAUSE_REQUESTED, PAUSED, STOPPED, REPLAN_REQUIRED, …), event types, compact MCP result/error envelopes, HTTP API and SSE payload schemas — all with runtime validation.
   Done when: schemas type-check and round-trip tests pass.
