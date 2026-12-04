@@ -1,0 +1,13 @@
+{
+  "name": "browser-testing-mcp",
+  "version": "0.1.0",
+  "description": "Local TypeScript MCP server for agent-driven, human-observable browser testing with Playwright and Chrome.",
+  "private": true,
+  "type": "module",
+  "main": "dist/server/main.js",
+  "engines": {
+    "node": ">=24",
+    "npm": ">=11"
+  },
+  "scripts": {}
+}

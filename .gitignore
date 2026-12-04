@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+test-runs/
+.browser-testing/
+browser-testing.config.json
+*.log
+.env
+.env.*

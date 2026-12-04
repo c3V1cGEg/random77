@@ -20,7 +20,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 
 - [x] **T01** Resolve open plan decisions and record them in `docs/decisions.md`: final result status set (see Review note R1), MCP client authorization mechanism (R2), Node.js LTS + npm versions to pin, artifact root and config file format/location, final run-coordination tool names (§6).
   Done when: decisions file committed; every later task can reference it.
-- [ ] **T02** Initialize the unified npm project: `package.json` (engines pinned, entry point), committed `package-lock.json`, `.nvmrc`/`engines`, `.gitignore` (profiles, `test-runs/`, `dist/`, `node_modules/`), non-secret `.npmrc` placeholder.
+- [x] **T02** Initialize the unified npm project: `package.json` (engines pinned, entry point), committed `package-lock.json`, `.nvmrc`/`engines`, `.gitignore` (profiles, `test-runs/`, `dist/`, `node_modules/`), non-secret `.npmrc` placeholder.
   Done when: `npm ci` succeeds from a clean clone.
 - [ ] **T03** Strict TypeScript configuration: shared root `tsconfig.json` plus targets for server (Node), UI (DOM) and `src/shared/`. Create the §10 directory skeleton.
   Done when: `npm run typecheck` passes on the skeleton.
