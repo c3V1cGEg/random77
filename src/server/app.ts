@@ -1,7 +1,7 @@
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AppConfig } from "./config/index.js";
-import { BrowserSessionManager } from "./browser/index.js";
+import { BrowserSessionManager, RefRegistry, type BrowserSession, type TrackedPage } from "./browser/index.js";
 import { OperationScheduler } from "./execution/index.js";
 import { startHttpServer, loadOrCreateMcpToken, randomToken, type RunningHttpServer } from "./http/index.js";
 import { createMcpEndpoint, type McpEndpoint } from "./mcp/endpoint.js";
@@ -33,6 +33,9 @@ export class App {
   mcp?: McpEndpoint;
   private stopping?: Promise<void>;
   runBinding: RunBinding = permissiveBinding;
+  readonly refs = new RefRegistry();
+  /** Per-page listeners installed before any action (refs, evidence, dialogs). */
+  readonly pageHooks: ((session: BrowserSession, tracked: TrackedPage) => void)[] = [];
   readonly log: (msg: string) => void;
 
   constructor(readonly opts: AppOptions) {
@@ -45,7 +48,19 @@ export class App {
         if (spec.sessionId && this.sessions.has(spec.sessionId)) await this.sessions.close(spec.sessionId);
       },
     });
-    this.sessions = new BrowserSessionManager(this.config, { log: this.log });
+    this.pageHooks.push((session, tracked) => {
+      tracked.page.on("framenavigated", (frame) => {
+        if (frame === tracked.page.mainFrame()) this.refs.invalidate(session.sessionId, tracked.pageId);
+      });
+    });
+    this.sessions = new BrowserSessionManager(this.config, {
+      log: this.log,
+      onPage: (session, tracked) => {
+        for (const h of this.pageHooks) h(session, tracked);
+      },
+      onPageClosed: (sessionId, pageId) => this.refs.invalidate(sessionId, pageId),
+      onSessionClosed: (sessionId) => this.refs.invalidateSession(sessionId),
+    });
     const tok = loadOrCreateMcpToken(this.config.dataDir);
     this.mcpToken = tok.token;
     this.mcpTokenFile = tok.file;

@@ -63,7 +63,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: Claude Code (or SDK client in tests) connects, disconnects and reconnects while the app keeps running.
 - [x] **T18** Session tools: `browser_open(sessionId, profileId, url?)`, `browser_list()`, `browser_close(sessionId)` with compact structured output and no secrets.
   Done when: integration tests via an MCP client pass.
-- [ ] **T19** Navigation and action tools, each exactly one operation through scheduler + gate with explicit `sessionId`: `browser_navigate` (domain policy enforced), `browser_click`, `browser_fill`, `browser_press_key`, `browser_select_option`, `browser_hover`, `browser_scroll`. Semantic locators (role/name, label, test ID) preferred; no multi-action batches, no JS execution tool.
+- [x] **T19** Navigation and action tools, each exactly one operation through scheduler + gate with explicit `sessionId`: `browser_navigate` (domain policy enforced), `browser_click`, `browser_fill`, `browser_press_key`, `browser_select_option`, `browser_hover`, `browser_scroll`. Semantic locators (role/name, label, test ID) preferred; no multi-action batches, no JS execution tool.
   Done when: each tool tested against the fixture app; disallowed domain rejected.
 - [ ] **T20** `browser_snapshot`: ARIA-snapshot-based, scoped (page or component), bounded output with explicit truncation/continuation; optional element references scoped to session+page, invalidated after relevant page changes, cross-session/stale refs rejected.
   Done when: tests cover scoping, truncation indicator, stale and cross-session rejection.

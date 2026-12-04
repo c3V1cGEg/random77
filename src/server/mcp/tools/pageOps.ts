@@ -1,0 +1,64 @@
+import type { Locator } from "playwright";
+import type { App } from "../../app.js";
+import { buildLocator, describeTarget, type Target, type TrackedPage } from "../../browser/index.js";
+import { isDestructiveName, isProductionUrl, safeUrlForLog } from "../../security/index.js";
+import { ToolError } from "./runtime.js";
+
+export function resolvePage(app: App, sessionId: string, pageId?: string): TrackedPage {
+  return app.sessions.page(sessionId, pageId);
+}
+
+/** Resolves a target on a session page, rejecting stale or cross-session element refs. */
+export async function resolveTarget(app: App, sessionId: string, tracked: TrackedPage, target: Target): Promise<Locator> {
+  if (target.ref) {
+    if (!app.refs.isValid(sessionId, tracked.pageId, target.ref)) {
+      const owner = app.refs.ownerOf(target.ref);
+      throw new ToolError(
+        owner && owner !== `${sessionId}/${tracked.pageId}`
+          ? `ref ${target.ref} belongs to ${owner}, not ${sessionId}/${tracked.pageId}`
+          : `ref ${target.ref} is stale or unknown for ${sessionId}/${tracked.pageId}`,
+        "ERROR",
+        "STALE_REF",
+        "Take a fresh browser_snapshot of this session/page and use its refs, or use a role/label target.",
+      );
+    }
+    const loc = buildLocator(tracked.page, target);
+    if ((await loc.count()) === 0) {
+      app.refs.invalidate(sessionId, tracked.pageId);
+      throw new ToolError(`ref ${target.ref} no longer exists on the page`, "ERROR", "STALE_REF", "The page changed; take a fresh browser_snapshot.");
+    }
+    return loc;
+  }
+  return buildLocator(tracked.page, target);
+}
+
+/** Policy for state-changing operations (§8): no mutations on production unless explicitly allowed. */
+export function guardMutation(app: App, tracked: TrackedPage, target?: Target): void {
+  const { policy } = app.config;
+  const url = tracked.page.url();
+  if (!policy.allowProductionMutations && isProductionUrl(url, policy.productionDomains))
+    throw new ToolError(`state-changing operations are not allowed on production (${safeUrlForLog(url)})`, "BLOCKED", undefined, "Production is read-only by configuration.", "POLICY");
+  const name = target?.name ?? target?.text;
+  if (name && isDestructiveName(name, policy.destructiveNamePatterns) && isProductionUrl(url, policy.productionDomains))
+    throw new ToolError(`destructive action '${describeTarget(target!)}' refused on production`, "BLOCKED", undefined, undefined, "POLICY");
+}
+
+/** Compact page-change summary after an action: URL/title only when changed, new pages opened. */
+export async function pageDelta(app: App, sessionId: string, tracked: TrackedPage, before: { url: string; pages: number }): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  const url = tracked.closed ? undefined : tracked.page.url();
+  if (url && url !== before.url) {
+    out.url = safeUrlForLog(url);
+    const title = await tracked.page.title().catch(() => "");
+    if (title) out.title = title.slice(0, 120);
+  }
+  if (tracked.closed) out.pageClosed = tracked.pageId;
+  const s = app.sessions.get(sessionId);
+  const newPages = [...s.pages.values()].filter((p) => !p.closed).slice(before.pages).map((p) => p.pageId);
+  if (newPages.length) out.newPages = newPages;
+  return out;
+}
+
+export function snapshotBefore(app: App, sessionId: string, tracked: TrackedPage): { url: string; pages: number } {
+  return { url: tracked.page.url(), pages: [...app.sessions.get(sessionId).pages.values()].filter((p) => !p.closed).length };
+}
