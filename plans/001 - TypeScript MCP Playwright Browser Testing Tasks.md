@@ -35,7 +35,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 
 - [x] **T07** Configuration module (`src/server/config/`): runtime-validated config for bind host/port, artifact root, allowed domains (incl. redirects/auth domains), allowed profiles + profile directories, max simultaneous sessions, upload/download directories, timeouts, `slowMo`, production/destructive-operation restrictions, auto-focus flag. Fail fast with actionable errors.
   Done when: unit tests cover valid, missing and invalid config.
-- [ ] **T08** Shared contracts (`src/shared/`): IDs (suite, run, case, step, session, page/tab, dialog, operation, instruction, event), run/case/step statuses, control states (RUNNING, PAUSE_REQUESTED, PAUSED, STOPPED, REPLAN_REQUIRED, …), event types, compact MCP result/error envelopes, HTTP API and SSE payload schemas — all with runtime validation.
+- [x] **T08** Shared contracts (`src/shared/`): IDs (suite, run, case, step, session, page/tab, dialog, operation, instruction, event), run/case/step statuses, control states (RUNNING, PAUSE_REQUESTED, PAUSED, STOPPED, REPLAN_REQUIRED, …), event types, compact MCP result/error envelopes, HTTP API and SSE payload schemas — all with runtime validation.
   Done when: schemas type-check and round-trip tests pass.
 - [ ] **T09** Security policy module (`src/server/security/`): URL/domain allow-list check (navigation and redirects), filesystem path confinement for uploads/downloads/artifacts (reject traversal, absolute escapes, symlink escapes), destructive/production operation guard, redaction helpers for logs/reports.
   Done when: unit tests cover allow/deny, traversal and symlink cases, redaction.
