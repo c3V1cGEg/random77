@@ -28,7 +28,7 @@ export const SessionIdSchema = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/);
 export const PageIdSchema = z.string().regex(/^p\d{1,4}$/);
 export const PRIMARY_PAGE_ID = "p1";
 /** Element references from snapshots: e<n>, scoped to session+page+snapshot generation. */
-export const ElementRefSchema = z.string().regex(/^e\d{1,6}$/);
+export const ElementRefSchema = z.string().regex(/^(?:f\d{1,4})?e\d{1,6}$/);
 
 export function newId(prefix: string, length = 8): string {
   const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";

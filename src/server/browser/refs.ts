@@ -66,5 +66,5 @@ export class RefRegistry {
 }
 
 export function extractRefs(snapshot: string): string[] {
-  return [...snapshot.matchAll(/\[ref=(e\d+)\]/g)].map((m) => m[1]!);
+  return [...snapshot.matchAll(/\[ref=((?:f\d+)?e\d+)\]/g)].map((m) => m[1]!);
 }
