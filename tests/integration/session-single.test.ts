@@ -50,3 +50,18 @@ describe("BrowserSessionManager — single session", () => {
     expect(await mgr.primaryPage("default").locator("#user").textContent()).toBe("alice");
   });
 });
+
+describe("BrowserSessionManager — profile locking", () => {
+  it("prevents two sessions on one profile and two managers on one profile", async () => {
+    const cfg = testConfig({ profiles: [{ id: "shared" }] });
+    const a = new BrowserSessionManager(cfg);
+    const b = new BrowserSessionManager(cfg);
+    await a.open("one", "shared");
+    await expect(a.open("two", "shared")).rejects.toMatchObject({ code: "PROFILE_IN_USE" });
+    // A second manager in the same process sees the on-disk lock held by a live pid.
+    await expect(b.open("one", "shared")).rejects.toMatchObject({ code: "PROFILE_IN_USE" });
+    await a.close("one");
+    await b.open("one", "shared");
+    await b.closeAll();
+  });
+});

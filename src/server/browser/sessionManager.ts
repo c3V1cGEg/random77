@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import fs from "node:fs";
 import type { AppConfig, ResolvedProfile } from "../config/index.js";
 import { PRIMARY_PAGE_ID } from "../../shared/ids.js";
+import { ProfileLocks, ProfileLockError } from "./profileLock.js";
 
 export type SessionStatus = "opening" | "open" | "page_closed" | "closed";
 
@@ -64,6 +65,7 @@ export interface SessionManagerHooks {
 export class BrowserSessionManager {
   private sessions = new Map<string, BrowserSession>();
   private activeSessionId: string | undefined;
+  readonly locks = new ProfileLocks();
 
   constructor(
     private readonly config: AppConfig,
@@ -95,6 +97,7 @@ export class BrowserSessionManager {
       } catch {
         existing.status = "closed";
         await existing.context.close().catch(() => {});
+        this.locks.release(existing.profile.id);
       }
     }
     if (existing && existing.status !== "closed") {
@@ -107,6 +110,12 @@ export class BrowserSessionManager {
     const openCount = [...this.sessions.values()].filter((s) => s.status !== "closed").length;
     if (openCount >= this.config.browser.maxSessions) throw new SessionError(`maximum of ${this.config.browser.maxSessions} simultaneous sessions reached`, "MAX_SESSIONS");
 
+    try {
+      this.locks.acquire(profile.id, profile.dir, sessionId);
+    } catch (e) {
+      if (e instanceof ProfileLockError) throw new SessionError(e.message, "PROFILE_IN_USE");
+      throw e;
+    }
     fs.mkdirSync(profile.dir, { recursive: true });
     let context: BrowserContext;
     try {
@@ -119,6 +128,7 @@ export class BrowserSessionManager {
         timeout: this.config.timeouts.navigationMs,
       });
     } catch (e) {
+      this.locks.release(profile.id);
       throw new SessionError(`failed to launch Chrome for session '${sessionId}': ${(e as Error).message.split("\n")[0]}`, "LAUNCH_FAILED");
     }
     context.setDefaultTimeout(this.config.timeouts.actionMs);
@@ -140,6 +150,7 @@ export class BrowserSessionManager {
     context.on("close", () => {
       if (session.status === "closed") return;
       session.status = "closed";
+      this.locks.release(profile.id);
       this.hooks.log?.(`session ${sessionId}: browser closed`);
       this.hooks.onSessionClosed?.(sessionId, "browser_closed");
     });
@@ -230,6 +241,7 @@ export class BrowserSessionManager {
     const s = this.get(sessionId);
     s.status = "closed";
     await s.context.close().catch((e: Error) => this.hooks.log?.(`closing ${sessionId}: ${e.message}`));
+    this.locks.release(s.profile.id);
     if (this.activeSessionId === sessionId) this.activeSessionId = undefined;
     this.hooks.onSessionClosed?.(sessionId, "closed");
   }
