@@ -24,7 +24,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: `npm ci` succeeds from a clean clone.
 - [x] **T03** Strict TypeScript configuration: shared root `tsconfig.json` plus targets for server (Node), UI (DOM) and `src/shared/`. Create the §10 directory skeleton.
   Done when: `npm run typecheck` passes on the skeleton.
-- [ ] **T04** Install core dependencies at compatible locked versions: `@modelcontextprotocol/sdk`, `playwright` (no automatic browser download — use the installed Chrome channel), `react`, `react-dom`, Vite (build-time), a runtime validation library for contracts, a test runner.
+- [x] **T04** Install core dependencies at compatible locked versions: `@modelcontextprotocol/sdk`, `playwright` (no automatic browser download — use the installed Chrome channel), `react`, `react-dom`, Vite (build-time), a runtime validation library for contracts, a test runner.
   Done when: lockfile committed, `npm ci` + type-check pass.
 - [ ] **T05** npm scripts: `dev`, `typecheck`, `build` (server + Vite UI bundle), `test`, `start` (single documented application command), `package`.
   Done when: `npm run build && npm start` launches a stub process that serves a placeholder UI page.
