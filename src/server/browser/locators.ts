@@ -5,6 +5,8 @@ import { ElementRefSchema } from "../../shared/ids.js";
 const ARIA_ROLES = [
   "alert", "alertdialog", "button", "checkbox", "cell", "columnheader", "combobox", "dialog", "grid", "gridcell", "heading", "img", "link", "list", "listbox", "listitem", "main", "menu", "menubar", "menuitem", "menuitemcheckbox", "menuitemradio", "navigation", "option", "progressbar", "radio", "radiogroup", "region", "row", "rowheader", "scrollbar", "searchbox", "separator", "slider", "spinbutton", "status", "switch", "tab", "table", "tablist", "tabpanel", "textbox", "toolbar", "tooltip", "tree", "treeitem", "banner", "contentinfo", "form", "article", "group", "paragraph", "complementary", "search", "figure", "term", "definition", "rowgroup", "timer", "log", "marquee", "note", "math", "document", "application", "feed",
 ] as const;
+const ROLE_SET: ReadonlySet<string> = new Set(ARIA_ROLES);
+type AriaRole = (typeof ARIA_ROLES)[number];
 
 /**
  * Element target. Prefer role+name, label or testId; `ref` comes from the latest browser_snapshot of
@@ -13,7 +15,12 @@ const ARIA_ROLES = [
 export const TargetSchema = z
   .object({
     ref: ElementRefSchema.optional().describe("Element ref from the latest snapshot of this session/page."),
-    role: z.enum(ARIA_ROLES).optional(),
+    // A validated string, not an enum: the 70-role list would be repeated in every tool schema.
+    role: z
+      .string()
+      .refine((r) => ROLE_SET.has(r), { message: "unknown ARIA role" })
+      .optional()
+      .describe("ARIA role, e.g. button, link, textbox, checkbox, combobox, heading, row, cell, dialog, alert."),
     name: z.string().max(200).optional().describe("Accessible name (with role)."),
     label: z.string().max(200).optional(),
     testId: z.string().max(200).optional(),
@@ -42,7 +49,7 @@ export function buildLocator(page: Page, t: Target): Locator {
   const exact = t.exact !== undefined ? { exact: t.exact } : {};
   let loc: Locator;
   if (t.ref) loc = page.locator(`aria-ref=${t.ref}`);
-  else if (t.role) loc = page.getByRole(t.role, { ...(t.name !== undefined ? { name: t.name } : {}), ...exact });
+  else if (t.role) loc = page.getByRole(t.role as AriaRole, { ...(t.name !== undefined ? { name: t.name } : {}), ...exact });
   else if (t.label !== undefined) loc = page.getByLabel(t.label, exact);
   else if (t.testId !== undefined) loc = page.getByTestId(t.testId);
   else if (t.text !== undefined) loc = page.getByText(t.text, exact);

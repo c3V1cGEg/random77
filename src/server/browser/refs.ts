@@ -65,6 +65,23 @@ export class RefRegistry {
   }
 }
 
+/**
+ * Containers and table cells: agents target them by role+name (a cell's name is its text) or not at
+ * all, so their refs are omitted.
+ */
+const UNREFFED_ROLES = new Set(["generic", "rowgroup", "paragraph", "list", "cell", "columnheader", "rowheader"]);
+
+/**
+ * Drops output that costs tokens without helping the agent: `[cursor=pointer]` markers and refs on
+ * containers and table cells (refs are about a third of a typical snapshot). Run before extractRefs so
+ * that a ref the agent never saw is not accepted either.
+ */
+export function compactSnapshot(snapshot: string): string {
+  return snapshot
+    .replaceAll(" [cursor=pointer]", "")
+    .replace(/^(\s*- )([a-z]+)((?: "(?:[^"\\]|\\.)*")?(?: \[[^\]]*\])*?) \[ref=(?:f\d+)?e\d+\]/gm, (m, lead: string, role: string, rest: string) => (UNREFFED_ROLES.has(role) ? `${lead}${role}${rest}` : m));
+}
+
 export function extractRefs(snapshot: string): string[] {
   return [...snapshot.matchAll(/\[ref=((?:f\d+)?e\d+)\]/g)].map((m) => m[1]!);
 }

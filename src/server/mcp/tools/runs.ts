@@ -71,6 +71,21 @@ async function attachOrThrow(deps: ToolDeps, runId: string, clientId: string, ta
   }
 }
 
+/**
+ * Default event view for agents: what happened, in which case and session, and its outcome. The
+ * timeline fields (timestamps, durations, page, raw data) stay in steps.jsonl and `full: true`;
+ * the operation ID is kept where reconciliation needs it.
+ */
+function compactEvent<E extends { ts?: string; actor?: string; status?: string; pageId?: string; durationMs?: number; operationId?: string; data?: unknown }>(e: E) {
+  const { ts: _t, pageId: _p, durationMs: _d, data: _x, operationId, actor, status, ...rest } = e;
+  return {
+    ...rest,
+    ...(actor && actor !== "agent" ? { actor } : {}),
+    ...(status && status !== "OK" ? { status } : {}),
+    ...(operationId && status?.startsWith("UNCERTAIN") ? { operationId } : {}),
+  };
+}
+
 export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   const { app } = deps;
   const runs = app.runs;
@@ -302,6 +317,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
       caseId: CaseIdSchema.optional(),
       path: z.string().max(300).optional().describe("Run-relative text file, e.g. logs/console.txt or report.md."),
       offset: z.number().int().min(0).optional(),
+      full: z.boolean().optional().describe("events: include timestamps, operation IDs, durations and data."),
     },
     async (a): Promise<ToolResult> => {
       const rec = requireRun(deps, a.run);
@@ -333,7 +349,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
           const page = evs.slice(0, limit);
           return {
             status: "OK",
-            events: page.map(({ runId: _r, ...e }) => e),
+            events: page.map(({ runId: _r, ...e }) => (a.full ? e : compactEvent(e))),
             ...(evs.length > limit ? { nextAfterSeq: page.at(-1)!.seq } : {}),
             lastSeq: runs.store.get(a.run).lastSeq,
           };

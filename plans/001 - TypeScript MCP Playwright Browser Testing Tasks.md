@@ -118,7 +118,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: templates validate against the config schema.
 - [x] **T42** Single-session end-to-end validation with real Claude Code: manual login in a visible Chrome, agent plans, gets approval, tests step by step, handles a dialog, records evidence, pauses/resumes, finishes, generates report.
   Done when: run artifacts committed as an example (sanitized) and results documented.
-- [ ] **T43** Token-efficiency measurement: measure UTF-8 request/response bytes and estimated tokens per call and per run for representative workflows; document results and remove unnecessary repeated content.
+- [x] **T43** Token-efficiency measurement: measure UTF-8 request/response bytes and estimated tokens per call and per run for representative workflows; document results and remove unnecessary repeated content.
   Done when: measurement report in `docs/` and identified reductions applied.
 
 ## M6 — Multi-session support (§4, §6, §12 multi-session criteria)

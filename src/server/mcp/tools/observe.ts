@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { describeTarget, extractRefs, TargetSchema } from "../../browser/index.js";
+import { compactSnapshot, describeTarget, extractRefs, TargetSchema } from "../../browser/index.js";
 import { safeUrlForLog } from "../../security/index.js";
 import { ToolError, defineTool, execute, type ToolDeps } from "./runtime.js";
 import { pageArg, runArg, sessionArg } from "./common.js";
@@ -28,7 +28,7 @@ export function registerObserveTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "browser_snapshot",
-    "Bounded accessibility (ARIA) snapshot of a page or one component. Element refs [ref=eN] are valid for this session/page until it navigates or changes; refresh after DOM changes or STALE_REF. Long output is truncated with a `cursor` for continuation.",
+    "Bounded accessibility (ARIA) snapshot of a page or one component. Element refs [ref=eN] (given for interactive, landmark and other non-cell elements; target table cells and text by role+name or text) are valid for this session/page until it navigates or changes; refresh after DOM changes or STALE_REF. Long output is truncated with a `cursor` for continuation.",
     {
       run: runArg,
       sessionId: z.string().describe("Explicit browser session ID."),
@@ -64,7 +64,8 @@ export function registerObserveTools(server: McpServer, deps: ToolDeps): void {
           } else {
             const withRefs = a.refs ?? true;
             const opts = { mode: withRefs ? ("ai" as const) : ("default" as const), timeout: app.config.timeouts.actionMs, ...(a.depth ? { depth: a.depth } : {}) };
-            const text = a.target ? await (await resolveTarget(app, a.sessionId, tracked, a.target)).ariaSnapshot(opts) : await tracked.page.ariaSnapshot(opts);
+            const raw = a.target ? await (await resolveTarget(app, a.sessionId, tracked, a.target)).ariaSnapshot(opts) : await tracked.page.ariaSnapshot(opts);
+            const text = compactSnapshot(raw);
             if (withRefs) {
               // A full-page AI snapshot renumbers refs; scoped snapshots add to the current set.
               if (!a.target) app.refs.invalidate(a.sessionId, tracked.pageId);
