@@ -111,15 +111,46 @@ export interface OpRequest<T> {
   onLateSettle?: (outcome: SettledOutcome<T>) => void;
 }
 
+/** Scheduler reservation while a dialog suspends an operation: only dialog and lifecycle work. */
+export const dialogReservation = (spec: { kind: OperationKind }) => spec.kind === "dialog" || spec.kind === "lifecycle";
+
+function mapOutcome<T>(req: OpRequest<T>, op: string, outcome: { status: "ok"; value: T } | { status: "error"; error: Error } | { status: "abandoned" }): ToolResult {
+  if (outcome.status === "ok") {
+    const payload = req.ok ? req.ok(outcome.value) : {};
+    return { status: "OK", op, ...payload } as ToolResult;
+  }
+  if (outcome.status === "error") return errorResult(outcome.error, req.kind, op);
+  return { status: "UNCERTAIN", op, error: "operation was abandoned after it did not settle", hint: "Inspect the state before any further mutation." };
+}
+
 /**
  * Executes exactly one browser operation through the scheduler and run gate, and maps the outcome
- * to the compact tool result envelope.
+ * to the compact tool result envelope. A JavaScript dialog raised during the operation suspends it
+ * and answers DIALOG_PENDING; the final outcome is delivered later via browser_handle_dialog.
  */
 export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<ToolResult> {
   const { app } = deps;
   const binding = app.runBinding;
   const op = newId(ID_PREFIX.operation);
   const timeoutMs = req.timeoutMs ?? app.config.timeouts.operationMs;
+  const pageOp = req.sessionId !== undefined && req.kind !== "lifecycle" && req.kind !== "dialog";
+  let late: ((r: ToolResult) => void) | undefined;
+  let durationMs: number | undefined;
+  let value: T | undefined;
+  const record = (result: ToolResult, v: T | undefined, d: number | undefined) =>
+    binding.recordTool(req.runId, {
+      tool: req.tool,
+      op,
+      kind: req.kind,
+      status: result.status,
+      summary: truncate(req.summary ? req.summary(v, result.status) : `${req.tool} ${result.status}${result.error ? `: ${result.error}` : ""}`, 500),
+      ...(req.sessionId ? { sessionId: req.sessionId } : {}),
+      ...(req.pageId ? { pageId: req.pageId } : {}),
+      ...(d !== undefined ? { durationMs: d } : {}),
+      ...(v !== undefined && req.evidence ? { evidence: req.evidence(v) ?? [] } : {}),
+      ...(result.reason ? { reason: result.reason } : {}),
+    });
+  const started = Date.now();
   const outcome = await app.scheduler.submit<T>({
     id: op,
     kind: req.kind,
@@ -127,26 +158,48 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
     ...(req.runId ? { runId: req.runId } : {}),
     ...(req.sessionId ? { sessionId: req.sessionId } : {}),
     timeoutMs,
-    admit: () => binding.admit(req.runId, req.kind, deps.clientSessionId()),
+    admit: () => {
+      if (pageOp) {
+        const d = app.dialogs.current(req.sessionId);
+        if (d) return { ok: false, reason: "DIALOG_PENDING", detail: `dialog ${d.id} (${d.type}) is pending on ${d.sessionId}/${d.pageId}` };
+      }
+      return binding.admit(req.runId, req.kind, deps.clientSessionId());
+    },
     onAdmitted: () => binding.onAdmitted(req.runId, req.kind),
     onSettled: () => binding.onSettled(req.runId, req.kind),
-    run: (ctx) => req.run(ctx, op),
-    ...(req.onLateSettle ? { onLateSettle: req.onLateSettle } : {}),
+    run: async (ctx) => {
+      const unwatch = pageOp
+        ? app.dialogs.watch(req.sessionId!, op, (rec) => {
+            if (ctx.suspended) return;
+            app.dialogs.setTriggerStatus(op, "suspended");
+            app.suspendedOps.set(op, new Promise<ToolResult>((r) => (late = r)));
+            ctx.suspend(app.dialogs.toPayload(rec), dialogReservation as never);
+          })
+        : () => {};
+      try {
+        return await req.run(ctx, op);
+      } finally {
+        unwatch();
+      }
+    },
+    onLateSettle: (o) => {
+      const result = mapOutcome(req, op, o);
+      app.dialogs.setTriggerStatus(op, o.status === "ok" ? "completed" : o.status === "error" ? "failed" : "uncertain");
+      record(result, o.status === "ok" ? o.value : undefined, Date.now() - started);
+      req.onLateSettle?.(o);
+      late?.(result);
+    },
   });
   let result: ToolResult;
-  let durationMs: number | undefined;
-  let value: T | undefined;
   switch (outcome.status) {
-    case "ok": {
+    case "ok":
       value = outcome.value;
       durationMs = outcome.durationMs;
-      const payload = req.ok ? req.ok(outcome.value) : {};
-      result = { status: "OK", op, ...payload } as ToolResult;
+      result = mapOutcome(req, op, outcome);
       break;
-    }
     case "error":
       durationMs = outcome.durationMs;
-      result = errorResult(outcome.error, req.kind, op);
+      result = mapOutcome(req, op, outcome);
       break;
     case "blocked":
       result = { status: "BLOCKED", reason: outcome.reason, ...(outcome.detail ? { error: outcome.detail } : {}), hint: blockedHint(outcome.reason) };
@@ -163,18 +216,7 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
       result = { status: "DIALOG_PENDING", op, ...(outcome.info as object), hint: "Call browser_handle_dialog with this dialog ID. Do not repeat the triggering action." };
       break;
   }
-  binding.recordTool(req.runId, {
-    tool: req.tool,
-    op,
-    kind: req.kind,
-    status: result.status,
-    summary: truncate(req.summary ? req.summary(value, result.status) : `${req.tool} ${result.status}${result.error ? `: ${result.error}` : ""}`, 500),
-    ...(req.sessionId ? { sessionId: req.sessionId } : {}),
-    ...(req.pageId ? { pageId: req.pageId } : {}),
-    ...(durationMs !== undefined ? { durationMs } : {}),
-    ...(value !== undefined && req.evidence ? { evidence: req.evidence(value) ?? [] } : {}),
-    ...(result.reason ? { reason: result.reason } : {}),
-  });
+  record(result, value, durationMs);
   return result;
 }
 

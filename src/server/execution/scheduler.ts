@@ -202,6 +202,11 @@ export class OperationScheduler {
         settleSuspension();
       }
       spec.onSettled?.(outcome);
+      if (isSuspended) {
+        // The queue was already released at suspension; resume normal pumping and idle notification.
+        this.pump();
+        return;
+      }
       releaseQueue();
     };
 

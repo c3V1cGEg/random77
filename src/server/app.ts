@@ -1,13 +1,14 @@
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AppConfig } from "./config/index.js";
-import { BrowserSessionManager, EvidenceRegistry, RefRegistry, type BrowserSession, type TrackedPage } from "./browser/index.js";
+import { BrowserSessionManager, DialogManager, EvidenceRegistry, RefRegistry, type BrowserSession, type TrackedPage } from "./browser/index.js";
 import { OperationScheduler } from "./execution/index.js";
 import { startHttpServer, loadOrCreateMcpToken, randomToken, type RunningHttpServer } from "./http/index.js";
 import { createMcpEndpoint, type McpEndpoint } from "./mcp/endpoint.js";
 import { SERVER_INSTRUCTIONS } from "./mcp/instructions.js";
 import { registerTools } from "./mcp/tools/index.js";
 import { permissiveBinding, type RunBinding } from "./mcp/tools/runtime.js";
+import type { ToolResult } from "../shared/tools.js";
 
 export const APP_VERSION = "0.1.0";
 
@@ -34,6 +35,9 @@ export class App {
   private stopping?: Promise<void>;
   runBinding: RunBinding;
   readonly evidence: EvidenceRegistry;
+  readonly dialogs: DialogManager;
+  /** Final results of dialog-suspended operations, keyed by operation ID. */
+  readonly suspendedOps = new Map<string, Promise<ToolResult>>();
   readonly refs = new RefRegistry();
   /** Per-page listeners installed before any action (refs, evidence, dialogs). */
   readonly pageHooks: ((session: BrowserSession, tracked: TrackedPage) => void)[] = [];
@@ -51,6 +55,8 @@ export class App {
     });
     this.runBinding = permissiveBinding(this.config.artifactRoot);
     this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
+    this.dialogs = new DialogManager(this.log);
+    this.pageHooks.push((session, tracked) => this.dialogs.attach(session.sessionId, tracked.pageId, tracked.page));
     this.pageHooks.push((session, tracked) => this.evidence.attach(session.sessionId, tracked.pageId, tracked.page));
     this.pageHooks.push((session, tracked) => {
       tracked.page.on("framenavigated", (frame) => {
@@ -62,8 +68,14 @@ export class App {
       onPage: (session, tracked) => {
         for (const h of this.pageHooks) h(session, tracked);
       },
-      onPageClosed: (sessionId, pageId) => this.refs.invalidate(sessionId, pageId),
-      onSessionClosed: (sessionId) => this.refs.invalidateSession(sessionId),
+      onPageClosed: (sessionId, pageId) => {
+        this.refs.invalidate(sessionId, pageId);
+        this.dialogs.clear(sessionId, pageId);
+      },
+      onSessionClosed: (sessionId) => {
+        this.refs.invalidateSession(sessionId);
+        this.dialogs.clear(sessionId);
+      },
     });
     const tok = loadOrCreateMcpToken(this.config.dataDir);
     this.mcpToken = tok.token;

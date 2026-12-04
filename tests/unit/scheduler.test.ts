@@ -110,3 +110,20 @@ describe("OperationScheduler", () => {
     await shut;
   });
 });
+
+describe("suspension settle", () => {
+  it("notifies idle waiters when a suspended operation settles later", async () => {
+    const s = new OperationScheduler();
+    let finish: () => void = () => {};
+    const o = await s.submit({ id: "op_a", kind: "mutation", label: "a", timeoutMs: 1000, run: (ctx) => new Promise<void>((r) => { finish = r; ctx.suspend({}, () => false); }) });
+    expect(o.status).toBe("suspended");
+    let idle = false;
+    void s.whenIdle().then(() => (idle = true));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(idle).toBe(false);
+    finish();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(idle).toBe(true);
+    expect(s.suspendedOperationId).toBeNull();
+  });
+});
