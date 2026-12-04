@@ -1,0 +1,53 @@
+# Authentication workflow
+
+The browser-testing application never handles credentials. Every login is done by a person in a
+visible Chrome window; the agent only uses sessions that are already signed in.
+
+## Profiles and sessions
+
+- A **profile** is configured in `browser-testing.config.json` (`profiles[]`: `id`, optional `role`
+  and `dir`). Each profile is a dedicated persistent Chrome user-data directory under
+  `browser.profilesRoot` (default `<dataDir>/profiles/<id>`). Your everyday Chrome profile is never
+  used.
+- A **session** is a named, open Chrome window that uses one profile: `browser_open` with
+  `sessionId` (for example `approver`) and `profileId`. A profile can be open in only one session at
+  a time; the server holds a lock and refuses a second use.
+- Cookies and storage persist in the profile between runs, so you usually sign in once and stay
+  signed in until the application's session expires.
+- `browser.maxSessions` limits how many sessions can be open at once.
+
+## First sign-in
+
+1. Start the application (`npm start`) and Claude Code.
+2. Ask the agent to start the test. It opens the sessions it needs, for example
+   `browser_open { sessionId: "requester", profileId: "requester", url: "https://test.app.example" }`.
+3. When a window shows a login page, the agent pauses the run and tells you which session and role
+   to sign in. The UI shows the run as paused.
+4. Sign in in that window — SSO and MFA included. Do not paste credentials into the chat.
+5. Press **Resume** in the UI (or tell the agent to continue). The agent re-observes the page and
+   checks the signed-in account (user menu, profile page) before role-sensitive steps.
+
+## Session expiry and re-authentication
+
+When the application logs a session out mid-run, the agent stops the step, records it and waits.
+Sign in again in the same window, then resume. Because the page changed while the run was paused,
+the agent re-reads the page (element references from before are invalid) before it continues.
+
+## Several roles at once
+
+Use one profile per role (`requester`, `approver`, `admin`). Sign each window in with its own
+account. Switching between sessions does not log anything out; all windows stay open until the run
+or the tester closes them. The agent always passes `sessionId` explicitly and verifies the account
+before acting as a role.
+
+## What is never done
+
+- No credentials, tokens, cookies or MFA codes pass through MCP tools, the chat or the run
+  artifacts. Logged URLs drop query strings and fragments, and console and dialog text is redacted
+  for token-like values. Screenshots show the page as it is, so do not leave secrets visible on
+  screen while a run is recording.
+- No copying of authentication state between profiles.
+- No use of the default Chrome profile.
+
+To reset a profile (for example to test a first login), close its session and delete its directory
+under the profiles root.

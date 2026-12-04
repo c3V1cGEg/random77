@@ -114,7 +114,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Note: the 1.0.0 bundle is 38.8 KB (≈10k tokens), below Claude Code's default 25k-token MCP output limit; confirming it in a real Claude Code client is part of T40/T42.
 - [x] **T40** Skill install/update validation: test initial install into `.claude/skills/browser-testing`, same-version no-op, upgrade, truncated/invalid bundle rejection, path/traversal/duplicate rejection, preservation of locally modified files, rollback; Claude Code recognizes the installed skill.
   Done when: all scenarios executed and documented.
-- [ ] **T41** Layer 3 templates and docs: `CLAUDE.md` template and example environment config (URLs, environments, auth procedure, roles/profiles, business rules, test data, allowed domains, permitted/prohibited operations, evidence rules); example testing prompts; authentication and execution workflow docs.
+- [x] **T41** Layer 3 templates and docs: `CLAUDE.md` template and example environment config (URLs, environments, auth procedure, roles/profiles, business rules, test data, allowed domains, permitted/prohibited operations, evidence rules); example testing prompts; authentication and execution workflow docs.
   Done when: templates validate against the config schema.
 - [ ] **T42** Single-session end-to-end validation with real Claude Code: manual login in a visible Chrome, agent plans, gets approval, tests step by step, handles a dialog, records evidence, pauses/resumes, finishes, generates report.
   Done when: run artifacts committed as an example (sanitized) and results documented.

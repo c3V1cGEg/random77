@@ -60,6 +60,15 @@ Quit Claude Code or disable the server in `/mcp`. Runs, browser sessions and the
 
 Press Ctrl+C, or send SIGTERM. Shutdown rejects new work and lets in-flight operations settle (bounded). It then closes every Chrome session, releases the profile locks and stops the HTTP server. Pressing Ctrl+C a second time forces the exit.
 
+## Set up a project for testing
+
+- `resources/templates/CLAUDE.md` — template for the tested project's `CLAUDE.md`: environments, authentication, roles and sessions, business rules, test data, permitted operations, evidence rules.
+- `resources/templates/browser-testing.config.json` — example application configuration (profiles per role, allowed and production domains, limits).
+- `docs/authentication.md` — signing in to sessions, expiry, several roles at once.
+- `docs/execution-workflow.md` — from task to report: plan approval, human controls, results, reconnecting.
+- `docs/example-prompts.md` — example testing prompts.
+- `docs/skill-installation.md` — how the agent installs and updates the browser-testing skill.
+
 ## Development
 
 ```bash
