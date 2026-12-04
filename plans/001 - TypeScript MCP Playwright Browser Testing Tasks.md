@@ -93,7 +93,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: integration tests cover start → events → finish and paginated reads.
 - [x] **T30** Single-agent attachment: explicit attach/detach, bounded attachment lease, stale attachment rejection, at most one executing run; switching runs suspends the previous one; detach/lease expiry stops admission, settles/reconciles in-flight action and persists the run as interrupted/resumable with browsers kept open.
   Done when: tests cover agent replacement, stale attach, disconnect during a mutation.
-- [ ] **T31** Resumption and restart recovery: rebuild suite/run list and checkpoints from disk after restart; uncertain operations recorded and require reconciliation; no automatic replay of possibly completed actions; terminal runs not reopened.
+- [x] **T31** Resumption and restart recovery: rebuild suite/run list and checkpoints from disk after restart; uncertain operations recorded and require reconciliation; no automatic replay of possibly completed actions; terminal runs not reopened.
   Done when: restart test resumes a selected unfinished run without duplicating completed steps.
 - [ ] **T32** Human instructions and notes: instructions with stable IDs and queued/delivered/acknowledged states, required acknowledgment before resumed mutations; notes attached to an event or timeline position (annotations, not commands).
   Done when: unacknowledged instruction blocks mutation in tests.

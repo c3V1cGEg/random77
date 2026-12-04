@@ -36,7 +36,7 @@ export class ToolError extends Error {
  * default binding admits everything; the run manager replaces it (§5, §6).
  */
 export interface RunBinding {
-  admit(runId: string | undefined, kind: OperationKind, clientId: string | undefined): Admission;
+  admit(runId: string | undefined, kind: OperationKind, clientId: string | undefined, tool?: string): Admission;
   onAdmitted(runId: string | undefined, kind: OperationKind): void;
   onSettled(runId: string | undefined, kind: OperationKind): void;
   recordTool(runId: string | undefined, rec: ToolRecord): void;
@@ -175,7 +175,7 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
         const d = app.dialogs.current(req.sessionId);
         if (d) return { ok: false, reason: "DIALOG_PENDING", detail: `dialog ${d.id} (${d.type}) is pending on ${d.sessionId}/${d.pageId}` };
       }
-      return binding.admit(req.runId, req.kind, deps.clientSessionId());
+      return binding.admit(req.runId, req.kind, deps.clientSessionId(), req.tool);
     },
     onAdmitted: () => binding.onAdmitted(req.runId, req.kind),
     onSettled: () => binding.onSettled(req.runId, req.kind),

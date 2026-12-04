@@ -109,10 +109,59 @@ export class RunManager implements RunBinding {
     await Promise.all(expired.map((id) => this.interrupt(id, "attachment lease expired")));
   }
 
+  /**
+   * Rebuilds suites, runs and checkpoints from disk. No run is attached after a restart: unfinished
+   * runs become interrupted (resumable), and runs that had browser sessions require reconciliation
+   * because live browser state does not survive an application shutdown. Nothing is replayed.
+   */
   load(): void {
     const res = this.store.load();
     if (res.repaired.length) this.log(`repaired event logs of runs: ${res.repaired.join(", ")}`);
     if (res.skipped.length) this.log(`skipped unreadable run folders: ${res.skipped.join(", ")}`);
+    for (const r of this.store.listRuns()) {
+      if (r.lifecycle !== "active" && r.lifecycle !== "interrupted") continue;
+      const wasActive = r.lifecycle === "active";
+      const hadSessions = r.sessions.length > 0;
+      if (!wasActive && !hadSessions) continue;
+      this.store.update(r.id, (x) => {
+        x.lifecycle = "interrupted";
+        if (hadSessions) x.reconcileRequired = true;
+      });
+      this.event(r.id, {
+        type: "run.interrupted",
+        actor: "server",
+        status: "interrupted",
+        summary: `application restarted${wasActive ? " while the run was active" : ""}; live browser state did not survive${hadSessions ? " — reopen sessions, verify identity/authentication and page state, then record a reconcile event" : ""}`,
+      });
+    }
+  }
+
+  /** Associates a browser session (and its profile/role) with a run. */
+  noteSession(runId: string, sessionId: string, profileId: string, role?: string): void {
+    if (!this.store.has(runId)) return;
+    const r = this.store.get(runId);
+    if (r.sessions.some((s) => s.sessionId === sessionId && s.profileId === profileId)) return;
+    this.store.update(runId, (x) => {
+      x.sessions = x.sessions.filter((s) => s.sessionId !== sessionId);
+      x.sessions.push({ sessionId, profileId, ...(role ? { role } : {}) });
+    });
+  }
+
+  /** Records the agent's reconciliation of actual state: clears uncertain operations and the reconcile block. */
+  reconcile(runId: string, summary: string, operationIds?: string[]): RunEvent {
+    const before = this.store.get(runId);
+    const cleared = operationIds?.length ? before.uncertain.filter((u) => operationIds.includes(u.operationId)) : before.uncertain;
+    const rec = this.store.update(runId, (r) => {
+      r.uncertain = r.uncertain.filter((u) => !cleared.some((c) => c.operationId === u.operationId));
+      r.reconcileRequired = r.uncertain.length > 0;
+    });
+    return this.event(runId, {
+      type: "reconciled",
+      actor: "agent",
+      summary,
+      ...(cleared.length ? { data: { operations: cleared.map((c) => c.operationId) } } : {}),
+      status: rec.reconcileRequired ? "partial" : "reconciled",
+    });
   }
 
   create(input: CreateRunInput): RunRecord {
@@ -271,7 +320,7 @@ export class RunManager implements RunBinding {
     return true;
   }
 
-  admit(runId: string | undefined, kind: OperationKind, clientId?: string): Admission {
+  admit(runId: string | undefined, kind: OperationKind, clientId?: string, tool?: string): Admission {
     if (!runId) return { ok: true };
     if (!this.store.has(runId)) return { ok: false, reason: "RUN_NOT_ACTIVE", detail: `run ${runId} does not exist` };
     const rec = this.store.get(runId);
@@ -282,7 +331,12 @@ export class RunManager implements RunBinding {
       if (a && a.leaseUntil <= Date.now()) void this.interrupt(runId, "attachment lease expired");
       return { ok: false, reason: "NOT_ATTACHED", detail: a && a.leaseUntil > Date.now() ? `run ${runId} is attached to another agent session` : `this agent session is not attached to run ${runId}` };
     }
-    return this.gate(runId).admit(kind);
+    const gated = this.gate(runId).admit(kind);
+    if (!gated.ok) return gated;
+    // Uncertain outcomes block further mutations until reconciled; observing (and reopening sessions) stays possible.
+    if (rec.reconcileRequired && kind === "mutation" && tool !== "browser_open")
+      return { ok: false, reason: "RECONCILE_REQUIRED", detail: rec.uncertain.length ? `uncertain operations: ${rec.uncertain.map((u) => `${u.operationId} (${u.tool})`).join(", ")}` : "actual state must be re-checked after an interruption" };
+    return gated;
   }
 
   onAdmitted(runId: string | undefined, kind: OperationKind): void {

@@ -182,10 +182,11 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "test_run_event",
-    "Record a test event in the run timeline: plan (Markdown, new revision), case_start, case_result (PASS/FAIL/BLOCKED/SKIPPED/NOT_RUN), step (intent), defect (expected vs actual), observation or note. Browser tool calls are recorded automatically.",
+    "Record a test event in the run timeline: plan (Markdown, new revision), case_start, case_result (PASS/FAIL/BLOCKED/SKIPPED/NOT_RUN), step (intent), defect (expected vs actual), observation, note, or reconcile (after inspecting actual state following UNCERTAIN results or an interruption; summary states what was observed). Browser tool calls are recorded automatically.",
     {
       run: RunIdSchema,
-      type: z.enum(["plan", "case_start", "case_result", "step", "defect", "observation", "note"]),
+      type: z.enum(["plan", "case_start", "case_result", "step", "defect", "observation", "note", "reconcile"]),
+      operationIds: z.array(z.string().max(32)).max(20).optional().describe("Uncertain operation IDs this reconcile event resolves (default: all)."),
       summary: z.string().min(1).max(500).optional(),
       caseId: CaseIdSchema.optional(),
       title: z.string().max(300).optional().describe("Case title (case_start)."),
@@ -254,6 +255,11 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
           });
           const ev = runs.event(a.run, { type: "case.result", actor: "agent", caseId, status: result, summary: a.summary ?? `case ${caseId}: ${result}`, ...common });
           return { status: "OK", seq: ev.seq };
+        }
+        case "reconcile": {
+          const ev = runs.reconcile(a.run, need(a.summary, "summary"), a.operationIds);
+          const st = runs.store.get(a.run);
+          return { status: "OK", seq: ev.seq, reconcileRequired: st.reconcileRequired, ...(st.uncertain.length ? { uncertain: st.uncertain.map((u) => u.operationId) } : {}) };
         }
         default: {
           const type = a.type === "step" ? "action" : a.type;

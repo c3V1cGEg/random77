@@ -37,7 +37,9 @@ export function registerSessionTools(server: McpServer, deps: ToolDeps): void {
         timeoutMs: app.config.timeouts.navigationMs + 60_000,
         run: async () => {
           const { reused } = await app.sessions.open(sessionId, profileId, url);
-          return { reused, info: await app.sessions.info(sessionId) };
+          const info = await app.sessions.info(sessionId);
+          if (run) app.runs.noteSession(run, sessionId, profileId, app.config.profiles.find((p) => p.id === profileId)?.role);
+          return { reused, info };
         },
         ok: (v) => ({ ...compactSession(v.info), ...(v.reused ? { reused: true } : {}) }),
         summary: (v, st) => `open session ${sessionId} (profile ${profileId})${v?.reused ? " reused" : ""}: ${st}`,
