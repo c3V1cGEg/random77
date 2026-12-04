@@ -22,7 +22,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: decisions file committed; every later task can reference it.
 - [x] **T02** Initialize the unified npm project: `package.json` (engines pinned, entry point), committed `package-lock.json`, `.nvmrc`/`engines`, `.gitignore` (profiles, `test-runs/`, `dist/`, `node_modules/`), non-secret `.npmrc` placeholder.
   Done when: `npm ci` succeeds from a clean clone.
-- [ ] **T03** Strict TypeScript configuration: shared root `tsconfig.json` plus targets for server (Node), UI (DOM) and `src/shared/`. Create the §10 directory skeleton.
+- [x] **T03** Strict TypeScript configuration: shared root `tsconfig.json` plus targets for server (Node), UI (DOM) and `src/shared/`. Create the §10 directory skeleton.
   Done when: `npm run typecheck` passes on the skeleton.
 - [ ] **T04** Install core dependencies at compatible locked versions: `@modelcontextprotocol/sdk`, `playwright` (no automatic browser download — use the installed Chrome channel), `react`, `react-dom`, Vite (build-time), a runtime validation library for contracts, a test runner.
   Done when: lockfile committed, `npm ci` + type-check pass.
