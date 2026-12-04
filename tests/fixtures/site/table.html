@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture Table</title></head>
+<body><h1>Requests</h1><button id="sort">Sort by amount</button>
+<table><thead><tr><th>ID</th><th>Name</th><th>Amount</th></tr></thead><tbody id="rows"></tbody></table>
+<button onmouseover="document.getElementById('tip').hidden=false">Hover for help</button><p id="tip" hidden>Helpful tip</p>
+<script>
+let rows = [["R-1","Alpha",10],["R-2","Beta",2],["R-3","Gamma",100]];
+function render(){ document.getElementById("rows").innerHTML = rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join(""); }
+document.getElementById("sort").onclick = () => { rows.sort((a,b)=>a[2]-b[2]); render(); };
+render();
+</script></body></html>

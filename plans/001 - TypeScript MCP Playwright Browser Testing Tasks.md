@@ -28,7 +28,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: lockfile committed, `npm ci` + type-check pass.
 - [x] **T05** npm scripts: `dev`, `typecheck`, `build` (server + Vite UI bundle), `test`, `start` (single documented application command), `package`.
   Done when: `npm run build && npm start` launches a stub process that serves a placeholder UI page.
-- [ ] **T06** Test infrastructure: unit + integration test setup, a local fixture web app (static pages with forms, tables, dialogs, popups, console errors, failing requests) served for integration tests, CI-friendly headed/headless switch for tests only.
+- [x] **T06** Test infrastructure: unit + integration test setup, a local fixture web app (static pages with forms, tables, dialogs, popups, console errors, failing requests) served for integration tests, CI-friendly headed/headless switch for tests only.
   Done when: one sample unit test and one Playwright-against-fixture test run green.
 
 ## M1 — Configuration, contracts and security baseline (§7 Layer 3, §8, §6)

@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture Home</title></head>
+<body>
+<header><h1>Fixture Home</h1><p data-testid="whoami">Signed in as: <span id="user"></span></p></header>
+<nav><a href="form.html">Form</a> <a href="table.html">Table</a> <a href="dialogs.html">Dialogs</a> <a href="popup.html">Popup</a> <a href="errors.html">Errors</a> <a href="slow.html">Slow</a> <a href="upload.html">Upload</a></nav>
+<main><p>Welcome to the fixture application.</p><button onclick="this.textContent='Clicked'">Click me</button>
+<input aria-label="Search" id="search"><label><input type="checkbox" id="agree"> Agree</label>
+<div style="height:3000px"></div><p id="bottom">Bottom of page</p></main>
+<script>
+const m = document.cookie.match(/(?:^|; )user=([^;]+)/);
+document.getElementById("user").textContent = m ? decodeURIComponent(m[1]) : "nobody";
+</script>
+</body></html>

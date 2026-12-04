@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture Form</title></head>
+<body><h1>Create request</h1>
+<form id="f" novalidate>
+<label for="name">Name</label><input id="name" name="name">
+<label for="amount">Amount</label><input id="amount" name="amount" type="number" min="1" max="1000">
+<label for="kind">Kind</label><select id="kind" name="kind"><option value="">--</option><option value="travel">Travel</option><option value="hardware">Hardware</option></select>
+<label><input type="checkbox" id="urgent" name="urgent"> Urgent</label>
+<button type="submit">Submit</button>
+</form>
+<p role="alert" id="error"></p>
+<p id="result" data-testid="result"></p>
+<script>
+document.getElementById("f").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const name = document.getElementById("name").value.trim();
+  const amount = Number(document.getElementById("amount").value);
+  const kind = document.getElementById("kind").value;
+  const err = document.getElementById("error"); err.textContent = "";
+  if (!name) { err.textContent = "Name is required"; return; }
+  if (!(amount >= 1 && amount <= 1000)) { err.textContent = "Amount must be between 1 and 1000"; return; }
+  if (!kind) { err.textContent = "Kind is required"; return; }
+  document.getElementById("result").textContent = "Saved: " + name + " / " + amount + " / " + kind + (document.getElementById("urgent").checked ? " / urgent" : "");
+});
+document.getElementById("name").addEventListener("keydown", (e) => { if (e.key === "Escape") e.target.value = ""; });
+</script></body></html>

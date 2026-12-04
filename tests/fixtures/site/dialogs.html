@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture Dialogs</title></head>
+<body><h1>Dialogs</h1>
+<button onclick="alert('Saved successfully'); document.getElementById('out').textContent='after alert'">Alert</button>
+<button onclick="document.getElementById('out').textContent = confirm('Delete record?') ? 'confirmed' : 'cancelled'">Confirm</button>
+<button onclick="const v = prompt('Your name?', 'guest'); document.getElementById('out').textContent = v === null ? 'prompt dismissed' : 'hello ' + v">Prompt</button>
+<button onclick="alert('first'); const ok = confirm('second'); document.getElementById('out').textContent='two dialogs ' + ok">Two dialogs</button>
+<button onclick="window.onbeforeunload = (e) => { e.preventDefault(); e.returnValue = ''; }; document.getElementById('out').textContent='unsaved'">Make dirty</button>
+<input aria-label="Notes" id="notes">
+<p id="out" data-testid="out"></p>
+</body></html>

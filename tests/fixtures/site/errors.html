@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture Errors</title></head>
+<body><h1>Errors</h1>
+<script>
+console.error("Fixture console error token=abc123");
+console.log("plain log");
+fetch("/api/fail").catch(()=>{});
+fetch("/missing.json").catch(()=>{});
+</script></body></html>
