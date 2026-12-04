@@ -123,7 +123,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 
 ## M6 — Multi-session support (§4, §6, §12 multi-session criteria)
 
-- [ ] **T44** Extend `BrowserSessionManager` to multiple named sessions (`requester`, `approver`, `admin`, …) with own profile + context each, configurable maximum, role labels; closing one session leaves others operational.
+- [x] **T44** Extend `BrowserSessionManager` to multiple named sessions (`requester`, `approver`, `admin`, …) with own profile + context each, configurable maximum, role labels; closing one session leaves others operational.
 - [ ] **T45** `browser_switch(sessionId)` logical targeting independent of desktop focus; explicit session targeting required for state-changing operations in multi-user runs; per-session element refs with cross-session rejection.
 - [ ] **T46** Session/role/tab attribution in events, screenshots, assertions and reports; persistence of session/profile associations per run; reopen required profiles after restart where authorized and revalidate state.
 - [ ] **T47** Multi-session integration tests: isolation of storage, switching, profile locking, lifecycle cleanup, concurrent tool calls across sessions with correct routing.

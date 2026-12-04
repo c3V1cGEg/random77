@@ -87,8 +87,11 @@ export class BrowserSessionManager {
     return p;
   }
 
-  /** Opens a named session, or reuses it if already open with the same profile. */
-  async open(sessionId: string, profileId: string, url?: string): Promise<{ session: BrowserSession; reused: boolean }> {
+  /**
+   * Opens a named session, or reuses it if already open with the same profile. `role` labels the
+   * session (e.g. "requester"); it defaults to the profile's role and may be changed on reuse.
+   */
+  async open(sessionId: string, profileId: string, url?: string, opts: { role?: string } = {}): Promise<{ session: BrowserSession; reused: boolean }> {
     const existing = this.sessions.get(sessionId);
     if (existing && existing.status === "page_closed") {
       // Chrome may exit when its last window is closed manually; relaunch in that case.
@@ -102,13 +105,15 @@ export class BrowserSessionManager {
     }
     if (existing && existing.status !== "closed") {
       if (existing.profile.id !== profileId) throw new SessionError(`session '${sessionId}' is already open with profile '${existing.profile.id}'`, "SESSION_EXISTS");
+      if (opts.role) existing.role = opts.role;
       if (url) await this.primaryPage(sessionId).goto(url, { timeout: this.config.timeouts.navigationMs });
       this.activeSessionId = sessionId;
       return { session: existing, reused: true };
     }
     const profile = this.profile(profileId);
     const openCount = [...this.sessions.values()].filter((s) => s.status !== "closed").length;
-    if (openCount >= this.config.browser.maxSessions) throw new SessionError(`maximum of ${this.config.browser.maxSessions} simultaneous sessions reached`, "MAX_SESSIONS");
+    if (openCount >= this.config.browser.maxSessions)
+      throw new SessionError(`maximum of ${this.config.browser.maxSessions} simultaneous sessions reached (open: ${this.openSessionIds().join(", ")}); close one with browser_close`, "MAX_SESSIONS");
 
     try {
       this.locks.acquire(profile.id, profile.dir, sessionId);
@@ -137,7 +142,7 @@ export class BrowserSessionManager {
     const session: BrowserSession = {
       sessionId,
       profile,
-      ...(profile.role ? { role: profile.role } : {}),
+      ...((opts.role ?? profile.role) ? { role: opts.role ?? profile.role } : {}),
       context,
       pages: new Map(),
       primaryPageId: PRIMARY_PAGE_ID,

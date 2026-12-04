@@ -353,7 +353,7 @@ export class RunManager implements RunBinding {
   noteSession(runId: string, sessionId: string, profileId: string, role?: string): void {
     if (!this.store.has(runId)) return;
     const r = this.store.get(runId);
-    if (r.sessions.some((s) => s.sessionId === sessionId && s.profileId === profileId)) return;
+    if (r.sessions.some((s) => s.sessionId === sessionId && s.profileId === profileId && s.role === role)) return;
     this.store.update(runId, (x) => {
       x.sessions = x.sessions.filter((s) => s.sessionId !== sessionId);
       x.sessions.push({ sessionId, profileId, ...(role ? { role } : {}) });

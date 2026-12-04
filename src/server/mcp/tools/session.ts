@@ -26,8 +26,10 @@ export function registerSessionTools(server: McpServer, deps: ToolDeps): void {
     server,
     "browser_open",
     "Open (or reuse) a named, isolated, persistent Chrome session using a configured profile, optionally navigating to an allowed URL. Always pass sessionId explicitly. Logins are performed manually by the human in the visible window.",
-    { run: runArg, sessionId: sessionArg, profileId: z.string().min(1).max(64).describe("Configured profile ID."), url: z.string().url().optional() },
-    async ({ run, sessionId, profileId, url }) => {
+    { run: runArg, sessionId: sessionArg, profileId: z.string().min(1).max(64).describe("Configured profile ID."), url: z.string().url().optional(),
+      role: z.string().min(1).max(64).optional().describe("Role label for this session, e.g. 'requester'; defaults to the profile's role."),
+    },
+    async ({ run, sessionId, profileId, url, role }) => {
       if (url) assertUrlAllowed(url, app.config.policy.allowedDomains);
       return execute(deps, {
         tool: "browser_open",
@@ -36,9 +38,9 @@ export function registerSessionTools(server: McpServer, deps: ToolDeps): void {
         sessionId,
         timeoutMs: app.config.timeouts.navigationMs + 60_000,
         run: async () => {
-          const { reused } = await app.sessions.open(sessionId, profileId, url);
+          const { reused, session } = await app.sessions.open(sessionId, profileId, url, role ? { role } : {});
           const info = await app.sessions.info(sessionId);
-          if (run) app.runs.noteSession(run, sessionId, profileId, app.config.profiles.find((p) => p.id === profileId)?.role);
+          if (run) app.runs.noteSession(run, sessionId, profileId, session.role);
           return { reused, info };
         },
         ok: (v) => ({ ...compactSession(v.info), ...(v.reused ? { reused: true } : {}) }),
