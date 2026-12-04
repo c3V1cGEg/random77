@@ -283,9 +283,46 @@ export class RunManager implements RunBinding {
   }
 
   create(input: CreateRunInput): RunRecord {
-    const rec = this.store.createRun(input);
+    const { plan, ...rest } = input;
+    const rec = this.store.createRun(rest);
     this.event(rec.id, { type: "run.started", actor: "agent", summary: `run "${rec.name}" started in suite "${rec.suiteName}"`, data: { suiteId: rec.suiteId, dir: rec.dir } });
-    return rec;
+    if (plan) this.submitPlan(rec.id, plan);
+    return this.store.get(rec.id);
+  }
+
+  /**
+   * Stores a new plan revision (plan.md plus immutable plan.r<n>.md). Autonomous runs approve it
+   * automatically. In interactive mode it awaits human approval; a revision after an approved one
+   * is a material change: the run enters REPLAN_REQUIRED (observations only) until it is approved.
+   */
+  submitPlan(runId: string, markdown: string, cases?: { id: string; title: string; strategy?: string }[], summary?: string): { rec: RunRecord; event: RunEvent; replan: boolean } {
+    const before = this.store.get(runId);
+    const interactive = before.mode === "interactive";
+    const replan = interactive && before.plan.approvedRevision !== undefined;
+    const rec = this.store.update(runId, (r) => {
+      r.plan.revision += 1;
+      r.plan.state = interactive ? "awaiting_approval" : "approved";
+      if (!interactive) r.plan.approvedRevision = r.plan.revision;
+      if (cases) {
+        const old = new Map(r.cases.map((c) => [c.id, c]));
+        r.cases = cases.map((c) => old.get(c.id) ?? { id: c.id, title: c.title, ...(c.strategy ? { strategy: c.strategy } : {}), result: "NOT_RUN" });
+      }
+    });
+    this.store.writePlan(runId, markdown);
+    this.store.writeRunFile(runId, `plan.r${rec.plan.revision}.md`, markdown);
+    const event = this.event(runId, {
+      type: "plan.revised",
+      actor: "agent",
+      status: rec.plan.state,
+      summary: summary ?? `plan revision ${rec.plan.revision} (${rec.cases.length} cases)${replan ? " replaces approved revision " + before.plan.approvedRevision : ""}`,
+      evidence: [`plan.r${rec.plan.revision}.md`],
+      data: { revision: rec.plan.revision, ...(replan ? { replaces: before.plan.approvedRevision } : {}) },
+    });
+    if (replan && this.gate(runId).state !== "STOPPED") {
+      this.gate(runId).requireReplan();
+      this.event(runId, { type: "control", actor: "server", status: "REPLAN_REQUIRED", summary: `plan revision ${rec.plan.revision} must be approved before execution continues` });
+    }
+    return { rec: this.store.get(runId), event, replan };
   }
 
   gate(runId: string): RunControlGate {
@@ -451,6 +488,13 @@ export class RunManager implements RunBinding {
     }
     const gated = this.gate(runId).admit(kind);
     if (!gated.ok) return gated;
+    // Interactive runs execute only an approved plan. Opening a session to observe while planning is allowed.
+    if (rec.mode === "interactive" && (kind === "mutation" || kind === "dialog") && tool !== "browser_open" && (rec.plan.state !== "approved" || rec.plan.approvedRevision !== rec.plan.revision))
+      return {
+        ok: false,
+        reason: "PLAN_NOT_APPROVED",
+        detail: rec.plan.revision === 0 ? "no plan submitted yet" : `plan revision ${rec.plan.revision} is ${rec.plan.state.replace(/_/g, " ")}`,
+      };
     if (kind === "mutation" || kind === "dialog") {
       const pending = rec.instructions.filter((i) => i.state !== "acknowledged");
       if (pending.length) return { ok: false, reason: "INSTRUCTIONS_PENDING", detail: `unacknowledged human instructions: ${pending.map((i) => i.id).join(", ")}` };

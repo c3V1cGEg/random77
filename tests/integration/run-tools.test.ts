@@ -71,10 +71,11 @@ describe("run-coordination tools", () => {
       if (!p.nextAfterSeq) break;
       after = p.nextAfterSeq;
     }
-    expect(seqs).toEqual(Array.from({ length: 14 }, (_, i) => i + 1));
+    // run.started, plan.revised (initial plan), run.attached, 12 notes
+    expect(seqs).toEqual(Array.from({ length: 15 }, (_, i) => i + 1));
     const notes = await c.call("test_run_read", { run, what: "events", types: ["note"], limit: 3 });
     expect(notes.events).toHaveLength(3);
-    expect(notes.nextAfterSeq).toBe(5);
+    expect(notes.nextAfterSeq).toBe(6);
 
     const p1 = await c.call("test_run_read", { run, what: "plan" });
     expect(p1).toMatchObject({ state: "awaiting_approval", revision: 1, total: 25_000, nextOffset: 20_000 });

@@ -23,7 +23,7 @@ describe("persisted run event stream", () => {
   });
 
   it("records every tool call with type, status, expected/actual, duration and evidence links", async () => {
-    const run = { id: (await c.call("test_run_start", { name: "Events", suite: "Recorder" })).run as string };
+    const run = { id: (await c.call("test_run_start", { name: "Events", suite: "Recorder", mode: "autonomous" })).run as string };
     app.runs.store.update(run.id, (r) => void (r.currentCaseId = "TC-01"));
     const s = { run: run.id, sessionId: "default" };
     await c.call("browser_open", { ...s, profileId: "default", url: `${fx.url}form.html` });

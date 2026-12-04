@@ -221,20 +221,15 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
       };
       switch (a.type) {
         case "plan": {
-          const md = need(a.plan, "plan");
-          const rec = runs.store.update(a.run, (r) => {
-            r.plan.revision += 1;
-            r.plan.state = r.mode === "autonomous" ? "approved" : "awaiting_approval";
-            if (r.mode === "autonomous") r.plan.approvedRevision = r.plan.revision;
-            if (a.cases) {
-              const old = new Map(r.cases.map((c) => [c.id, c]));
-              r.cases = a.cases.map((c) => old.get(c.id) ?? { id: c.id, title: c.title, ...(c.strategy ? { strategy: c.strategy } : {}), result: "NOT_RUN" });
-            }
-          });
-          runs.store.writePlan(a.run, md);
-          runs.store.writeRunFile(a.run, `plan.r${rec.plan.revision}.md`, md);
-          const ev = runs.event(a.run, { type: "plan.revised", actor: "agent", summary: a.summary ?? `plan revision ${rec.plan.revision} (${rec.cases.length} cases)`, data: { revision: rec.plan.revision } });
-          return { status: "OK", seq: ev.seq, plan: { state: rec.plan.state, revision: rec.plan.revision }, ...(rec.plan.state === "awaiting_approval" ? { hint: "Wait for the human to approve the plan in the run UI (test_run_wait_for_resume / test_run_status)." } : {}) };
+          const { rec, event, replan } = runs.submitPlan(a.run, need(a.plan, "plan"), a.cases, a.summary);
+          const awaiting = rec.plan.state === "awaiting_approval";
+          return {
+            status: "OK",
+            seq: event.seq,
+            plan: { state: rec.plan.state, revision: rec.plan.revision },
+            ...(replan ? { control: "REPLAN_REQUIRED" } : {}),
+            ...(awaiting ? { hint: "Wait for the human to approve this revision in the run UI (test_run_wait_for_resume / test_run_status); browser mutations are blocked until then." } : {}),
+          };
         }
         case "case_start": {
           const caseId = need(a.caseId, "caseId");
@@ -350,7 +345,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "test_run_wait_for_resume",
-    "Bounded wait while the run is PAUSED/PAUSE_REQUESTED (does not occupy the browser queue). Returns as soon as the human resumes, steps, stops, or adds an instruction; TIMEOUT if still paused.",
+    "Bounded wait while the run is paused or its plan awaits approval (does not occupy the browser queue). Returns as soon as the human resumes, steps, stops, approves or adds an instruction; TIMEOUT if still waiting.",
     { run: RunIdSchema, timeoutMs: z.number().int().min(1000).max(120_000).optional() },
     async (a, extra): Promise<ToolResult> => {
       requireAttached(deps, a.run);
@@ -359,12 +354,14 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
       const startPending = pendingCount();
       const paused = () => {
         const s = gate.snapshot();
-        return s.control === "PAUSED" || s.control === "PAUSE_REQUESTED" || (s.control === "RUNNING" && s.stepMode && s.stepPermits === 0);
+        const r = runs.store.get(a.run);
+        const awaitingPlan = r.mode === "interactive" && r.plan.revision > 0 && (r.plan.state !== "approved" || r.plan.approvedRevision !== r.plan.revision);
+        return s.control === "PAUSED" || s.control === "PAUSE_REQUESTED" || s.control === "REPLAN_REQUIRED" || (s.control === "RUNNING" && s.stepMode && s.stepPermits === 0) || awaitingPlan;
       };
       let stopInstr = () => {};
       const instr = new Promise<void>((resolve) => {
         stopInstr = runs.store.onRun((r) => {
-          if (r.id === a.run && pendingCount() > startPending) resolve();
+          if (r.id === a.run && (pendingCount() > startPending || !paused())) resolve();
         });
       });
       const ac = new AbortController();

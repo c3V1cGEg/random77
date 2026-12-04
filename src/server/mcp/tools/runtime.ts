@@ -250,9 +250,9 @@ export function blockedHint(reason: BlockReason): string {
     case "STOPPED":
       return "The run was stopped. Do not continue testing; report the outcome.";
     case "REPLAN_REQUIRED":
-      return "Read pending instructions (test_run_read), revise the plan and wait for approval.";
+      return "A revised plan awaits human approval; only observations are allowed. Call test_run_wait_for_resume.";
     case "PLAN_NOT_APPROVED":
-      return "Submit the plan with test_run_event(type='plan') and wait for approval.";
+      return "Submit the plan with test_run_event(type='plan') if not done, then wait for approval with test_run_wait_for_resume.";
     case "INSTRUCTIONS_PENDING":
       return "Read pending human instructions (test_run_read what='instructions'), then acknowledge them with test_run_event(type='acknowledge') before mutating.";
     case "RECONCILE_REQUIRED":
