@@ -7,7 +7,7 @@ import { defineTool, execute, ToolError, type ToolDeps } from "./runtime.js";
 import { pageArg, runArg, sessionArg } from "./common.js";
 import { resolvePage, resolveTarget } from "./pageOps.js";
 
-const CHECKS = ["visible", "hidden", "enabled", "disabled", "checked", "unchecked", "text", "exactText", "value", "count", "url", "title"] as const;
+const CHECKS = ["visible", "hidden", "enabled", "disabled", "checked", "unchecked", "text", "exactText", "value", "count", "url", "title", "dialog"] as const;
 type Check = (typeof CHECKS)[number];
 
 interface Evaluation {
@@ -60,7 +60,7 @@ async function evaluate(page: Page, loc: Locator | undefined, check: Check, expe
 }
 
 function needsTarget(check: Check): boolean {
-  return check !== "url" && check !== "title";
+  return check !== "url" && check !== "title" && check !== "dialog";
 }
 
 /** Polls with auto-waiting semantics until the condition holds or the bounded timeout elapses. */
@@ -85,10 +85,11 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
     run: runArg,
     sessionId: sessionArg,
     pageId: pageArg,
-    check: z.enum(CHECKS).describe("visible|hidden|enabled|disabled|checked|unchecked|text (contains)|exactText|value|count need a target; url/title check the page (contains)."),
+    check: z.enum(CHECKS).describe("visible|hidden|enabled|disabled|checked|unchecked|text (contains)|exactText|value|count need a target; url/title check the page (contains); dialog checks the pending dialog's message (contains) without touching the page."),
     target: TargetSchema.optional(),
     expected: z.union([z.string().max(500), z.number()]).optional().describe("Expected text/value/count/url fragment/title fragment."),
     timeoutMs: z.number().int().min(0).max(120_000).optional(),
+    dialogType: z.enum(["alert", "confirm", "prompt", "beforeunload"]).optional().describe("With check 'dialog': expected dialog type."),
   };
   const validate = (a: { check: Check; target?: Target | undefined; expected?: unknown }) => {
     if (needsTarget(a.check) && !a.target) throw new ToolError(`check '${a.check}' needs a target`, "ERROR", "INVALID_ARGS");
@@ -104,6 +105,21 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
     shape,
     async (a) => {
       validate(a);
+      if (a.check === "dialog")
+        return execute(deps, {
+          tool: "browser_assert",
+          kind: "dialog",
+          ...(a.run ? { runId: a.run } : {}),
+          sessionId: a.sessionId,
+          run: async () => {
+            const d = app.dialogs.current(a.sessionId);
+            if (!d) return { pass: false, actual: "no dialog pending" };
+            const pass = (a.expected === undefined || d.message.includes(String(a.expected))) && (!a.dialogType || d.type === a.dialogType);
+            return { pass, actual: `${d.type}: ${d.message}` };
+          },
+          ok: (v) => (v.pass ? { passed: true } : { status: "FAILED", passed: false, expected: truncate(`${a.dialogType ?? "dialog"} ${JSON.stringify(a.expected ?? "")}`, 300), actual: truncate(v.actual, 300) }),
+          summary: (v, st) => `assert dialog ${a.dialogType ?? ""} ${JSON.stringify(a.expected ?? "")}: ${v && !v.pass ? "FAILED" : st}`,
+        });
       const timeoutMs = Math.min(a.timeoutMs ?? app.config.timeouts.actionMs, cap());
       return execute(deps, {
         tool: "browser_assert",
@@ -133,6 +149,7 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
     shape,
     async (a) => {
       validate(a);
+      if (a.check === "dialog") throw new ToolError("check 'dialog' is only available in browser_assert", "ERROR", "INVALID_ARGS");
       const timeoutMs = Math.min(a.timeoutMs ?? app.config.timeouts.actionMs, cap());
       return execute(deps, {
         tool: "browser_wait_for",

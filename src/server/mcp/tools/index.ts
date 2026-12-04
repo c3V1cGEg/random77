@@ -5,6 +5,7 @@ import { registerActionTools } from "./actions.js";
 import { registerObserveTools } from "./observe.js";
 import { registerVerifyTools } from "./verify.js";
 import { registerEvidenceTools } from "./evidence.js";
+import { registerDialogTools } from "./dialogs.js";
 
 export type { ToolDeps } from "./runtime.js";
 
@@ -14,4 +15,5 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
   registerObserveTools(server, deps);
   registerVerifyTools(server, deps);
   registerEvidenceTools(server, deps);
+  registerDialogTools(server, deps);
 }

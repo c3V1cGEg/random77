@@ -80,7 +80,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 
 - [x] **T25** Dialog listeners installed before page actions (including new pages), preventing default auto-dismissal; triggering operation suspended with exclusive pending-operation reservation (not a queue lock); compact `DIALOG_PENDING` result (dialog ID, session/page, type, bounded message, safe prompt default, triggering operation ID/status).
   Done when: `alert`, `confirm`, `prompt`, `beforeunload` each return DIALOG_PENDING promptly in tests.
-- [ ] **T26** `browser_handle_dialog` (accept/dismiss, optional prompt text) validated against the exact current dialog ID; awaits/reconciles the original operation and any follow-up dialog; dialog metadata assertions without touching the blocked page; only dialog-related and run-control operations admitted while pending.
+- [x] **T26** `browser_handle_dialog` (accept/dismiss, optional prompt text) validated against the exact current dialog ID; awaits/reconciles the original operation and any follow-up dialog; dialog metadata assertions without touching the blocked page; only dialog-related and run-control operations admitted while pending.
   Done when: accept, dismiss, prompt text, consecutive dialogs, stale dialog ID and unrelated-action rejection tested; no deadlock with pause/step/stop.
 
 ## M5 — Runs, persistence, UI, skill and end-to-end core (§6, §7, §9, §11 Phase 4–5)
