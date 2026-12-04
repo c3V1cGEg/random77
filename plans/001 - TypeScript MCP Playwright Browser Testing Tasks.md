@@ -99,7 +99,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: unacknowledged instruction blocks mutation in tests.
 - [x] **T33** HTTP API + SSE: run list/detail, timeline with reconnect from last sequence, controls (Pause, Resume, Step, Stop, Approve plan, Add Note, Instruct Agent, manual intervention), run-scoped artifact serving only.
   Done when: API tests incl. SSE reconnect/replay and CSRF rejection pass.
-- [ ] **T34** React UI (`src/ui/`): Test Suites list → suite run history → run detail (plan with approval, cases, live timeline, evidence, controls). All untrusted text escaped; no active HTML from Markdown. No dashboard or charts.
+- [x] **T34** React UI (`src/ui/`): Test Suites list → suite run history → run detail (plan with approval, cases, live timeline, evidence, controls). All untrusted text escaped; no active HTML from Markdown. No dashboard or charts.
   Done when: UI tests pass and UI stays responsive during a long browser operation.
 - [ ] **T35** Plan approval workflow: plan revisions stored, approval/adjustment in the run UI, execution blocked until approved in interactive mode; REPLAN_REQUIRED on material changes.
   Done when: unapproved plan blocks browser mutations.

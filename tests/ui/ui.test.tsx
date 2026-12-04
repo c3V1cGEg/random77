@@ -1,0 +1,169 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../../src/ui/App.js";
+import { Markdown, safeHref } from "../../src/ui/components/Markdown.js";
+import { RunPage } from "../../src/ui/pages/RunPage.js";
+import type { RunEvent } from "../../src/shared/events.js";
+
+class FakeEventSource {
+  static last: FakeEventSource | undefined;
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  onmessage: ((m: MessageEvent<string>) => void) | null = null;
+  closed = false;
+  constructor(readonly url: string) {
+    FakeEventSource.last = this;
+    setTimeout(() => this.onopen?.(), 0);
+  }
+  emit(data: unknown) {
+    this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent<string>);
+  }
+  close() {
+    this.closed = true;
+  }
+}
+
+const XSS = `<img src=x onerror="window.__pwned=1">`;
+
+function runRecord(over: Record<string, unknown> = {}) {
+  return {
+    id: "r_1",
+    suiteId: "s_1",
+    suiteName: "Checkout",
+    name: `Run ${XSS}`,
+    dir: "x",
+    mode: "interactive",
+    lifecycle: "active",
+    control: "RUNNING",
+    stepMode: false,
+    plan: { state: "awaiting_approval", revision: 2 },
+    strategies: [],
+    sessions: [{ sessionId: "s1", profileId: "default" }],
+    cases: [{ id: "TC-01", title: `Title ${XSS}`, result: "FAIL" }],
+    instructions: [],
+    uncertain: [],
+    reconcileRequired: false,
+    lastSeq: 2,
+    createdAt: "2026-01-01T00:00:00Z",
+    startedAt: "2026-01-01T00:00:00Z",
+    ...over,
+  };
+}
+
+const ev = (seq: number, over: Partial<RunEvent> = {}): RunEvent => ({ seq, ts: "2026-01-01T00:00:00Z", runId: "r_1", type: "action", actor: "agent", summary: `event ${seq}`, ...over });
+
+describe("UI", () => {
+  let calls: { url: string; init?: RequestInit }[];
+  let routes: Record<string, unknown>;
+  beforeEach(() => {
+    calls = [];
+    document.head.innerHTML = `<meta name="bt-ui-token" content="tok123" data-header="x-ui-token">`;
+    routes = {};
+    vi.stubGlobal("EventSource", FakeEventSource);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        calls.push({ url, ...(init ? { init } : {}) });
+        const body = routes[`${init?.method ?? "GET"} ${url}`];
+        return new Response(JSON.stringify(body ?? { error: "nope" }), { status: body ? 200 : 404, headers: { "Content-Type": "application/json" } });
+      }),
+    );
+    vi.stubGlobal("confirm", () => true);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    history.replaceState(null, "", "/");
+  });
+
+  it("renders Markdown without active HTML or unsafe links", () => {
+    const { container } = render(<Markdown source={`# Plan\n\n<script>window.__pwned=1</script>\n\n${XSS}\n\n- [x] done **bold**\n- [click](javascript:alert(1))\n- [ok](https://example.test/a)\n\n| a | b |\n|---|---|\n| <b>1</b> | 2 |\n\n\`\`\`\n<script>x</script>\n\`\`\``} />);
+    expect(container.querySelector("script, img, b")).toBeNull();
+    expect(container.textContent).toContain("<script>window.__pwned=1</script>");
+    expect(container.textContent).toContain(XSS);
+    const links = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(links).toEqual(["https://example.test/a"]);
+    expect(container.querySelector("a")!.getAttribute("rel")).toContain("noreferrer");
+    expect(container.querySelector("h3")!.textContent).toBe("Plan");
+    expect(container.querySelector("table td")!.textContent).toBe("<b>1</b>");
+    expect(safeHref("vbscript:x")).toBeUndefined();
+    expect(safeHref("//evil.test")).toBeUndefined();
+    expect(safeHref("screenshots/a.png")).toBe("screenshots/a.png");
+  });
+
+  it("lists suites and navigates to the suite run history", async () => {
+    routes["GET /api/suites"] = { suites: [{ id: "s_1", name: `Checkout ${XSS}`, latestStatus: "completed", lastRunAt: "2026-01-01T00:00:00Z", runCount: 2 }] };
+    routes["GET /api/suites/s_1"] = {
+      suite: { id: "s_1", name: "Checkout" },
+      runs: [{ id: "r_1", suiteId: "s_1", name: "First", lifecycle: "completed", control: "RUNNING", plan: "approved", startedAt: "2026-01-01T00:00:00Z", counts: { PASS: 3, FAIL: 1, BLOCKED: 0, SKIPPED: 0, NOT_RUN: 0 }, executing: false, attached: false, resumable: false }],
+    };
+    const { container } = render(<App />);
+    const link = await screen.findByText(`Checkout ${XSS}`);
+    expect(container.querySelector("img")).toBeNull();
+    fireEvent.click(link);
+    expect(location.pathname).toBe("/suites/s_1");
+    expect(await screen.findByText("3 pass, 1 fail")).toBeTruthy();
+    expect(screen.getByText("First").getAttribute("href")).toBe("/runs/r_1");
+  });
+
+  it("run detail: escapes untrusted text, streams the timeline without duplicates, approves the plan with the CSRF header", async () => {
+    routes["GET /api/runs/r_1"] = { run: runRecord(), plan: `## Scope\n\n${XSS}`, executing: false, attached: true };
+    routes["POST /api/runs/r_1/plan"] = { run: {} };
+    routes["POST /api/runs/r_1/control"] = { run: {} };
+    routes["POST /api/runs/r_1/notes"] = { event: ev(9) };
+    const { container } = render(<RunPage runId="r_1" />);
+    await screen.findByText("Approve plan revision 2");
+    const es = FakeEventSource.last!;
+    expect(es.url).toBe("/api/runs/r_1/stream");
+    act(() => {
+      es.emit({ kind: "event", event: ev(1, { summary: `click ${XSS}` }) });
+      es.emit({ kind: "event", event: ev(2, { type: "screenshot", evidence: ["screenshots/a b.png"] }) });
+      es.emit({ kind: "event", event: ev(1, { summary: "duplicate" }) });
+      es.emit({ kind: "run", run: { id: "r_1", control: "RUNNING", lifecycle: "active", plan: "awaiting_approval", counts: {}, executing: true, attached: true } });
+    });
+    await waitFor(() => expect(container.querySelectorAll("li.ev")).toHaveLength(2));
+    expect(screen.queryByText("duplicate")).toBeNull();
+    expect(screen.getByText(`click ${XSS}`)).toBeTruthy();
+    expect(screen.getByText("executing browser operation…")).toBeTruthy();
+    // Only the evidence image (run-scoped URL) exists; untrusted text produced no elements.
+    const imgs = [...container.querySelectorAll("img")];
+    expect(imgs.map((i) => i.getAttribute("src"))).toEqual(["/api/runs/r_1/files/screenshots/a%20b.png"]);
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+
+    fireEvent.click(screen.getByText("Approve plan revision 2"));
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/runs/r_1/plan")).toBe(true));
+    const post = calls.find((c) => c.url === "/api/runs/r_1/plan")!;
+    expect(JSON.parse(String(post.init!.body))).toEqual({ decision: "approve", revision: 2 });
+    expect((post.init!.headers as Record<string, string>)["x-ui-token"]).toBe("tok123");
+
+    fireEvent.click(screen.getByText("Pause"));
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/runs/r_1/control" && JSON.parse(String(c.init!.body)).action === "pause")).toBe(true));
+
+    // Notes attach to a selected event.
+    fireEvent.click(screen.getByText("#2"));
+    fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Looks off" } });
+    fireEvent.click(screen.getByText("Add Note"));
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/runs/r_1/notes")).toBe(true));
+    expect(JSON.parse(String(calls.find((c) => c.url === "/api/runs/r_1/notes")!.init!.body))).toEqual({ text: "Looks off", refSeq: 2 });
+  });
+
+  it("shows API errors and offers intervention only when paused", async () => {
+    routes["GET /api/runs/r_1"] = { run: runRecord({ control: "PAUSED", plan: { state: "approved", revision: 1, approvedRevision: 1 } }), plan: "", executing: false, attached: false };
+    render(<RunPage runId="r_1" />);
+    expect(await screen.findByText("Record intervention")).toBeTruthy();
+    expect(screen.queryByText(/Approve plan/)).toBeNull();
+    fireEvent.click(screen.getByText("Resume"));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Resume: nope");
+  });
+
+  it("closes the stream when leaving the run page", async () => {
+    routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "completed", endedAt: "2026-01-01T01:00:00Z" }), plan: "# done", executing: false, attached: false };
+    const { unmount } = render(<RunPage runId="r_1" />);
+    await screen.findByText("done");
+    expect(screen.queryByRole("toolbar")).toBeNull();
+    const es = FakeEventSource.last!;
+    unmount();
+    expect(es.closed).toBe(true);
+  });
+});

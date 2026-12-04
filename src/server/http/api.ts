@@ -183,10 +183,12 @@ export function createApiRouter(deps: ApiDeps): Router {
         "X-Accel-Buffering": "no",
       });
       res.flushHeaders();
+      let lastSummary = "";
       const send = (msg: SseMessage, id?: number) => {
         res.write(`${id !== undefined ? `id: ${id}\n` : ""}data: ${JSON.stringify(msg)}\n\n`);
       };
       res.write("retry: 2000\n\n");
+      lastSummary = JSON.stringify(summary(r));
       send({ kind: "run", run: summary(r) });
       // Replay synchronously; no store event can interleave before the live subscription below.
       for (;;) {
@@ -202,14 +204,24 @@ export function createApiRouter(deps: ApiDeps): Router {
         lastSent = ev.seq;
         send({ kind: "event", event: ev }, ev.seq);
       });
+      const sendSummary = () => {
+        const sum = summary(runs.store.get(r.id));
+        const key = JSON.stringify(sum);
+        if (key === lastSummary) return;
+        lastSummary = key;
+        send({ kind: "run", run: sum });
+      };
       const offRun = runs.store.onRun((rec) => {
-        if (rec.id === r.id) send({ kind: "run", run: summary(rec) });
+        if (rec.id === r.id) sendSummary();
       });
+      // Operation start/settle (executing indicator) does not change run.json; follow the gate as well.
+      const offGate = runs.gate(r.id).onChange(() => queueMicrotask(sendSummary));
       const ping = setInterval(() => res.write(": ping\n\n"), deps.heartbeatMs ?? 15_000);
       req.on("close", () => {
         clearInterval(ping);
         offEvent();
         offRun();
+        offGate();
       });
       return undefined;
     }),

@@ -133,7 +133,7 @@ export class App {
       mcpRouter: this.mcp.router,
       apiRouter: createApiRouter({
         runs: this.runs,
-        executing: (runId) => this.scheduler.activeOperation?.runId === runId,
+        executing: (runId) => this.scheduler.activeOperation?.runId === runId || this.runs.gate(runId).snapshot().inFlight > 0,
         pendingDialog: (runId) => {
           const sessions = new Set(this.runs.store.get(runId).sessions.map((s) => s.sessionId));
           const d = this.dialogs.list().find((x) => sessions.has(x.sessionId));
