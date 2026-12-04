@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AppConfig } from "./config/index.js";
 import { BrowserSessionManager, DialogManager, EvidenceRegistry, RefRegistry, type BrowserSession, type TrackedPage } from "./browser/index.js";
 import { OperationScheduler } from "./execution/index.js";
-import { startHttpServer, loadOrCreateMcpToken, randomToken, type RunningHttpServer } from "./http/index.js";
+import { createApiRouter, startHttpServer, loadOrCreateMcpToken, randomToken, type RunningHttpServer } from "./http/index.js";
 import { createMcpEndpoint, type McpEndpoint } from "./mcp/endpoint.js";
 import { SERVER_INSTRUCTIONS } from "./mcp/instructions.js";
 import { registerTools } from "./mcp/tools/index.js";
@@ -131,6 +131,18 @@ export class App {
       uiSecret: this.uiSecret,
       mcpToken: this.mcpToken,
       mcpRouter: this.mcp.router,
+      apiRouter: createApiRouter({
+        runs: this.runs,
+        executing: (runId) => this.scheduler.activeOperation?.runId === runId,
+        pendingDialog: (runId) => {
+          const sessions = new Set(this.runs.store.get(runId).sessions.map((s) => s.sessionId));
+          const d = this.dialogs.list().find((x) => sessions.has(x.sessionId));
+          return d ? this.dialogs.toPayload(d) : undefined;
+        },
+        invalidateSessions: (ids) => {
+          for (const id of ids) this.refs.invalidateSession(id);
+        },
+      }),
       log: this.log,
     });
   }

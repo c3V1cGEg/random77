@@ -3,7 +3,8 @@ import type { EventType, NewRunEvent, RunEvent } from "../../shared/events.js";
 import { countResults, type Instruction, type RunRecord } from "../../shared/run.js";
 import { ID_PREFIX, newId } from "../../shared/ids.js";
 import type { Admission, OperationKind } from "../execution/index.js";
-import { RunControlGate } from "../execution/gate.js";
+import { GateError, RunControlGate } from "../execution/gate.js";
+import type { ControlAction } from "../../shared/api.js";
 import type { RunBinding, ToolRecord } from "../mcp/tools/runtime.js";
 import { RunStore, type CreateRunInput } from "./store.js";
 
@@ -135,6 +136,71 @@ export class RunManager implements RunBinding {
         summary: `application restarted${wasActive ? " while the run was active" : ""}; live browser state did not survive${hadSessions ? " — reopen sessions, verify identity/authentication and page state, then record a reconcile event" : ""}`,
       });
     }
+  }
+
+  /** Human run control from the UI/API. Throws GateError for transitions the gate refuses. */
+  control(runId: string, action: ControlAction): RunRecord {
+    if (this.isTerminal(runId)) throw new GateError(`run is ${this.store.get(runId).lifecycle}`);
+    const g = this.gate(runId);
+    switch (action) {
+      case "pause":
+        g.pause();
+        break;
+      case "resume":
+        g.resume();
+        break;
+      case "step":
+        g.step();
+        break;
+      case "stop":
+        g.stop();
+        break;
+      case "step_mode_on":
+        g.setStepMode(true);
+        break;
+      case "step_mode_off":
+        g.setStepMode(false);
+        break;
+    }
+    const snap = g.snapshot();
+    this.event(runId, { type: "control", actor: "human", status: snap.control, summary: `${action.replace(/_/g, " ")} → ${snap.control}${snap.stepMode ? " (step mode)" : ""}` });
+    // With no agent attached nobody else can finish a stopped run.
+    if (action === "stop" && !this.attachedClient(runId)) return this.finish(runId, "stopped by the human");
+    return this.store.get(runId);
+  }
+
+  /** Human decision on a specific plan revision. Requested changes are also queued as an instruction for the agent. */
+  decidePlan(runId: string, decision: "approve" | "request_changes", revision: number, comment?: string): RunRecord {
+    if (this.isTerminal(runId)) throw new GateError(`run is ${this.store.get(runId).lifecycle}`);
+    const r0 = this.store.get(runId);
+    if (r0.plan.revision !== revision) throw new GateError(`plan revision ${revision} is not current (current: ${r0.plan.revision})`);
+    if (r0.plan.state !== "awaiting_approval") throw new GateError(`plan revision ${revision} is ${r0.plan.state.replace(/_/g, " ")}`);
+    const rec = this.store.update(runId, (r) => {
+      r.plan.state = decision === "approve" ? "approved" : "changes_requested";
+      if (decision === "approve") r.plan.approvedRevision = revision;
+    });
+    if (decision === "approve") this.gate(runId).clearReplan("RUNNING");
+    this.event(runId, {
+      type: decision === "approve" ? "plan.approved" : "plan.changes_requested",
+      actor: "human",
+      status: rec.plan.state,
+      summary: `plan revision ${revision} ${decision === "approve" ? "approved" : "needs changes"}${comment ? `: ${comment}` : ""}`,
+      data: { revision },
+    });
+    if (decision === "request_changes") this.addInstruction(runId, `Revise the plan (revision ${revision}): ${comment ?? "changes requested"}`);
+    return rec;
+  }
+
+  /**
+   * Records a manual human intervention in the browser. Only allowed once the run is confirmed PAUSED
+   * (nothing in flight). Element refs of the affected sessions are invalidated by the caller.
+   */
+  intervene(runId: string, description: string, sessionId?: string): RunEvent {
+    if (this.isTerminal(runId)) throw new GateError(`run is ${this.store.get(runId).lifecycle}`);
+    const snap = this.gate(runId).snapshot();
+    if (snap.control !== "PAUSED" || snap.inFlight > 0) throw new GateError(`pause the run and wait for PAUSED before intervening (now ${snap.control})`);
+    const sessions = sessionId ? [sessionId] : this.store.get(runId).sessions.map((s) => s.sessionId);
+    return this.event(runId, { type: "intervention", actor: "human", summary: description, ...(sessionId ? { sessionId } : {}), data: { sessions } });
   }
 
   /** Queues a human instruction for acknowledged delivery. It never changes historic results. */

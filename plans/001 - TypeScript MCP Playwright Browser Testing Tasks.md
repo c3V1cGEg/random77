@@ -97,7 +97,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: restart test resumes a selected unfinished run without duplicating completed steps.
 - [x] **T32** Human instructions and notes: instructions with stable IDs and queued/delivered/acknowledged states, required acknowledgment before resumed mutations; notes attached to an event or timeline position (annotations, not commands).
   Done when: unacknowledged instruction blocks mutation in tests.
-- [ ] **T33** HTTP API + SSE: run list/detail, timeline with reconnect from last sequence, controls (Pause, Resume, Step, Stop, Approve plan, Add Note, Instruct Agent, manual intervention), run-scoped artifact serving only.
+- [x] **T33** HTTP API + SSE: run list/detail, timeline with reconnect from last sequence, controls (Pause, Resume, Step, Stop, Approve plan, Add Note, Instruct Agent, manual intervention), run-scoped artifact serving only.
   Done when: API tests incl. SSE reconnect/replay and CSRF rejection pass.
 - [ ] **T34** React UI (`src/ui/`): Test Suites list → suite run history → run detail (plan with approval, cases, live timeline, evidence, controls). All untrusted text escaped; no active HTML from Markdown. No dashboard or charts.
   Done when: UI tests pass and UI stays responsive during a long browser operation.
