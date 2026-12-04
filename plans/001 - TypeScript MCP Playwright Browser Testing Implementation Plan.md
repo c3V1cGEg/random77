@@ -1,6 +1,6 @@
 **Status:** Working draft — consolidated TypeScript implementation plan. This supersedes the earlier Java architecture; historical source files and verified backup copies remain unchanged. Implement the complete plan incrementally on an ordinary development computer; corporate deployment validation follows later.
 
-**Task tracking — mandatory:** Implementation work is broken down in [001 - TypeScript MCP Playwright Browser Testing Tasks.md](./001%20-%20TypeScript%20MCP%20Playwright%20Browser%20Testing%20Tasks.md). When implementing the tasks, after finishing each task: (1) mark it done in the tasks file right away, (2) commit that task's changes together with the tasks file update, with a commit message naming the task ID and containing no Claude/AI attribution, and (3) push the commit to the repository before starting the next task.
+**Task tracking — mandatory:** Implementation work is broken down in [001 - TypeScript MCP Playwright Browser Testing Tasks.md](./001%20-%20TypeScript%20MCP%20Playwright%20Browser%20Testing%20Tasks.md). When implementing the tasks, after finishing each task: (1) mark it done in the tasks file right away, (2) commit that task's changes together with the tasks file update, with a commit message that describes the change and contains neither task IDs (T01, T02, …) nor Claude/AI attribution, and (3) push the commit to the repository before starting the next task.
 
 # 1. Objective
 

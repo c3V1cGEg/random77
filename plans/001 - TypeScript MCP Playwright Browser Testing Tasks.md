@@ -7,7 +7,7 @@ Source plan: [001 - TypeScript MCP Playwright Browser Testing Implementation Pla
 When implementing these tasks, after finishing **each** task:
 
 1. Mark the task done in this file right away (`- [ ]` → `- [x]`).
-2. Commit the task's changes together with this file update in one commit. The commit message names the task ID (e.g. `T07: serialized browser operation scheduler`) and contains no Claude/AI attribution lines.
+2. Commit the task's changes together with this file update in one commit. The commit message describes the change (e.g. `Serialized browser operation scheduler`); it must not contain task IDs (T01, T02, …) or any Claude/AI attribution lines.
 3. Push the commit to the repository (`origin`) before starting the next task.
 
 Do not batch several tasks into one commit, and do not mark a task done until its "Done when" is actually verified (build, type-check and the relevant tests executed — §13).
