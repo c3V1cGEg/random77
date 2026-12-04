@@ -1,7 +1,9 @@
 /**
- * Element references (e12) from AI snapshots, scoped to one session+page and invalidated when that
- * page navigates or is manually changed. Refs from another session/page or an older generation
- * are rejected as stale (§4, §6).
+ * Element references from AI snapshots, scoped to one session+page and invalidated when that page
+ * navigates or is manually changed (§4, §6). Playwright numbers refs per page (e12, f1e3), so the
+ * same text exists in every session; the agent sees them prefixed with a scope tag (s2e12) that is
+ * unique per session/page for the lifetime of the server. A ref from another session or page is
+ * rejected as such instead of silently hitting an element with the same number.
  */
 export interface RefScope {
   generation: number;
@@ -11,6 +13,8 @@ export interface RefScope {
 export class RefRegistry {
   private scopes = new Map<string, RefScope>();
   private generations = new Map<string, number>();
+  private tags = new Map<string, number>();
+  private tagOwners = new Map<number, string>();
 
   private key(sessionId: string, pageId: string): string {
     return `${sessionId}/${pageId}`;
@@ -58,11 +62,34 @@ export class RefRegistry {
     return !!scope && scope.generation === this.generation(sessionId, pageId) && scope.refs.has(ref);
   }
 
-  /** Finds another session/page whose current snapshot contains the ref (for a precise error). */
-  ownerOf(ref: string): string | undefined {
-    for (const [k, s] of this.scopes) if (s.refs.has(ref)) return k;
-    return undefined;
+  /** Stable scope tag of a session/page (never reused, also after the session closes). */
+  tag(sessionId: string, pageId: string): number {
+    const k = this.key(sessionId, pageId);
+    let t = this.tags.get(k);
+    if (t === undefined) {
+      t = this.tags.size + 1;
+      this.tags.set(k, t);
+      this.tagOwners.set(t, k);
+    }
+    return t;
   }
+
+  /** "session/page" that issued a tagged ref, if it was issued by this server. */
+  ownerOf(ref: string): string | undefined {
+    const m = /^s(\d+)/.exec(ref);
+    return m ? this.tagOwners.get(Number(m[1])) : undefined;
+  }
+
+  /** Prefixes every ref in a snapshot with the scope tag of its session/page. */
+  tagSnapshot(sessionId: string, pageId: string, snapshot: string): string {
+    const t = this.tag(sessionId, pageId);
+    return snapshot.replace(/\[ref=((?:f\d+)?e\d+)\]/g, `[ref=s${t}$1]`);
+  }
+}
+
+/** Playwright's own ref (e12, f1e3) behind a tagged ref (s2e12). */
+export function rawRef(ref: string): string {
+  return ref.replace(/^s\d+/, "");
 }
 
 /**
@@ -83,5 +110,5 @@ export function compactSnapshot(snapshot: string): string {
 }
 
 export function extractRefs(snapshot: string): string[] {
-  return [...snapshot.matchAll(/\[ref=((?:f\d+)?e\d+)\]/g)].map((m) => m[1]!);
+  return [...snapshot.matchAll(/\[ref=((?:s\d+)?(?:f\d+)?e\d+)\]/g)].map((m) => m[1]!);
 }

@@ -147,7 +147,7 @@ describe("HTTP API and SSE", () => {
     expect((await (await post(`runs/${c.run}/control`, { action: "step" })).json()).run.control).toBe("RUNNING");
     const snap = await c.call("browser_snapshot", { sessionId: "default" });
     expect(app.runs.store.get(c.run).control).toBe("PAUSED");
-    const ref = /\[ref=(e\d+)\]/.exec(snap.snapshot)?.[1];
+    const ref = /\[ref=(s\d+e\d+)\]/.exec(snap.snapshot)?.[1];
     expect(ref).toBeDefined();
     const iv = await post(`runs/${c.run}/intervention`, { description: "Cleared the form manually", sessionId: "default" });
     expect(iv.status).toBe(200);

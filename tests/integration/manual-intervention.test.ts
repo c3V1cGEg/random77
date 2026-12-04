@@ -9,7 +9,7 @@ describe("manual intervention and reconciliation", () => {
   let fx: Awaited<ReturnType<typeof startFixtureServer>>;
   let run: string;
   const s = () => ({ run, sessionId: "s1" });
-  const nameRef = (snap: string) => /textbox "Name" \[ref=((?:f\d+)?e\d+)\]/.exec(snap)![1]!;
+  const nameRef = (snap: string) => /textbox "Name" \[ref=(s\d+(?:f\d+)?e\d+)\]/.exec(snap)![1]!;
   beforeAll(async () => {
     fx = await startFixtureServer();
     app = await startTestApp();

@@ -1,6 +1,7 @@
 import type { Locator, Page } from "playwright";
 import { z } from "zod";
 import { ElementRefSchema } from "../../shared/ids.js";
+import { rawRef } from "./refs.js";
 
 const ARIA_ROLES = [
   "alert", "alertdialog", "button", "checkbox", "cell", "columnheader", "combobox", "dialog", "grid", "gridcell", "heading", "img", "link", "list", "listbox", "listitem", "main", "menu", "menubar", "menuitem", "menuitemcheckbox", "menuitemradio", "navigation", "option", "progressbar", "radio", "radiogroup", "region", "row", "rowheader", "scrollbar", "searchbox", "separator", "slider", "spinbutton", "status", "switch", "tab", "table", "tablist", "tabpanel", "textbox", "toolbar", "tooltip", "tree", "treeitem", "banner", "contentinfo", "form", "article", "group", "paragraph", "complementary", "search", "figure", "term", "definition", "rowgroup", "timer", "log", "marquee", "note", "math", "document", "application", "feed",
@@ -48,7 +49,7 @@ export function describeTarget(t: Target): string {
 export function buildLocator(page: Page, t: Target): Locator {
   const exact = t.exact !== undefined ? { exact: t.exact } : {};
   let loc: Locator;
-  if (t.ref) loc = page.locator(`aria-ref=${t.ref}`);
+  if (t.ref) loc = page.locator(`aria-ref=${rawRef(t.ref)}`);
   else if (t.role) loc = page.getByRole(t.role as AriaRole, { ...(t.name !== undefined ? { name: t.name } : {}), ...exact });
   else if (t.label !== undefined) loc = page.getByLabel(t.label, exact);
   else if (t.testId !== undefined) loc = page.getByTestId(t.testId);

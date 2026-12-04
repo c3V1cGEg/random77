@@ -11,17 +11,17 @@ export function resolvePage(app: App, sessionId: string, pageId?: string): Track
 /** Resolves a target on a session page, rejecting stale or cross-session element refs. */
 export async function resolveTarget(app: App, sessionId: string, tracked: TrackedPage, target: Target): Promise<Locator> {
   if (target.ref) {
-    if (!app.refs.isValid(sessionId, tracked.pageId, target.ref)) {
-      const owner = app.refs.ownerOf(target.ref);
+    const here = `${sessionId}/${tracked.pageId}`;
+    const owner = app.refs.ownerOf(target.ref);
+    if (owner && owner !== here)
       throw new ToolError(
-        owner && owner !== `${sessionId}/${tracked.pageId}`
-          ? `ref ${target.ref} belongs to ${owner}, not ${sessionId}/${tracked.pageId}`
-          : `ref ${target.ref} is stale or unknown for ${sessionId}/${tracked.pageId}`,
+        `ref ${target.ref} comes from a snapshot of ${owner}, not ${here}`,
         "ERROR",
-        "STALE_REF",
-        "Take a fresh browser_snapshot of this session/page and use its refs, or use a role/label target.",
+        "CROSS_SESSION_REF",
+        `Refs belong to the session/page they were taken from. Target ${here} with a ref from its own browser_snapshot, or pass sessionId '${owner.split("/")[0]}' if that session was meant.`,
       );
-    }
+    if (!app.refs.isValid(sessionId, tracked.pageId, target.ref))
+      throw new ToolError(`ref ${target.ref} is stale or unknown for ${here}`, "ERROR", "STALE_REF", "Take a fresh browser_snapshot of this session/page and use its refs, or use a role/label target.");
     const loc = buildLocator(tracked.page, target);
     if ((await loc.count()) === 0) {
       app.refs.invalidate(sessionId, tracked.pageId);

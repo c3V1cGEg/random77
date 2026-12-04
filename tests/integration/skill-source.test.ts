@@ -7,7 +7,7 @@ import { connectClient, startTestApp, type TestClient } from "../helpers/app.js"
 const ROOT = path.resolve("resources/skills/browser-testing");
 const PLAN = path.resolve("plans/001 - TypeScript MCP Playwright Browser Testing Implementation Plan.md");
 /** Tools the skill names that are scheduled for later milestones (multi-session, window focus). */
-const NOT_YET_IMPLEMENTED = new Set(["browser_switch", "browser_focus"]);
+const NOT_YET_IMPLEMENTED = new Set(["browser_focus"]);
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));

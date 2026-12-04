@@ -24,7 +24,7 @@ describe("browser_snapshot", () => {
   it("returns refs usable as targets and rejects them after navigation", async () => {
     const snap = await c.call("browser_snapshot", { sessionId: "a" });
     expect(snap).toMatchObject({ status: "OK", title: "Fixture Form" });
-    const ref = /textbox "Name" \[ref=((?:f\d+)?e\d+)\]/.exec(snap.snapshot)?.[1];
+    const ref = /textbox "Name" \[ref=(s\d+(?:f\d+)?e\d+)\]/.exec(snap.snapshot)?.[1];
     expect(ref).toBeDefined();
     expect((await c.call("browser_fill", { sessionId: "a", target: { ref }, value: "Zed" })).status).toBe("OK");
     expect(await app.sessions.primaryPage("a").getByLabel("Name").inputValue()).toBe("Zed");
@@ -36,12 +36,21 @@ describe("browser_snapshot", () => {
     expect((await c.call("browser_open", { sessionId: "b", profileId: "other", url: `${fx.url}index.html` })).status).toBe("OK");
     await c.call("browser_snapshot", { sessionId: "b", target: { role: "banner" } });
     const snap = await c.call("browser_snapshot", { sessionId: "a" });
-    const ref = /\[ref=((?:f\d+)?e\d+)\]/.exec(snap.snapshot)![1];
-    const last = [...snap.snapshot.matchAll(/\[ref=((?:f\d+)?e\d+)\]/g)].pop()![1];
+    const ref = /\[ref=(s\d+(?:f\d+)?e\d+)\]/.exec(snap.snapshot)![1]!;
+    const last = [...snap.snapshot.matchAll(/\[ref=(s\d+(?:f\d+)?e\d+)\]/g)].pop()![1];
     const r = await c.call("browser_click", { sessionId: "b", target: { ref: last } });
-    expect(r).toMatchObject({ status: "ERROR", code: "STALE_REF" });
-    expect(r.error).toContain("belongs to a/p1");
-    expect(ref).toBeDefined();
+    expect(r).toMatchObject({ status: "ERROR", code: "CROSS_SESSION_REF" });
+    expect(r.error).toContain("comes from a snapshot of a/p1");
+    expect(r.hint).toContain("sessionId 'a'");
+    // a's scope tag on a Playwright ref number that b's own snapshot uses: rejected, not mis-targeted on b.
+    const own = await c.call("browser_snapshot", { sessionId: "b" });
+    const bRef = /\[ref=(s\d+(?:f\d+)?e\d+)\]/.exec(own.snapshot)![1]!;
+    const shared = `${/^s\d+/.exec(ref)![0]}${bRef.replace(/^s\d+/, "")}`;
+    expect(shared).not.toBe(bRef);
+    expect(await c.call("browser_click", { sessionId: "b", target: { ref: shared } })).toMatchObject({ code: "CROSS_SESSION_REF" });
+    const rawA = ref.replace(/^s\d+/, "");
+    // A ref without its scope tag is invalid input.
+    expect(await c.call("browser_click", { sessionId: "a", target: { ref: rawA } })).toMatchObject({ status: "ERROR", isError: true, raw: expect.stringContaining("ref") });
   });
 
   it("scopes to a component and truncates with a continuation cursor", async () => {

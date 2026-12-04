@@ -59,6 +59,27 @@ export function registerSessionTools(server: McpServer, deps: ToolDeps): void {
     }),
   );
 
+  defineTool(
+    server,
+    "browser_switch",
+    "Mark a session as the logical target (active in browser_list and the run timeline). Others stay open. No window focus; browser tools still need an explicit sessionId.",
+    { run: runArg, sessionId: sessionArg },
+    async ({ run, sessionId }) =>
+      execute(deps, {
+        tool: "browser_switch",
+        kind: "observation",
+        runId: run,
+        sessionId,
+        run: async () => {
+          const previous = app.sessions.activeSession;
+          app.sessions.setActive(sessionId);
+          return { previous, info: await app.sessions.info(sessionId) };
+        },
+        ok: (v) => ({ ...compactSession(v.info), ...(v.previous && v.previous !== sessionId ? { previous: v.previous } : {}) }),
+        summary: (v, st) => `switch to session ${sessionId}${v?.info.role ? ` (${v.info.role})` : ""}${v?.previous && v.previous !== sessionId ? ` from ${v.previous}` : ""}: ${st}`,
+      }),
+  );
+
   defineTool(server, "browser_close", "Close one named browser session (its profile stays on disk). Other sessions are unaffected.", { run: optionalRunArg, sessionId: sessionArg }, async ({ run, sessionId }) =>
     execute(deps, {
       tool: "browser_close",

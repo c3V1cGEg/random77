@@ -91,6 +91,16 @@ describe("browser_open role labels over MCP", () => {
       ]);
       const { sessions } = await c.call("browser_list", {});
       expect(sessions.map((s: { session: string; role?: string }) => `${s.session}:${s.role}`).sort()).toEqual(["approver:Approver", "requester:Requester"]);
+      // browser_switch moves the logical target only; both sessions stay open.
+      expect(await c.call("browser_switch", { sessionId: "requester" })).toMatchObject({ status: "OK", session: "requester", role: "Requester", active: true, previous: "approver" });
+      const after = (await c.call("browser_list", {})).sessions as { session: string; active?: boolean; state: string }[];
+      expect(after.filter((s) => s.active).map((s) => s.session)).toEqual(["requester"]);
+      expect(after).toHaveLength(2);
+      expect(await c.call("browser_switch", { sessionId: "nobody" })).toMatchObject({ status: "ERROR" });
+      const events = (await c.call("test_run_read", { run: c.run, what: "events" })).events as { summary?: string }[];
+      expect(events.some((e) => e.summary?.startsWith("switch to session requester (Requester) from approver"))).toBe(true);
+      // State-changing tools refuse a call without an explicit sessionId, even with an active session.
+      expect(await c.call("browser_click", { sessionId: undefined, target: { role: "link", name: "Form" } })).toMatchObject({ status: "ERROR", isError: true, raw: expect.stringContaining("sessionId") });
       expect((await c.call("browser_close", { sessionId: "approver" })).status).toBe("OK");
       expect(await c.call("browser_snapshot", { sessionId: "requester" })).toMatchObject({ status: "OK" });
     } finally {
