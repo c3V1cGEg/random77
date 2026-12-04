@@ -7,6 +7,7 @@ import { startHttpServer, loadOrCreateMcpToken, randomToken, type RunningHttpSer
 import { createMcpEndpoint, type McpEndpoint } from "./mcp/endpoint.js";
 import { SERVER_INSTRUCTIONS } from "./mcp/instructions.js";
 import { registerTools } from "./mcp/tools/index.js";
+import { permissiveBinding, type RunBinding } from "./mcp/tools/runtime.js";
 
 export const APP_VERSION = "0.1.0";
 
@@ -31,6 +32,7 @@ export class App {
   http?: RunningHttpServer;
   mcp?: McpEndpoint;
   private stopping?: Promise<void>;
+  runBinding: RunBinding = permissiveBinding;
   readonly log: (msg: string) => void;
 
   constructor(readonly opts: AppOptions) {

@@ -1,12 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { App } from "../../app.js";
+import type { ToolDeps } from "./runtime.js";
+import { registerSessionTools } from "./session.js";
 
-export interface ToolDeps {
-  app: App;
-  /** Transport identity of the calling MCP client (not a run or browser session ID). */
-  clientSessionId: () => string | undefined;
-}
+export type { ToolDeps } from "./runtime.js";
 
-export function registerTools(_server: McpServer, _deps: ToolDeps): void {
-  // Tools are registered by later tasks (T18+).
+export function registerTools(server: McpServer, deps: ToolDeps): void {
+  registerSessionTools(server, deps);
 }

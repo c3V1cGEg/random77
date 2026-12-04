@@ -1,0 +1,69 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { assertUrlAllowed, safeUrlForLog } from "../../security/index.js";
+import type { SessionInfo } from "../../browser/index.js";
+import { defineTool, execute, type ToolDeps } from "./runtime.js";
+import { runArg, sessionArg } from "./common.js";
+
+/** Compact, secret-free session view (URLs stripped of query/fragment). */
+export function compactSession(s: SessionInfo): Record<string, unknown> {
+  return {
+    session: s.sessionId,
+    profile: s.profileId,
+    ...(s.role ? { role: s.role } : {}),
+    state: s.status,
+    ...(s.primaryPage.url ? { url: safeUrlForLog(s.primaryPage.url) } : {}),
+    ...(s.primaryPage.title ? { title: s.primaryPage.title.slice(0, 120) } : {}),
+    ...(s.popups ? { popups: s.popups } : {}),
+    ...(s.active ? { active: true } : {}),
+  };
+}
+
+export function registerSessionTools(server: McpServer, deps: ToolDeps): void {
+  const { app } = deps;
+
+  defineTool(
+    server,
+    "browser_open",
+    "Open (or reuse) a named, isolated, persistent Chrome session using a configured profile, optionally navigating to an allowed URL. Always pass sessionId explicitly. Logins are performed manually by the human in the visible window.",
+    { run: runArg, sessionId: sessionArg, profileId: z.string().min(1).max(64).describe("Configured profile ID."), url: z.string().url().optional() },
+    async ({ run, sessionId, profileId, url }) => {
+      if (url) assertUrlAllowed(url, app.config.policy.allowedDomains);
+      return execute(deps, {
+        tool: "browser_open",
+        kind: "mutation",
+        ...(run ? { runId: run } : {}),
+        sessionId,
+        timeoutMs: app.config.timeouts.navigationMs + 60_000,
+        run: async () => {
+          const { reused } = await app.sessions.open(sessionId, profileId, url);
+          return { reused, info: await app.sessions.info(sessionId) };
+        },
+        ok: (v) => ({ ...compactSession(v.info), ...(v.reused ? { reused: true } : {}) }),
+        summary: (v, st) => `open session ${sessionId} (profile ${profileId})${v?.reused ? " reused" : ""}: ${st}`,
+      });
+    },
+  );
+
+  defineTool(server, "browser_list", "List named browser sessions with profile, state, current page and active marker.", { run: runArg }, async ({ run }) =>
+    execute(deps, {
+      tool: "browser_list",
+      kind: "observation",
+      ...(run ? { runId: run } : {}),
+      run: async () => app.sessions.list(),
+      ok: (list) => ({ sessions: list.map(compactSession) }),
+    }),
+  );
+
+  defineTool(server, "browser_close", "Close one named browser session (its profile stays on disk). Other sessions are unaffected.", { run: runArg, sessionId: sessionArg }, async ({ run, sessionId }) =>
+    execute(deps, {
+      tool: "browser_close",
+      kind: "lifecycle",
+      ...(run ? { runId: run } : {}),
+      sessionId,
+      run: async () => app.sessions.close(sessionId),
+      ok: () => ({ session: sessionId, state: "closed" }),
+      summary: (_v, st) => `close session ${sessionId}: ${st}`,
+    }),
+  );
+}
