@@ -57,7 +57,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 
 ## M3 — HTTP server, MCP transport and core tools (§2, §6, §8, §11 Phase 3)
 
-- [ ] **T16** Embedded HTTP server (`src/server/http/`): loopback-only bind, configurable port, prints actual bound URL; Host/Origin validation; per-instance session secret / CSRF protection for mutating UI endpoints; serves bundled React assets.
+- [x] **T16** Embedded HTTP server (`src/server/http/`): loopback-only bind, configurable port, prints actual bound URL; Host/Origin validation; per-instance session secret / CSRF protection for mutating UI endpoints; serves bundled React assets.
   Done when: non-loopback Host/Origin and missing-secret requests rejected in tests.
 - [ ] **T17** MCP Streamable HTTP endpoint (`/mcp`) in the same process using the official SDK: DNS-rebinding protection, authorized local client access (per T01), server instructions text (§7 Layer 1). Client connect/disconnect never starts or stops the app, UI or browsers.
   Done when: Claude Code (or SDK client in tests) connects, disconnects and reconnects while the app keeps running.
