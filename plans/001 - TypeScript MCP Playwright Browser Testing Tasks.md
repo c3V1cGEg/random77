@@ -26,7 +26,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: `npm run typecheck` passes on the skeleton.
 - [x] **T04** Install core dependencies at compatible locked versions: `@modelcontextprotocol/sdk`, `playwright` (no automatic browser download — use the installed Chrome channel), `react`, `react-dom`, Vite (build-time), a runtime validation library for contracts, a test runner.
   Done when: lockfile committed, `npm ci` + type-check pass.
-- [ ] **T05** npm scripts: `dev`, `typecheck`, `build` (server + Vite UI bundle), `test`, `start` (single documented application command), `package`.
+- [x] **T05** npm scripts: `dev`, `typecheck`, `build` (server + Vite UI bundle), `test`, `start` (single documented application command), `package`.
   Done when: `npm run build && npm start` launches a stub process that serves a placeholder UI page.
 - [ ] **T06** Test infrastructure: unit + integration test setup, a local fixture web app (static pages with forms, tables, dialogs, popups, console errors, failing requests) served for integration tests, CI-friendly headed/headless switch for tests only.
   Done when: one sample unit test and one Playwright-against-fixture test run green.
