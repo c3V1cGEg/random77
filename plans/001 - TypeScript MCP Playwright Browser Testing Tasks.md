@@ -46,7 +46,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: tests prove ordering under concurrent submissions, timeout reporting and shutdown behavior.
 - [x] **T11** Run-control gate: run-scoped admission check immediately before invocation (no await between admission and call), Pause → PAUSE_REQUESTED → PAUSED after settlement, Resume, Step (one-operation permit), Stop; blocked operations return PAUSED/STOPPED/REPLAN_REQUIRED without side effects.
   Done when: race tests with queued and in-flight operations pass.
-- [ ] **T12** `BrowserSessionManager` — single session: `launchPersistentContext()` with `channel: "chrome"`, `headless: false`, dedicated profile dir, optional `slowMo`; primary page tracking; lifecycle states; detection of manually closed window/page; never touches the default Chrome profile.
+- [x] **T12** `BrowserSessionManager` — single session: `launchPersistentContext()` with `channel: "chrome"`, `headless: false`, dedicated profile dir, optional `slowMo`; primary page tracking; lifecycle states; detection of manually closed window/page; never touches the default Chrome profile.
   Done when: integration test opens Chrome on the fixture app, session survives across operations, manual close is detected.
 - [ ] **T13** Profile locking: prevent two contexts on the same persistent profile (in-process registry + on-disk lock), release on close/crash; enforce configured allowed profiles.
   Done when: duplicate-open is rejected; lock released after close; stale lock recovery tested.
