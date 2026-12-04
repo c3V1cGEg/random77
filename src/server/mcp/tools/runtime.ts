@@ -8,7 +8,7 @@ import { SessionError } from "../../browser/index.js";
 import { PolicyError, redact, truncate } from "../../security/index.js";
 import { ID_PREFIX, newId } from "../../../shared/ids.js";
 import type { BlockReason, ToolStatus } from "../../../shared/status.js";
-import type { ToolResult } from "../../../shared/tools.js";
+import { ToolResultSchema, type ToolResult } from "../../../shared/tools.js";
 
 export interface ToolDeps {
   app: App;
@@ -202,8 +202,15 @@ export function blockedHint(reason: BlockReason): string {
   }
 }
 
+export const MAX_RESULT_CHARS = 60_000;
+
 export function toCallResult(r: ToolResult): CallToolResult {
-  return { content: [{ type: "text", text: JSON.stringify(r) }], ...(r.status === "ERROR" ? { isError: true } : {}) };
+  // Contract guard: every tool answers with the compact envelope (§6).
+  const parsed = ToolResultSchema.safeParse(r);
+  if (!parsed.success) r = { status: "ERROR", error: "internal: tool produced an invalid result envelope" };
+  let text = JSON.stringify(r);
+  if (text.length > MAX_RESULT_CHARS) text = JSON.stringify({ status: "ERROR", error: `result exceeded ${MAX_RESULT_CHARS} characters`, hint: "Use a scoped or paginated request." });
+  return { content: [{ type: "text", text }], ...(r.status === "ERROR" ? { isError: true } : {}) };
 }
 
 /** Registers a tool whose handler returns a compact ToolResult; unexpected errors become ERROR. */

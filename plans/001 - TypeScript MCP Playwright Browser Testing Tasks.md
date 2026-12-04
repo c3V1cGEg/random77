@@ -71,7 +71,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: pass and fail assertions return correct structured results.
 - [x] **T22** Evidence tools: `browser_screenshot` (stored in run artifacts, returns relative path, not base64 by default), `browser_console_logs`, `browser_network_errors` (sanitized, bounded, on demand), `browser_upload_file` (approved directory only).
   Done when: artifacts written in the run dir; upload outside approved dir rejected.
-- [ ] **T23** Structured error model and compact response policy across all tools: status, essential result, state changes, actionable error; no echoed inputs, full snapshots or long logs.
+- [x] **T23** Structured error model and compact response policy across all tools: status, essential result, state changes, actionable error; no echoed inputs, full snapshots or long logs.
   Done when: contract tests assert response shapes for success, blocked and error cases.
 - [ ] **T24** `.mcp.json` pointing to the running local HTTP endpoint (no spawn), plus README section: start app, connect agent, disconnect, stop app.
   Done when: a real Claude Code client lists the tools and drives one navigate + snapshot.
