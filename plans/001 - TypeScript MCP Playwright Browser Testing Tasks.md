@@ -112,7 +112,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 - [x] **T39** `get_testing_skill(mode)`: `bundle` (bootstrap instructions, version, bundle ID, manifest with byte lengths + SHA-256 from actual bytes, unique BEGIN/END FILE markers, completion marker) and `version` modes; explicit failure instead of silent truncation; verify size limits in Claude Code.
   Done when: bundle round-trips byte-exact through a reference parser.
   Note: the 1.0.0 bundle is 38.8 KB (≈10k tokens), below Claude Code's default 25k-token MCP output limit; confirming it in a real Claude Code client is part of T40/T42.
-- [ ] **T40** Skill install/update validation: test initial install into `.claude/skills/browser-testing`, same-version no-op, upgrade, truncated/invalid bundle rejection, path/traversal/duplicate rejection, preservation of locally modified files, rollback; Claude Code recognizes the installed skill.
+- [x] **T40** Skill install/update validation: test initial install into `.claude/skills/browser-testing`, same-version no-op, upgrade, truncated/invalid bundle rejection, path/traversal/duplicate rejection, preservation of locally modified files, rollback; Claude Code recognizes the installed skill.
   Done when: all scenarios executed and documented.
 - [ ] **T41** Layer 3 templates and docs: `CLAUDE.md` template and example environment config (URLs, environments, auth procedure, roles/profiles, business rules, test data, allowed domains, permitted/prohibited operations, evidence rules); example testing prompts; authentication and execution workflow docs.
   Done when: templates validate against the config schema.
