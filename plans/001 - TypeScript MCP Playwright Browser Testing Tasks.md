@@ -69,7 +69,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: tests cover scoping, truncation indicator, stale and cross-session rejection.
 - [x] **T21** `browser_wait_for` and `browser_assert` using Playwright auto-waiting/assertions with bounded, configurable timeouts; assertion results are distinct from action success.
   Done when: pass and fail assertions return correct structured results.
-- [ ] **T22** Evidence tools: `browser_screenshot` (stored in run artifacts, returns relative path, not base64 by default), `browser_console_logs`, `browser_network_errors` (sanitized, bounded, on demand), `browser_upload_file` (approved directory only).
+- [x] **T22** Evidence tools: `browser_screenshot` (stored in run artifacts, returns relative path, not base64 by default), `browser_console_logs`, `browser_network_errors` (sanitized, bounded, on demand), `browser_upload_file` (approved directory only).
   Done when: artifacts written in the run dir; upload outside approved dir rejected.
 - [ ] **T23** Structured error model and compact response policy across all tools: status, essential result, state changes, actionable error; no echoed inputs, full snapshots or long logs.
   Done when: contract tests assert response shapes for success, blocked and error cases.

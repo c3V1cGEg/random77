@@ -1,7 +1,7 @@
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AppConfig } from "./config/index.js";
-import { BrowserSessionManager, RefRegistry, type BrowserSession, type TrackedPage } from "./browser/index.js";
+import { BrowserSessionManager, EvidenceRegistry, RefRegistry, type BrowserSession, type TrackedPage } from "./browser/index.js";
 import { OperationScheduler } from "./execution/index.js";
 import { startHttpServer, loadOrCreateMcpToken, randomToken, type RunningHttpServer } from "./http/index.js";
 import { createMcpEndpoint, type McpEndpoint } from "./mcp/endpoint.js";
@@ -32,7 +32,8 @@ export class App {
   http?: RunningHttpServer;
   mcp?: McpEndpoint;
   private stopping?: Promise<void>;
-  runBinding: RunBinding = permissiveBinding;
+  runBinding: RunBinding;
+  readonly evidence: EvidenceRegistry;
   readonly refs = new RefRegistry();
   /** Per-page listeners installed before any action (refs, evidence, dialogs). */
   readonly pageHooks: ((session: BrowserSession, tracked: TrackedPage) => void)[] = [];
@@ -48,6 +49,9 @@ export class App {
         if (spec.sessionId && this.sessions.has(spec.sessionId)) await this.sessions.close(spec.sessionId);
       },
     });
+    this.runBinding = permissiveBinding(this.config.artifactRoot);
+    this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
+    this.pageHooks.push((session, tracked) => this.evidence.attach(session.sessionId, tracked.pageId, tracked.page));
     this.pageHooks.push((session, tracked) => {
       tracked.page.on("framenavigated", (frame) => {
         if (frame === tracked.page.mainFrame()) this.refs.invalidate(session.sessionId, tracked.pageId);

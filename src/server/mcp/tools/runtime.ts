@@ -39,6 +39,8 @@ export interface RunBinding {
   onAdmitted(runId: string | undefined, kind: OperationKind): void;
   onSettled(runId: string | undefined, kind: OperationKind): void;
   recordTool(runId: string | undefined, rec: ToolRecord): void;
+  /** Absolute artifact directory for evidence of a run (or the ad-hoc directory without a run). */
+  artifactDir(runId: string | undefined): string;
 }
 
 export interface ToolRecord {
@@ -54,12 +56,15 @@ export interface ToolRecord {
   reason?: BlockReason;
 }
 
-export const permissiveBinding: RunBinding = {
-  admit: () => ({ ok: true }),
-  onAdmitted: () => {},
-  onSettled: () => {},
-  recordTool: () => {},
-};
+export function permissiveBinding(artifactRoot: string): RunBinding {
+  return {
+    admit: () => ({ ok: true }),
+    onAdmitted: () => {},
+    onSettled: () => {},
+    recordTool: () => {},
+    artifactDir: () => `${artifactRoot}/adhoc`,
+  };
+}
 
 const MAX_ERROR = 400;
 

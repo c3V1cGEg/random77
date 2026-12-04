@@ -4,6 +4,7 @@ import { registerSessionTools } from "./session.js";
 import { registerActionTools } from "./actions.js";
 import { registerObserveTools } from "./observe.js";
 import { registerVerifyTools } from "./verify.js";
+import { registerEvidenceTools } from "./evidence.js";
 
 export type { ToolDeps } from "./runtime.js";
 
@@ -12,4 +13,5 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
   registerActionTools(server, deps);
   registerObserveTools(server, deps);
   registerVerifyTools(server, deps);
+  registerEvidenceTools(server, deps);
 }
