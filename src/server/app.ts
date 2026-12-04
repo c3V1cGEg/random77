@@ -7,7 +7,8 @@ import { startHttpServer, loadOrCreateMcpToken, randomToken, type RunningHttpSer
 import { createMcpEndpoint, type McpEndpoint } from "./mcp/endpoint.js";
 import { SERVER_INSTRUCTIONS } from "./mcp/instructions.js";
 import { registerTools } from "./mcp/tools/index.js";
-import { permissiveBinding, type RunBinding } from "./mcp/tools/runtime.js";
+import type { RunBinding } from "./mcp/tools/runtime.js";
+import { RunManager } from "./runs/index.js";
 import type { ToolResult } from "../shared/tools.js";
 
 export const APP_VERSION = "0.1.0";
@@ -34,6 +35,7 @@ export class App {
   mcp?: McpEndpoint;
   private stopping?: Promise<void>;
   runBinding: RunBinding;
+  readonly runs: RunManager;
   readonly evidence: EvidenceRegistry;
   readonly dialogs: DialogManager;
   /** Final results of dialog-suspended operations, keyed by operation ID. */
@@ -53,7 +55,9 @@ export class App {
         if (spec.sessionId && this.sessions.has(spec.sessionId)) await this.sessions.close(spec.sessionId);
       },
     });
-    this.runBinding = permissiveBinding(this.config.artifactRoot);
+    this.runs = new RunManager(this.config.artifactRoot, this.log);
+    this.runs.load();
+    this.runBinding = this.runs;
     this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
     this.dialogs = new DialogManager(this.log);
     this.pageHooks.push((session, tracked) => this.dialogs.attach(session.sessionId, tracked.pageId, tracked.page));

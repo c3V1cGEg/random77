@@ -1,3 +1,4 @@
+import type { NewRunEvent } from "../../../shared/events.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
@@ -39,6 +40,8 @@ export interface RunBinding {
   onAdmitted(runId: string | undefined, kind: OperationKind): void;
   onSettled(runId: string | undefined, kind: OperationKind): void;
   recordTool(runId: string | undefined, rec: ToolRecord): void;
+  /** Records a non-tool timeline event (e.g. a dialog opening) for a run. */
+  recordEvent(runId: string | undefined, ev: NewRunEvent): void;
   /** Absolute artifact directory for evidence of a run (or the ad-hoc directory without a run). */
   artifactDir(runId: string | undefined): string;
 }
@@ -54,6 +57,10 @@ export interface ToolRecord {
   durationMs?: number;
   evidence?: string[];
   reason?: BlockReason;
+  code?: string;
+  expected?: string;
+  actual?: string;
+  error?: string;
 }
 
 export function permissiveBinding(artifactRoot: string): RunBinding {
@@ -62,6 +69,7 @@ export function permissiveBinding(artifactRoot: string): RunBinding {
     onAdmitted: () => {},
     onSettled: () => {},
     recordTool: () => {},
+    recordEvent: () => {},
     artifactDir: () => `${artifactRoot}/adhoc`,
   };
 }
@@ -149,6 +157,10 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
       ...(d !== undefined ? { durationMs: d } : {}),
       ...(v !== undefined && req.evidence ? { evidence: req.evidence(v) ?? [] } : {}),
       ...(result.reason ? { reason: result.reason } : {}),
+      ...(typeof result.code === "string" ? { code: result.code } : {}),
+      ...(result.expected !== undefined ? { expected: String(result.expected) } : {}),
+      ...(result.actual !== undefined ? { actual: String(result.actual) } : {}),
+      ...(typeof result.error === "string" ? { error: result.error } : {}),
     });
   const started = Date.now();
   const outcome = await app.scheduler.submit<T>({
@@ -172,6 +184,16 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
         ? app.dialogs.watch(req.sessionId!, op, (rec) => {
             if (ctx.suspended) return;
             app.dialogs.setTriggerStatus(op, "suspended");
+            binding.recordEvent(req.runId, {
+              type: "dialog.opened",
+              actor: "server",
+              summary: truncate(`${rec.type} dialog ${rec.id} opened during ${req.tool}: ${rec.message}`, 500),
+              sessionId: rec.sessionId,
+              pageId: rec.pageId,
+              operationId: op,
+              tool: req.tool,
+              data: { dialogId: rec.id, dialogType: rec.type },
+            });
             app.suspendedOps.set(op, new Promise<ToolResult>((r) => (late = r)));
             ctx.suspend(app.dialogs.toPayload(rec), dialogReservation as never);
           })

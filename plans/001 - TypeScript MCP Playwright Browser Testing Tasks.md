@@ -87,7 +87,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 
 - [x] **T27** Run store (`src/server/runs/`): suites and runs with stable IDs, per-run artifact directory `test-runs/<timestamp>-<slug>-<runId>/` with `plan.md`, `run.json`, `steps.jsonl`, `screenshots/`, `logs/`, optional `traces/`; collision-safe names; incremental durable writes.
   Done when: crash-mid-run test keeps all evidence written so far.
-- [ ] **T28** Persisted ordered event stream as single source of truth (sequence numbers, timestamps, run/case/step/session/tab IDs, actor, type, status, sanitized content, evidence links); every tool call and browser action recorded with expected/actual and duration.
+- [x] **T28** Persisted ordered event stream as single source of truth (sequence numbers, timestamps, run/case/step/session/tab IDs, actor, type, status, sanitized content, evidence links); every tool call and browser action recorded with expected/actual and duration.
   Done when: events replay in order without loss or duplication.
 - [ ] **T29** Run-coordination MCP tools: `test_run_start`, `test_run_list`, `test_run_attach`, `test_run_status`, `test_run_event`, `test_run_wait_for_resume` (bounded, cancellable, outside the browser queue), `test_run_finish`; scoped/paginated reads of plan, progress and evidence; browser tools require a validated run ID.
   Done when: integration tests cover start → events → finish and paginated reads.

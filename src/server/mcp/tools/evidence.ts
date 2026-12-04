@@ -1,3 +1,4 @@
+import { uniqueFileName } from "../../runs/store.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -30,9 +31,10 @@ export function registerEvidenceTools(server: McpServer, deps: ToolDeps): void {
         run: async (_ctx, op) => {
           const tracked = resolvePage(app, a.sessionId, a.pageId);
           const dir = app.runBinding.artifactDir(a.run);
-          const rel = path.posix.join("screenshots", `${a.name ?? op}-${a.sessionId}-${tracked.pageId}.png`);
+          const shotDir = path.join(dir, "screenshots");
+          fs.mkdirSync(shotDir, { recursive: true });
+          const rel = path.posix.join("screenshots", uniqueFileName(shotDir, `${a.name ?? op}-${a.sessionId}-${tracked.pageId}`, "png"));
           const file = path.join(dir, rel);
-          fs.mkdirSync(path.dirname(file), { recursive: true });
           if (a.target) await (await resolveTarget(app, a.sessionId, tracked, a.target)).screenshot({ path: file, timeout: app.config.timeouts.actionMs });
           else await tracked.page.screenshot({ path: file, fullPage: a.fullPage ?? false, timeout: app.config.timeouts.actionMs });
           return { path: rel };
