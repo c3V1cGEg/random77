@@ -1,1 +1,69 @@
-initial
+# Browser Testing MCP
+
+A local Node.js application that lets a coding agent (Claude Code) test web applications in visible, persistent Chrome sessions while a human watches and controls the run. One process serves the MCP endpoint, a local API and a React UI.
+
+## Requirements
+
+- Node.js 24 or later (`.nvmrc` pins 26) and npm 11 or later
+- Google Chrome. For development or CI, set `browser.executablePath` to another Chromium build instead.
+
+## Install and build
+
+```bash
+npm ci
+npm run build
+```
+
+## Start the application
+
+```bash
+npm start            # or: node dist/server/main.js [--config path/to/browser-testing.config.json]
+```
+
+Startup prints these:
+
+```
+Browser testing UI:  http://127.0.0.1:47821/
+MCP endpoint:        http://127.0.0.1:47821/mcp
+MCP token file:      <dataDir>/mcp-token
+```
+
+The application listens on loopback only. It keeps running on its own: connecting or disconnecting an agent never starts or stops it, and never closes the browsers.
+
+Configuration is read from `browser-testing.config.json`, from `--config`, or from the `BROWSER_TESTING_CONFIG` env var. See `docs/decisions.md` (D4) for the defaults.
+
+## Connect Claude Code
+
+The repository's `.mcp.json` points Claude Code at the running endpoint. It does not spawn a server:
+
+```json
+{ "mcpServers": { "browser-testing": { "type": "http", "url": "http://127.0.0.1:47821/mcp",
+  "headers": { "Authorization": "Bearer ${BROWSER_TESTING_MCP_TOKEN}" } } } }
+```
+
+Export the per-installation token before starting Claude Code. The token is created on first start with mode 0600:
+
+```bash
+export BROWSER_TESTING_MCP_TOKEN="$(cat .browser-testing/mcp-token)"
+claude
+```
+
+On Windows PowerShell, use `$env:BROWSER_TESTING_MCP_TOKEN = Get-Content .browser-testing\mcp-token`.
+
+If you changed `server.port`, update the URL in `.mcp.json` to match. Approve the project MCP server when Claude Code asks, then check it with `/mcp`.
+
+## Disconnect the agent
+
+Quit Claude Code or disable the server in `/mcp`. Runs, browser sessions and the UI keep running. A reconnecting agent gets a new MCP session and continues through the run tools.
+
+## Stop the application
+
+Press Ctrl+C, or send SIGTERM. Shutdown rejects new work and lets in-flight operations settle (bounded). It then closes every Chrome session, releases the profile locks and stops the HTTP server. Pressing Ctrl+C a second time forces the exit.
+
+## Development
+
+```bash
+npm run typecheck
+npm test               # unit + integration (integration needs a display; use npm run test:browser on headless Linux)
+npm run dev
+```

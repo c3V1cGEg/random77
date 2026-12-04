@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "browser-testing": {
+      "type": "http",
+      "url": "http://127.0.0.1:47821/mcp",
+      "headers": {
+        "Authorization": "Bearer ${BROWSER_TESTING_MCP_TOKEN}"
+      }
+    }
+  }
+}

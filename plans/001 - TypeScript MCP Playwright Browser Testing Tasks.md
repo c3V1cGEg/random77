@@ -73,7 +73,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: artifacts written in the run dir; upload outside approved dir rejected.
 - [x] **T23** Structured error model and compact response policy across all tools: status, essential result, state changes, actionable error; no echoed inputs, full snapshots or long logs.
   Done when: contract tests assert response shapes for success, blocked and error cases.
-- [ ] **T24** `.mcp.json` pointing to the running local HTTP endpoint (no spawn), plus README section: start app, connect agent, disconnect, stop app.
+- [x] **T24** `.mcp.json` pointing to the running local HTTP endpoint (no spawn), plus README section: start app, connect agent, disconnect, stop app.
   Done when: a real Claude Code client lists the tools and drives one navigate + snapshot.
 
 ## M4 — JavaScript dialogs (§5, §6)
