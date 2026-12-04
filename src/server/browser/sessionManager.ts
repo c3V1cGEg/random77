@@ -255,4 +255,11 @@ export class BrowserSessionManager {
   async closeAll(): Promise<void> {
     await Promise.all(this.openSessionIds().map((id) => this.close(id)));
   }
+
+  /** Final cleanup at explicit application shutdown: close every context and release all profile locks. */
+  async shutdown(): Promise<void> {
+    await this.closeAll();
+    for (const s of this.sessions.values()) await s.context.close().catch(() => {});
+    this.locks.releaseAll();
+  }
 }

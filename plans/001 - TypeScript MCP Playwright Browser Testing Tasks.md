@@ -52,7 +52,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: duplicate-open is rejected; lock released after close; stale lock recovery tested.
 - [x] **T14** Auth popups and temporary pages: track popups without retargeting the primary page; manual reauthentication support when the session expires.
   Done when: fixture popup test keeps actions on the primary page.
-- [ ] **T15** Session cleanup and graceful application shutdown: close individual contexts without affecting others, settle in-flight operations, then close all at explicit shutdown.
+- [x] **T15** Session cleanup and graceful application shutdown: close individual contexts without affecting others, settle in-flight operations, then close all at explicit shutdown.
   Done when: shutdown test leaves no Chrome processes or profile locks.
 
 ## M3 — HTTP server, MCP transport and core tools (§2, §6, §8, §11 Phase 3)
