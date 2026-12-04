@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { EventType, NewRunEvent, RunEvent } from "../../shared/events.js";
-import type { RunRecord } from "../../shared/run.js";
+import { countResults, type RunRecord } from "../../shared/run.js";
 import type { Admission, OperationKind } from "../execution/index.js";
 import { RunControlGate } from "../execution/gate.js";
 import type { RunBinding, ToolRecord } from "../mcp/tools/runtime.js";
@@ -46,6 +46,8 @@ export function toolEvent(rec: ToolRecord, caseId?: string): NewRunEvent {
 export class RunManager implements RunBinding {
   readonly store: RunStore;
   private gates = new Map<string, RunControlGate>();
+  /** Which MCP client session is attached to each run (single agent per run). */
+  private attachments = new Map<string, { clientId: string; at: number }>();
 
   constructor(
     artifactRoot: string,
@@ -81,6 +83,70 @@ export class RunManager implements RunBinding {
       this.gates.set(runId, g);
     }
     return g;
+  }
+
+  isTerminal(runId: string): boolean {
+    const l = this.store.get(runId).lifecycle;
+    return l === "completed" || l === "stopped";
+  }
+
+  attachedClient(runId: string): string | undefined {
+    return this.attachments.get(runId)?.clientId;
+  }
+
+  attach(runId: string, clientId: string): void {
+    this.attachments.set(runId, { clientId, at: Date.now() });
+  }
+
+  detach(runId: string): void {
+    this.attachments.delete(runId);
+  }
+
+  /** Marks the run finished; terminal runs are never reopened. */
+  finish(runId: string, outcome: string | undefined): RunRecord {
+    const stopped = this.gate(runId).state === "STOPPED";
+    const rec = this.store.update(runId, (r) => {
+      r.lifecycle = stopped ? "stopped" : "completed";
+      r.endedAt = new Date().toISOString();
+      if (outcome) r.outcome = outcome;
+      delete r.currentCaseId;
+    });
+    const counts = countResults(rec.cases);
+    this.event(runId, {
+      type: "run.finished",
+      actor: "agent",
+      summary: `run ${rec.lifecycle}: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ")}${outcome ? ` — ${outcome}` : ""}`,
+      status: rec.lifecycle,
+      data: { counts },
+    });
+    this.detach(runId);
+    return rec;
+  }
+
+  /** Compact, decision-relevant run state (no history). */
+  status(runId: string): Record<string, unknown> {
+    const r = this.store.get(runId);
+    const g = this.gate(runId).snapshot();
+    const pending = r.instructions.filter((i) => i.state !== "acknowledged");
+    return {
+      run: r.id,
+      name: r.name,
+      suite: { id: r.suiteId, name: r.suiteName },
+      lifecycle: r.lifecycle,
+      control: g.control,
+      ...(g.stepMode ? { stepMode: true, stepPermits: g.stepPermits } : {}),
+      mode: r.mode,
+      plan: { state: r.plan.state, revision: r.plan.revision, ...(r.plan.approvedRevision ? { approvedRevision: r.plan.approvedRevision } : {}) },
+      counts: countResults(r.cases),
+      ...(r.currentCaseId ? { currentCase: r.currentCaseId } : {}),
+      outstandingCases: r.cases.filter((c) => c.result === "NOT_RUN").map((c) => c.id).slice(0, 50),
+      sessions: r.sessions,
+      ...(pending.length ? { pendingInstructions: pending.map((i) => ({ id: i.id, state: i.state, text: i.text.slice(0, 500) })) } : {}),
+      ...(r.uncertain.length ? { uncertain: r.uncertain.map((u) => ({ op: u.operationId, tool: u.tool, reason: u.reason })) } : {}),
+      ...(r.reconcileRequired ? { reconcileRequired: true } : {}),
+      lastSeq: r.lastSeq,
+      attached: this.attachments.has(runId),
+    };
   }
 
   event(runId: string, ev: NewRunEvent): RunEvent {

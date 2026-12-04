@@ -3,7 +3,7 @@ import { z } from "zod";
 import { assertUrlAllowed, safeUrlForLog } from "../../security/index.js";
 import type { SessionInfo } from "../../browser/index.js";
 import { defineTool, execute, type ToolDeps } from "./runtime.js";
-import { runArg, sessionArg } from "./common.js";
+import { optionalRunArg, runArg, sessionArg } from "./common.js";
 
 /** Compact, secret-free session view (URLs stripped of query/fragment). */
 export function compactSession(s: SessionInfo): Record<string, unknown> {
@@ -45,7 +45,7 @@ export function registerSessionTools(server: McpServer, deps: ToolDeps): void {
     },
   );
 
-  defineTool(server, "browser_list", "List named browser sessions with profile, state, current page and active marker.", { run: runArg }, async ({ run }) =>
+  defineTool(server, "browser_list", "List named browser sessions with profile, state, current page and active marker.", { run: optionalRunArg }, async ({ run }) =>
     execute(deps, {
       tool: "browser_list",
       kind: "observation",
@@ -55,7 +55,7 @@ export function registerSessionTools(server: McpServer, deps: ToolDeps): void {
     }),
   );
 
-  defineTool(server, "browser_close", "Close one named browser session (its profile stays on disk). Other sessions are unaffected.", { run: runArg, sessionId: sessionArg }, async ({ run, sessionId }) =>
+  defineTool(server, "browser_close", "Close one named browser session (its profile stays on disk). Other sessions are unaffected.", { run: optionalRunArg, sessionId: sessionArg }, async ({ run, sessionId }) =>
     execute(deps, {
       tool: "browser_close",
       kind: "lifecycle",

@@ -14,6 +14,8 @@ export async function startTestApp(config: AppConfig = testConfig()): Promise<Ap
 }
 
 export interface TestClient {
+  /** Run injected into browser_* calls that do not pass one (browser tools require a run). */
+  run: string;
   client: Client;
   transport: StreamableHTTPClientTransport;
   /** Calls a tool and parses its compact JSON text result. */
@@ -21,14 +23,17 @@ export interface TestClient {
   close(): Promise<void>;
 }
 
-export async function connectClient(app: App, token = app.mcpToken): Promise<TestClient> {
+export async function connectClient(app: App, token = app.mcpToken, opts: { run?: string } = {}): Promise<TestClient> {
   const transport = new StreamableHTTPClientTransport(new URL(app.mcpUrl), { requestInit: { headers: { Authorization: `Bearer ${token}` } } });
   const client = new Client({ name: "test-client", version: "1.0.0" });
   await client.connect(transport);
+  const run = opts.run ?? (app.runs.store.listRuns().find((r) => r.name === "test default run" && r.lifecycle === "active")?.id ?? app.runs.create({ name: "test default run", mode: "autonomous" }).id);
   return {
+    run,
     client,
     transport,
     async call(name, args = {}) {
+      if (name.startsWith("browser_") && !("run" in args)) args = { ...args, run };
       const r = await client.callTool({ name, arguments: args });
       const content = r.content as { type: string; text: string }[];
       const text = content.find((c) => c.type === "text")?.text ?? "{}";

@@ -28,7 +28,7 @@ describe("evidence tools", () => {
   it("stores screenshots as files and returns relative paths", async () => {
     const r = await c.call("browser_screenshot", { ...s, name: "errors-page" });
     expect(r).toMatchObject({ status: "OK", path: "screenshots/errors-page-default-p1.png" });
-    const file = path.join(app.runBinding.artifactDir(undefined), r.path);
+    const file = path.join(app.runBinding.artifactDir(c.run), r.path);
     expect(fs.readFileSync(file).subarray(1, 4).toString()).toBe("PNG");
     expect(JSON.stringify(r).length).toBeLessThan(200);
     expect((await c.call("browser_screenshot", { ...s, name: "../evil" })).status).not.toBe("OK");

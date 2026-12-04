@@ -278,10 +278,21 @@ export function toCallResult(r: ToolResult): CallToolResult {
 }
 
 /** Registers a tool whose handler returns a compact ToolResult; unexpected errors become ERROR. */
-export function defineTool<S extends z.ZodRawShape>(server: McpServer, name: string, description: string, shape: S, handler: (args: z.infer<z.ZodObject<S>>) => Promise<ToolResult>): void {
-  server.registerTool(name, { description, inputSchema: shape }, (async (args: z.infer<z.ZodObject<S>>) => {
+export interface ToolCallExtra {
+  /** Aborted when the client cancels the request or disconnects. */
+  signal: AbortSignal;
+}
+
+export function defineTool<S extends z.ZodRawShape>(
+  server: McpServer,
+  name: string,
+  description: string,
+  shape: S,
+  handler: (args: z.infer<z.ZodObject<S>>, extra: ToolCallExtra) => Promise<ToolResult>,
+): void {
+  server.registerTool(name, { description, inputSchema: shape }, (async (args: z.infer<z.ZodObject<S>>, extra: { signal?: AbortSignal }) => {
     try {
-      return toCallResult(await handler(args));
+      return toCallResult(await handler(args, { signal: extra?.signal ?? new AbortController().signal }));
     } catch (e) {
       return toCallResult(errorResult(e, "observation"));
     }

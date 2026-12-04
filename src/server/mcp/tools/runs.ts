@@ -1,0 +1,351 @@
+import fs from "node:fs";
+import path from "node:path";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { CaseIdSchema, RunIdSchema, SuiteIdSchema } from "../../../shared/ids.js";
+import { EVENT_TYPES } from "../../../shared/events.js";
+import { CaseResultSchema, RunModeSchema } from "../../../shared/status.js";
+import { countResults } from "../../../shared/run.js";
+import type { ToolResult } from "../../../shared/tools.js";
+import { confinePath, truncate } from "../../security/index.js";
+import { defineTool, ToolError, type ToolDeps } from "./runtime.js";
+
+const MAX_PAGE = 200;
+const MAX_TEXT = 20_000;
+const TEXT_EXT = new Set([".md", ".txt", ".log", ".json", ".jsonl"]);
+
+function requireRun(deps: ToolDeps, runId: string) {
+  if (!deps.app.runs.store.has(runId)) throw new ToolError(`run ${runId} does not exist`, "ERROR", "RUN_NOT_FOUND", "List runs with test_run_list.");
+  return deps.app.runs.store.get(runId);
+}
+
+function requireOpen(deps: ToolDeps, runId: string) {
+  const rec = requireRun(deps, runId);
+  if (deps.app.runs.isTerminal(runId))
+    throw new ToolError(`run ${runId} is ${rec.lifecycle} and cannot be changed`, "ERROR", "RUN_TERMINAL", "Start a new run in the same suite for a rerun.");
+  return rec;
+}
+
+export function registerRunTools(server: McpServer, deps: ToolDeps): void {
+  const { app } = deps;
+  const runs = app.runs;
+  const uiUrl = (id: string) => (app.http ? `${app.url}runs/${id}` : undefined);
+  const clientId = () => deps.clientSessionId() ?? "unknown";
+
+  defineTool(
+    server,
+    "test_run_start",
+    "Start a new test run (for a new task; never for a continuation — use test_run_attach). Reuses the suite by suiteId or exact suite name. Optionally submit the initial Markdown plan. Returns run ID, artifact directory and UI URL.",
+    {
+      name: z.string().min(1).max(120),
+      suiteId: SuiteIdSchema.optional(),
+      suite: z.string().min(1).max(120).optional().describe("Suite name; an existing suite with this name is reused."),
+      task: z.string().max(4000).optional(),
+      mode: RunModeSchema.optional().describe("interactive (default; human approves the plan) or autonomous."),
+      strategies: z.array(z.string().max(64)).max(20).optional(),
+      skillVersion: z.string().max(32).optional(),
+      environment: z.string().max(200).optional(),
+      plan: z.string().max(100_000).optional().describe("Initial Markdown plan."),
+    },
+    async (a) => {
+      if (a.suiteId && !runs.store.listSuites().some((s) => s.id === a.suiteId)) throw new ToolError(`suite ${a.suiteId} does not exist`, "ERROR", "SUITE_NOT_FOUND");
+      const rec = runs.create({
+        name: a.name,
+        ...(a.suiteId ? { suiteId: a.suiteId } : {}),
+        ...(a.suite ? { suiteName: a.suite } : {}),
+        ...(a.task ? { task: a.task } : {}),
+        ...(a.mode ? { mode: a.mode } : {}),
+        ...(a.strategies ? { strategies: a.strategies } : {}),
+        ...(a.skillVersion ? { skillVersion: a.skillVersion } : {}),
+        ...(a.environment ? { environment: a.environment } : {}),
+        ...(a.plan ? { plan: a.plan } : {}),
+      });
+      runs.attach(rec.id, clientId());
+      const url = uiUrl(rec.id);
+      return {
+        status: "OK",
+        run: rec.id,
+        suite: { id: rec.suiteId, name: rec.suiteName },
+        dir: path.resolve(runs.store.runDir(rec.id)),
+        ...(url ? { ui: url } : {}),
+        plan: { state: rec.plan.state, revision: rec.plan.revision },
+      };
+    },
+  );
+
+  defineTool(
+    server,
+    "test_run_list",
+    "List test runs (newest first) with compact IDs, suite, status and resume eligibility. Default: unfinished runs only.",
+    {
+      suiteId: SuiteIdSchema.optional(),
+      filter: z.enum(["unfinished", "all"]).optional(),
+      limit: z.number().int().min(1).max(50).optional(),
+      offset: z.number().int().min(0).optional(),
+    },
+    async (a) => {
+      const all = runs.store.listRuns(a.suiteId ? { suiteId: a.suiteId } : {}).filter((r) => (a.filter ?? "unfinished") === "all" || (r.lifecycle !== "completed" && r.lifecycle !== "stopped"));
+      const offset = a.offset ?? 0;
+      const limit = a.limit ?? 20;
+      const page = all.slice(offset, offset + limit);
+      return {
+        status: "OK",
+        runs: page.map((r) => {
+          const c = countResults(r.cases);
+          return {
+            run: r.id,
+            name: r.name,
+            suite: r.suiteName,
+            suiteId: r.suiteId,
+            lifecycle: r.lifecycle,
+            control: r.control,
+            started: r.startedAt,
+            cases: `${c.PASS} pass, ${c.FAIL} fail, ${c.BLOCKED} blocked, ${c.NOT_RUN} not run`,
+            resumable: r.lifecycle === "active" || r.lifecycle === "interrupted",
+          };
+        }),
+        total: all.length,
+        ...(offset + limit < all.length ? { nextOffset: offset + limit } : {}),
+      };
+    },
+  );
+
+  defineTool(
+    server,
+    "test_run_attach",
+    "Attach this agent to an existing unfinished run (explicit continuation). Returns compact saved progress. Never replays prior steps; re-observe pages and reconcile before mutating.",
+    { run: RunIdSchema },
+    async (a) => {
+      requireOpen(deps, a.run);
+      runs.attach(a.run, clientId());
+      runs.event(a.run, { type: "run.attached", actor: "agent", summary: "agent attached to run" });
+      const url = uiUrl(a.run);
+      return {
+        status: "OK",
+        ...runs.status(a.run),
+        dir: path.resolve(runs.store.runDir(a.run)),
+        ...(url ? { ui: url } : {}),
+        hint: "Verify session identity, authentication and actual page state (browser_snapshot) before continuing; do not repeat completed or uncertain steps blindly.",
+      };
+    },
+  );
+
+  defineTool(server, "test_run_detach", "Detach this agent from a run, leaving it resumable. Browser sessions stay open.", { run: RunIdSchema }, async (a) => {
+    requireRun(deps, a.run);
+    if (runs.attachedClient(a.run)) {
+      runs.detach(a.run);
+      runs.event(a.run, { type: "run.detached", actor: "agent", summary: "agent detached from run" });
+    }
+    return { status: "OK", run: a.run };
+  });
+
+  defineTool(
+    server,
+    "test_run_status",
+    "Compact run state: lifecycle, control (RUNNING/PAUSED/…), plan state, case counts, current case, pending human instructions and uncertain operations.",
+    { run: RunIdSchema },
+    async (a) => {
+      requireRun(deps, a.run);
+      return { status: "OK", ...runs.status(a.run) };
+    },
+  );
+
+  defineTool(
+    server,
+    "test_run_event",
+    "Record a test event in the run timeline: plan (Markdown, new revision), case_start, case_result (PASS/FAIL/BLOCKED/SKIPPED/NOT_RUN), step (intent), defect (expected vs actual), observation or note. Browser tool calls are recorded automatically.",
+    {
+      run: RunIdSchema,
+      type: z.enum(["plan", "case_start", "case_result", "step", "defect", "observation", "note"]),
+      summary: z.string().min(1).max(500).optional(),
+      caseId: CaseIdSchema.optional(),
+      title: z.string().max(300).optional().describe("Case title (case_start)."),
+      result: CaseResultSchema.optional(),
+      plan: z.string().max(100_000).optional().describe("Full Markdown plan (type plan)."),
+      cases: z
+        .array(z.object({ id: CaseIdSchema, title: z.string().min(1).max(300), strategy: z.string().max(64).optional() }).strict())
+        .max(500)
+        .optional()
+        .describe("Planned cases (type plan)."),
+      expected: z.string().max(2000).optional(),
+      actual: z.string().max(2000).optional(),
+      evidence: z.array(z.string().max(300)).max(20).optional().describe("Run-relative evidence paths."),
+      sessionId: z.string().max(32).optional(),
+      role: z.string().max(64).optional(),
+    },
+    async (a): Promise<ToolResult> => {
+      requireOpen(deps, a.run);
+      const common = {
+        ...(a.sessionId ? { sessionId: a.sessionId } : {}),
+        ...(a.role ? { role: a.role } : {}),
+        ...(a.expected ? { expected: a.expected } : {}),
+        ...(a.actual ? { actual: a.actual } : {}),
+        ...(a.evidence?.length ? { evidence: a.evidence } : {}),
+      };
+      const need = <T>(v: T | undefined, field: string): T => {
+        if (v === undefined || v === "") throw new ToolError(`'${field}' is required for type ${a.type}`, "ERROR", "INVALID_ARGS");
+        return v;
+      };
+      switch (a.type) {
+        case "plan": {
+          const md = need(a.plan, "plan");
+          const rec = runs.store.update(a.run, (r) => {
+            r.plan.revision += 1;
+            r.plan.state = r.mode === "autonomous" ? "approved" : "awaiting_approval";
+            if (r.mode === "autonomous") r.plan.approvedRevision = r.plan.revision;
+            if (a.cases) {
+              const old = new Map(r.cases.map((c) => [c.id, c]));
+              r.cases = a.cases.map((c) => old.get(c.id) ?? { id: c.id, title: c.title, ...(c.strategy ? { strategy: c.strategy } : {}), result: "NOT_RUN" });
+            }
+          });
+          runs.store.writePlan(a.run, md);
+          runs.store.writeRunFile(a.run, `plan.r${rec.plan.revision}.md`, md);
+          const ev = runs.event(a.run, { type: "plan.revised", actor: "agent", summary: a.summary ?? `plan revision ${rec.plan.revision} (${rec.cases.length} cases)`, data: { revision: rec.plan.revision } });
+          return { status: "OK", seq: ev.seq, plan: { state: rec.plan.state, revision: rec.plan.revision }, ...(rec.plan.state === "awaiting_approval" ? { hint: "Wait for the human to approve the plan in the run UI (test_run_wait_for_resume / test_run_status)." } : {}) };
+        }
+        case "case_start": {
+          const caseId = need(a.caseId, "caseId");
+          runs.store.update(a.run, (r) => {
+            if (!r.cases.some((c) => c.id === caseId)) r.cases.push({ id: caseId, title: a.title ?? caseId, result: "NOT_RUN" });
+            r.currentCaseId = caseId;
+          });
+          const ev = runs.event(a.run, { type: "case.started", actor: "agent", caseId, summary: a.summary ?? `case ${caseId} started${a.title ? `: ${a.title}` : ""}`, ...common });
+          return { status: "OK", seq: ev.seq };
+        }
+        case "case_result": {
+          const caseId = need(a.caseId, "caseId");
+          const result = need(a.result, "result");
+          runs.store.update(a.run, (r) => {
+            const c = r.cases.find((x) => x.id === caseId);
+            if (c) {
+              c.result = result;
+              if (a.summary) c.note = a.summary;
+            } else r.cases.push({ id: caseId, title: a.title ?? caseId, result, ...(a.summary ? { note: a.summary } : {}) });
+            if (r.currentCaseId === caseId) delete r.currentCaseId;
+          });
+          const ev = runs.event(a.run, { type: "case.result", actor: "agent", caseId, status: result, summary: a.summary ?? `case ${caseId}: ${result}`, ...common });
+          return { status: "OK", seq: ev.seq };
+        }
+        default: {
+          const type = a.type === "step" ? "action" : a.type;
+          const caseId = a.caseId ?? runs.store.get(a.run).currentCaseId;
+          const ev = runs.event(a.run, { type, actor: "agent", summary: need(a.summary, "summary"), ...(caseId ? { caseId } : {}), ...(a.type === "defect" ? { status: "DEFECT" } : {}), ...common });
+          return { status: "OK", seq: ev.seq };
+        }
+      }
+    },
+  );
+
+  defineTool(
+    server,
+    "test_run_read",
+    "Scoped, paginated read of persisted run state: plan, cases, instructions, events (afterSeq/limit, optional types/caseId), or a run-relative text file (offset/limit chars).",
+    {
+      run: RunIdSchema,
+      what: z.enum(["plan", "cases", "instructions", "events", "file"]),
+      afterSeq: z.number().int().min(0).optional(),
+      limit: z.number().int().min(1).max(MAX_PAGE).optional(),
+      types: z.array(z.enum(EVENT_TYPES)).max(EVENT_TYPES.length).optional(),
+      caseId: CaseIdSchema.optional(),
+      path: z.string().max(300).optional().describe("Run-relative text file, e.g. logs/console.txt or report.md."),
+      offset: z.number().int().min(0).optional(),
+    },
+    async (a): Promise<ToolResult> => {
+      const rec = requireRun(deps, a.run);
+      const offset = a.offset ?? 0;
+      const chars = Math.min(a.limit ? a.limit * 100 : MAX_TEXT, MAX_TEXT);
+      const textPage = (text: string) => ({
+        text: text.slice(offset, offset + chars),
+        total: text.length,
+        ...(offset + chars < text.length ? { nextOffset: offset + chars } : {}),
+      });
+      switch (a.what) {
+        case "plan":
+          return { status: "OK", revision: rec.plan.revision, state: rec.plan.state, ...textPage(runs.store.readPlan(a.run)) };
+        case "cases": {
+          const limit = a.limit ?? 100;
+          return {
+            status: "OK",
+            cases: rec.cases.slice(offset, offset + limit).map((c) => ({ id: c.id, title: c.title, result: c.result, ...(c.note ? { note: truncate(c.note, 200) } : {}) })),
+            total: rec.cases.length,
+            ...(offset + limit < rec.cases.length ? { nextOffset: offset + limit } : {}),
+          };
+        }
+        case "instructions":
+          return { status: "OK", instructions: rec.instructions.map((i) => ({ id: i.id, state: i.state, text: i.text, author: i.author, at: i.createdAt })) };
+        case "events": {
+          const limit = a.limit ?? 50;
+          const evs = runs.store.events(a.run, { afterSeq: a.afterSeq ?? 0, limit: limit + 1, ...(a.types ? { types: a.types } : {}), ...(a.caseId ? { caseId: a.caseId } : {}) });
+          const page = evs.slice(0, limit);
+          return {
+            status: "OK",
+            events: page.map(({ runId: _r, ...e }) => e),
+            ...(evs.length > limit ? { nextAfterSeq: page.at(-1)!.seq } : {}),
+            lastSeq: runs.store.get(a.run).lastSeq,
+          };
+        }
+        case "file": {
+          const rel = a.path;
+          if (!rel) throw new ToolError("'path' is required for what=file", "ERROR", "INVALID_ARGS");
+          if (!TEXT_EXT.has(path.extname(rel).toLowerCase())) throw new ToolError("only text files can be read; screenshots are referenced by path", "ERROR", "INVALID_ARGS");
+          let file: string;
+          try {
+            file = confinePath(runs.store.runDir(a.run), rel, { mustExist: true });
+          } catch (e) {
+            throw new ToolError((e as Error).message, "ERROR", "INVALID_PATH");
+          }
+          return { status: "OK", path: rel, ...textPage(fs.readFileSync(file, "utf8")) };
+        }
+      }
+    },
+  );
+
+  defineTool(
+    server,
+    "test_run_wait_for_resume",
+    "Bounded wait while the run is PAUSED/PAUSE_REQUESTED (does not occupy the browser queue). Returns as soon as the human resumes, steps, stops, or adds an instruction; TIMEOUT if still paused.",
+    { run: RunIdSchema, timeoutMs: z.number().int().min(1000).max(120_000).optional() },
+    async (a, extra): Promise<ToolResult> => {
+      requireOpen(deps, a.run);
+      const gate = runs.gate(a.run);
+      const pendingCount = () => runs.store.get(a.run).instructions.filter((i) => i.state === "queued").length;
+      const startPending = pendingCount();
+      const paused = () => {
+        const s = gate.snapshot();
+        return s.control === "PAUSED" || s.control === "PAUSE_REQUESTED" || (s.control === "RUNNING" && s.stepMode && s.stepPermits === 0);
+      };
+      let stopInstr = () => {};
+      const instr = new Promise<void>((resolve) => {
+        stopInstr = runs.store.onRun((r) => {
+          if (r.id === a.run && pendingCount() > startPending) resolve();
+        });
+      });
+      const ac = new AbortController();
+      const onAbort = () => ac.abort();
+      extra.signal.addEventListener("abort", onAbort);
+      try {
+        await Promise.race([gate.waitFor(() => !paused(), a.timeoutMs ?? 30_000, ac.signal), instr]);
+      } finally {
+        ac.abort();
+        stopInstr();
+        extra.signal.removeEventListener("abort", onAbort);
+      }
+      const st = runs.status(a.run);
+      if (paused())
+        return { status: "TIMEOUT", ...st, hint: pendingCount() > startPending ? "A human instruction arrived; read it with test_run_read(what='instructions')." : "Still paused. Wait again or report that the run is paused; do not retry blocked actions." };
+      return { status: "OK", ...st };
+    },
+  );
+
+  defineTool(
+    server,
+    "test_run_finish",
+    "Finish the run (completed, or stopped if the human stopped it). Remaining cases stay NOT_RUN. Terminal runs cannot be reopened. Then offer a report.",
+    { run: RunIdSchema, outcome: z.string().max(2000).optional().describe("Short overall outcome.") },
+    async (a) => {
+      requireOpen(deps, a.run);
+      const rec = runs.finish(a.run, a.outcome);
+      return { status: "OK", run: rec.id, lifecycle: rec.lifecycle, counts: countResults(rec.cases), hint: "Offer the human a Markdown report generated from the saved run artifacts." };
+    },
+  );
+}

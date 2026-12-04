@@ -6,10 +6,12 @@ import { registerObserveTools } from "./observe.js";
 import { registerVerifyTools } from "./verify.js";
 import { registerEvidenceTools } from "./evidence.js";
 import { registerDialogTools } from "./dialogs.js";
+import { registerRunTools } from "./runs.js";
 
 export type { ToolDeps } from "./runtime.js";
 
 export function registerTools(server: McpServer, deps: ToolDeps): void {
+  registerRunTools(server, deps);
   registerSessionTools(server, deps);
   registerActionTools(server, deps);
   registerObserveTools(server, deps);
