@@ -26,8 +26,6 @@ export interface ApiDeps {
   executing(runId: string): boolean;
   /** Pending JavaScript dialog payload for the run's sessions, if any. */
   pendingDialog(runId: string): unknown;
-  /** Invalidates element refs of sessions a human changed manually. */
-  invalidateSessions(sessionIds: string[]): void;
   heartbeatMs?: number;
 }
 
@@ -269,9 +267,7 @@ export function createApiRouter(deps: ApiDeps): Router {
       const r = runOf(req);
       const i = parse(InterventionRequestSchema, req.body);
       if (i.sessionId && !r.sessions.some((s) => s.sessionId === i.sessionId)) throw new HttpError(400, `session ${i.sessionId} is not part of this run`);
-      const ev = runs.intervene(r.id, i.description, i.sessionId);
-      deps.invalidateSessions((ev.data?.sessions as string[] | undefined) ?? []);
-      return { event: ev };
+      return { event: runs.intervene(r.id, i.description, i.sessionId) };
     }),
   );
 

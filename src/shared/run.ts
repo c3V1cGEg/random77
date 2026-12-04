@@ -8,6 +8,8 @@ export const CaseSchema = z
     strategy: z.string().max(64).optional(),
     result: CaseResultSchema,
     note: z.string().max(1000).optional(),
+    /** A retest is its own case; the original result is never changed. */
+    retestOf: z.string().optional(),
   })
   .strict();
 export type TestCase = z.infer<typeof CaseSchema>;

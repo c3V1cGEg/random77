@@ -59,6 +59,9 @@ export class App {
       log: this.log,
       leaseMs: this.config.timeouts.attachmentLeaseMs,
       settleInFlight: (runId) => this.settleRunOperations(runId),
+      invalidateRefs: (ids) => {
+        for (const id of ids) this.refs.invalidateSession(id);
+      },
     });
     this.runs.load();
     this.runBinding = this.runs;
@@ -138,9 +141,6 @@ export class App {
           const sessions = new Set(this.runs.store.get(runId).sessions.map((s) => s.sessionId));
           const d = this.dialogs.list().find((x) => sessions.has(x.sessionId));
           return d ? this.dialogs.toPayload(d) : undefined;
-        },
-        invalidateSessions: (ids) => {
-          for (const id of ids) this.refs.invalidateSession(id);
         },
       }),
       log: this.log,

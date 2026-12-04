@@ -103,7 +103,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: UI tests pass and UI stays responsive during a long browser operation.
 - [x] **T35** Plan approval workflow: plan revisions stored, approval/adjustment in the run UI, execution blocked until approved in interactive mode; REPLAN_REQUIRED on material changes.
   Done when: unapproved plan blocks browser mutations.
-- [ ] **T36** Manual intervention + reconciliation: after confirmed PAUSED humans act in the browser; on resume/step stale refs invalidated and re-observation required; intervention recorded; failed assertions never converted to pass, retests recorded separately.
+- [x] **T36** Manual intervention + reconciliation: after confirmed PAUSED humans act in the browser; on resume/step stale refs invalidated and re-observation required; intervention recorded; failed assertions never converted to pass, retests recorded separately.
   Done when: integration test covers the full pause → manual change → resume flow.
 - [ ] **T37** Report generation from persisted events: `report.md` (scope, strategies, environment, case IDs, actual ordered steps, expected vs observed, counts, defects with repro steps, notes, instructions, interventions, plan revisions, cleanup, relative evidence links), optional JSON report; planned-but-unexecuted steps separated; no reruns.
   Done when: report generated from a recorded fixture run matches its events.

@@ -163,7 +163,9 @@ describe("HTTP API and SSE", () => {
     expect((await (await post(`runs/${c.run}/control`, { action: "resume" })).json()).run.control).toBe("RUNNING");
     expect((await c.call("test_run_read", { run: c.run, what: "instructions" })).instructions).toHaveLength(1);
     await c.call("test_run_event", { run: c.run, type: "acknowledge", instructionIds: [ins.instruction.id], summary: "Will check it" });
-    // The intervention invalidated the old ref.
+    // The intervention requires reconciliation first, and invalidated the old ref.
+    expect((await c.call("browser_click", { sessionId: "default", target: { ref } })).reason).toBe("RECONCILE_REQUIRED");
+    await c.call("test_run_event", { run: c.run, type: "reconcile", summary: "Form is empty after the manual clear" });
     expect((await c.call("browser_click", { sessionId: "default", target: { ref } })).code).toBe("STALE_REF");
     // Intervention requires a confirmed pause.
     expect((await post(`runs/${c.run}/intervention`, { description: "x" })).status).toBe(409);

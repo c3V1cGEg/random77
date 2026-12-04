@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { EventType, NewRunEvent, RunEvent } from "../../shared/events.js";
-import { countResults, type Instruction, type RunRecord } from "../../shared/run.js";
+import { countResults, type Instruction, type RunRecord, type TestCase } from "../../shared/run.js";
 import { ID_PREFIX, newId } from "../../shared/ids.js";
 import type { Admission, OperationKind } from "../execution/index.js";
 import { GateError, RunControlGate } from "../execution/gate.js";
@@ -51,6 +51,18 @@ export interface RunManagerOptions {
   leaseMs?: number;
   /** Resolves once no admitted operation of the run is still in flight. */
   settleInFlight?: (runId: string) => Promise<void>;
+  /** Invalidates element refs of browser sessions a human may have changed. */
+  invalidateRefs?: (sessionIds: string[]) => void;
+}
+
+export class CaseResultError extends Error {
+  constructor(
+    message: string,
+    readonly code: "RESULT_FINAL" | "CASE_HAS_FAILURES" | "INVALID_ARGS",
+  ) {
+    super(message);
+    this.name = "CaseResultError";
+  }
 }
 
 export class AttachError extends Error {
@@ -142,6 +154,8 @@ export class RunManager implements RunBinding {
   control(runId: string, action: ControlAction): RunRecord {
     if (this.isTerminal(runId)) throw new GateError(`run is ${this.store.get(runId).lifecycle}`);
     const g = this.gate(runId);
+    // The human may have kept working in the browser after recording an intervention.
+    if ((action === "resume" || action === "step") && this.store.get(runId).reconcileRequired) this.opts.invalidateRefs?.(this.store.get(runId).sessions.map((x) => x.sessionId));
     switch (action) {
       case "pause":
         g.pause();
@@ -200,7 +214,19 @@ export class RunManager implements RunBinding {
     const snap = this.gate(runId).snapshot();
     if (snap.control !== "PAUSED" || snap.inFlight > 0) throw new GateError(`pause the run and wait for PAUSED before intervening (now ${snap.control})`);
     const sessions = sessionId ? [sessionId] : this.store.get(runId).sessions.map((s) => s.sessionId);
-    return this.event(runId, { type: "intervention", actor: "human", summary: description, ...(sessionId ? { sessionId } : {}), data: { sessions } });
+    this.opts.invalidateRefs?.(sessions);
+    // The agent must re-observe and reconcile actual state before any further mutation.
+    this.store.update(runId, (r) => {
+      r.reconcileRequired = true;
+    });
+    return this.event(runId, {
+      type: "intervention",
+      actor: "human",
+      status: "reported",
+      summary: description,
+      ...(sessionId ? { sessionId } : {}),
+      data: { sessions, source: "user-reported", impact: "element refs invalidated; re-observation and reconciliation required before further actions" },
+    });
   }
 
   /** Queues a human instruction for acknowledged delivery. It never changes historic results. */
@@ -251,6 +277,60 @@ export class RunManager implements RunBinding {
       summary: text,
       ...(ref !== undefined ? { refSeq: ref } : {}),
       data: { author: author.slice(0, 64), position: refSeq !== undefined ? "event" : "current" },
+    });
+  }
+
+  /**
+   * Records a case result. Failures are final: a FAIL is never changed, and PASS is refused for a
+   * case with failed assertions or defects (e.g. after a human worked around a defect). A retest is
+   * a separate case (retestOf) with its own result.
+   */
+  setCaseResult(runId: string, caseId: string, result: TestCase["result"], note?: string, extra: Partial<NewRunEvent> = {}): RunEvent {
+    const rec = this.store.get(runId);
+    const existing = rec.cases.find((c) => c.id === caseId);
+    if (existing?.result === "FAIL" && result !== "FAIL")
+      throw new CaseResultError(`case ${caseId} already failed; failures are final. Record a retest as a new case (case_start with retestOf="${caseId}")`, "RESULT_FINAL");
+    if (result === "PASS") {
+      const failures = this.store.events(runId, { caseId, types: ["assertion", "defect"] }).filter((e) => e.type === "defect" || (e.status ?? "").startsWith("FAILED"));
+      if (failures.length)
+        throw new CaseResultError(
+          `case ${caseId} has ${failures.length} failed assertion(s)/defect(s) (#${failures.map((e) => e.seq).join(", #")}); report FAIL, or record a retest as a new case (retestOf="${caseId}")`,
+          "CASE_HAS_FAILURES",
+        );
+    }
+    this.store.update(runId, (r) => {
+      const c = r.cases.find((x) => x.id === caseId);
+      if (c) {
+        c.result = result;
+        if (note) c.note = note;
+      } else r.cases.push({ id: caseId, title: caseId, result, ...(note ? { note } : {}) });
+      if (r.currentCaseId === caseId) delete r.currentCaseId;
+    });
+    const retestOf = existing?.retestOf;
+    return this.event(runId, { type: "case.result", actor: "agent", caseId, status: result, summary: note ?? `case ${caseId}: ${result}${retestOf ? ` (retest of ${retestOf})` : ""}`, ...extra, ...(retestOf ? { data: { retestOf } } : {}) });
+  }
+
+  /** Starts a case; with retestOf, a new case linked to the original, whose result stays unchanged. */
+  startCase(runId: string, caseId: string, title?: string, retestOf?: string, extra: Partial<NewRunEvent> = {}): RunEvent {
+    const rec = this.store.get(runId);
+    let original: TestCase | undefined;
+    if (retestOf) {
+      original = rec.cases.find((c) => c.id === retestOf);
+      if (!original) throw new CaseResultError(`case ${retestOf} does not exist`, "INVALID_ARGS");
+      if (retestOf === caseId) throw new CaseResultError("a retest needs its own case ID (e.g. TC-01-R1)", "INVALID_ARGS");
+    }
+    this.store.update(runId, (r) => {
+      if (!r.cases.some((c) => c.id === caseId))
+        r.cases.push({ id: caseId, title: title ?? (original ? `Retest: ${original.title}`.slice(0, 300) : caseId), result: "NOT_RUN", ...(original ? { retestOf: original.id, ...(original.strategy ? { strategy: original.strategy } : {}) } : {}) });
+      r.currentCaseId = caseId;
+    });
+    return this.event(runId, {
+      type: "case.started",
+      actor: "agent",
+      caseId,
+      summary: `case ${caseId} started${title ? `: ${title}` : ""}${retestOf ? ` (retest of ${retestOf})` : ""}`,
+      ...extra,
+      ...(retestOf ? { data: { retestOf } } : {}),
     });
   }
 
@@ -501,7 +581,9 @@ export class RunManager implements RunBinding {
     }
     // Uncertain outcomes block further mutations until reconciled; observing (and reopening sessions) stays possible.
     if (rec.reconcileRequired && kind === "mutation" && tool !== "browser_open")
-      return { ok: false, reason: "RECONCILE_REQUIRED", detail: rec.uncertain.length ? `uncertain operations: ${rec.uncertain.map((u) => `${u.operationId} (${u.tool})`).join(", ")}` : "actual state must be re-checked after an interruption" };
+      return { ok: false, reason: "RECONCILE_REQUIRED", detail: rec.uncertain.length
+          ? `uncertain operations: ${rec.uncertain.map((u) => `${u.operationId} (${u.tool})`).join(", ")}`
+          : "actual state changed outside the agent (interruption or manual intervention): re-observe affected pages and record a reconcile event" };
     return gated;
   }
 

@@ -3,12 +3,12 @@ import path from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { CaseIdSchema, RunIdSchema, SuiteIdSchema } from "../../../shared/ids.js";
-import { EVENT_TYPES } from "../../../shared/events.js";
+import { EVENT_TYPES, type RunEvent } from "../../../shared/events.js";
 import { CaseResultSchema, RunModeSchema } from "../../../shared/status.js";
 import { countResults } from "../../../shared/run.js";
 import type { ToolResult } from "../../../shared/tools.js";
 import { confinePath, truncate } from "../../security/index.js";
-import { AttachError } from "../../runs/index.js";
+import { AttachError, CaseResultError } from "../../runs/index.js";
 import { defineTool, ToolError, type ToolDeps } from "./runtime.js";
 
 const MAX_PAGE = 200;
@@ -193,6 +193,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
       summary: z.string().min(1).max(500).optional(),
       caseId: CaseIdSchema.optional(),
       title: z.string().max(300).optional().describe("Case title (case_start)."),
+      retestOf: CaseIdSchema.optional().describe("case_start: original case this new case retests."),
       result: CaseResultSchema.optional(),
       plan: z.string().max(100_000).optional().describe("Full Markdown plan (type plan)."),
       cases: z
@@ -219,6 +220,14 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
         if (v === undefined || v === "") throw new ToolError(`'${field}' is required for type ${a.type}`, "ERROR", "INVALID_ARGS");
         return v;
       };
+      const caseCall = (fn: () => RunEvent): RunEvent => {
+        try {
+          return fn();
+        } catch (e) {
+          if (e instanceof CaseResultError) throw new ToolError(e.message, "ERROR", e.code);
+          throw e;
+        }
+      };
       switch (a.type) {
         case "plan": {
           const { rec, event, replan } = runs.submitPlan(a.run, need(a.plan, "plan"), a.cases, a.summary);
@@ -232,26 +241,11 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
           };
         }
         case "case_start": {
-          const caseId = need(a.caseId, "caseId");
-          runs.store.update(a.run, (r) => {
-            if (!r.cases.some((c) => c.id === caseId)) r.cases.push({ id: caseId, title: a.title ?? caseId, result: "NOT_RUN" });
-            r.currentCaseId = caseId;
-          });
-          const ev = runs.event(a.run, { type: "case.started", actor: "agent", caseId, summary: a.summary ?? `case ${caseId} started${a.title ? `: ${a.title}` : ""}`, ...common });
+          const ev = caseCall(() => runs.startCase(a.run, need(a.caseId, "caseId"), a.title, a.retestOf, { ...common, ...(a.summary ? { summary: a.summary } : {}) }));
           return { status: "OK", seq: ev.seq };
         }
         case "case_result": {
-          const caseId = need(a.caseId, "caseId");
-          const result = need(a.result, "result");
-          runs.store.update(a.run, (r) => {
-            const c = r.cases.find((x) => x.id === caseId);
-            if (c) {
-              c.result = result;
-              if (a.summary) c.note = a.summary;
-            } else r.cases.push({ id: caseId, title: a.title ?? caseId, result, ...(a.summary ? { note: a.summary } : {}) });
-            if (r.currentCaseId === caseId) delete r.currentCaseId;
-          });
-          const ev = runs.event(a.run, { type: "case.result", actor: "agent", caseId, status: result, summary: a.summary ?? `case ${caseId}: ${result}`, ...common });
+          const ev = caseCall(() => runs.setCaseResult(a.run, need(a.caseId, "caseId"), need(a.result, "result"), a.summary, common));
           return { status: "OK", seq: ev.seq };
         }
         case "acknowledge": {
