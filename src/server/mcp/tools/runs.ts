@@ -8,6 +8,7 @@ import { CaseResultSchema, RunModeSchema } from "../../../shared/status.js";
 import { countResults } from "../../../shared/run.js";
 import type { ToolResult } from "../../../shared/tools.js";
 import { confinePath, truncate } from "../../security/index.js";
+import { AttachError } from "../../runs/index.js";
 import { defineTool, ToolError, type ToolDeps } from "./runtime.js";
 
 const MAX_PAGE = 200;
@@ -24,6 +25,33 @@ function requireOpen(deps: ToolDeps, runId: string) {
   if (deps.app.runs.isTerminal(runId))
     throw new ToolError(`run ${runId} is ${rec.lifecycle} and cannot be changed`, "ERROR", "RUN_TERMINAL", "Start a new run in the same suite for a rerun.");
   return rec;
+}
+
+/** Mutating run tools are reserved for the attached agent; a replaced (stale) agent is rejected. */
+function requireAttached(deps: ToolDeps, runId: string) {
+  const rec = requireOpen(deps, runId);
+  const me = deps.clientSessionId();
+  if (!deps.app.runs.touch(runId, me)) {
+    const holder = deps.app.runs.attachedClient(runId);
+    throw new ToolError(
+      holder ? `run ${runId} is attached to another agent session` : `this agent session is not attached to run ${runId}`,
+      "BLOCKED",
+      "NOT_ATTACHED",
+      holder ? "Another agent took over this run; stop working on it." : "Attach explicitly with test_run_attach after checking the run status.",
+      "NOT_ATTACHED",
+    );
+  }
+  return rec;
+}
+
+async function attachOrThrow(deps: ToolDeps, runId: string, clientId: string, takeover?: boolean) {
+  try {
+    return await deps.app.runs.attach(runId, clientId, takeover ? { takeover } : {});
+  } catch (e) {
+    if (e instanceof AttachError)
+      throw new ToolError(e.message, "ERROR", e.code, e.code === "RUN_TERMINAL" ? "Start a new run in the same suite for a rerun." : "Ask the human before taking over with takeover=true.");
+    throw e;
+  }
 }
 
 export function registerRunTools(server: McpServer, deps: ToolDeps): void {
@@ -60,11 +88,12 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
         ...(a.environment ? { environment: a.environment } : {}),
         ...(a.plan ? { plan: a.plan } : {}),
       });
-      runs.attach(rec.id, clientId());
+      const att = await attachOrThrow(deps, rec.id, clientId());
       const url = uiUrl(rec.id);
       return {
         status: "OK",
         run: rec.id,
+        ...(att.interrupted ? { interrupted: att.interrupted } : {}),
         suite: { id: rec.suiteId, name: rec.suiteName },
         dir: path.resolve(runs.store.runDir(rec.id)),
         ...(url ? { ui: url } : {}),
@@ -113,15 +142,16 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "test_run_attach",
-    "Attach this agent to an existing unfinished run (explicit continuation). Returns compact saved progress. Never replays prior steps; re-observe pages and reconcile before mutating.",
-    { run: RunIdSchema },
+    "Attach this agent to an existing unfinished run (explicit continuation). Interrupts any other executing run. A run held by another live agent session needs takeover=true (only when the human asked). Returns compact saved progress. Never replays prior steps; re-observe pages and reconcile before mutating.",
+    { run: RunIdSchema, takeover: z.boolean().optional() },
     async (a) => {
       requireOpen(deps, a.run);
-      runs.attach(a.run, clientId());
-      runs.event(a.run, { type: "run.attached", actor: "agent", summary: "agent attached to run" });
+      const att = await attachOrThrow(deps, a.run, clientId(), a.takeover);
       const url = uiUrl(a.run);
       return {
         status: "OK",
+        ...(att.interrupted ? { interrupted: att.interrupted } : {}),
+        ...(att.replaced ? { replaced: true } : {}),
         ...runs.status(a.run),
         dir: path.resolve(runs.store.runDir(a.run)),
         ...(url ? { ui: url } : {}),
@@ -130,13 +160,12 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     },
   );
 
-  defineTool(server, "test_run_detach", "Detach this agent from a run, leaving it resumable. Browser sessions stay open.", { run: RunIdSchema }, async (a) => {
+  defineTool(server, "test_run_detach", "Detach this agent from a run, leaving it interrupted and resumable. Browser sessions stay open.", { run: RunIdSchema }, async (a) => {
     requireRun(deps, a.run);
-    if (runs.attachedClient(a.run)) {
-      runs.detach(a.run);
-      runs.event(a.run, { type: "run.detached", actor: "agent", summary: "agent detached from run" });
-    }
-    return { status: "OK", run: a.run };
+    const holder = runs.attachedClient(a.run);
+    if (holder && holder !== clientId()) throw new ToolError(`run ${a.run} is attached to another agent session`, "ERROR", "ATTACHED_ELSEWHERE");
+    await runs.detach(a.run);
+    return { status: "OK", run: a.run, lifecycle: runs.store.get(a.run).lifecycle };
   });
 
   defineTool(
@@ -174,7 +203,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
       role: z.string().max(64).optional(),
     },
     async (a): Promise<ToolResult> => {
-      requireOpen(deps, a.run);
+      requireAttached(deps, a.run);
       const common = {
         ...(a.sessionId ? { sessionId: a.sessionId } : {}),
         ...(a.role ? { role: a.role } : {}),
@@ -306,7 +335,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     "Bounded wait while the run is PAUSED/PAUSE_REQUESTED (does not occupy the browser queue). Returns as soon as the human resumes, steps, stops, or adds an instruction; TIMEOUT if still paused.",
     { run: RunIdSchema, timeoutMs: z.number().int().min(1000).max(120_000).optional() },
     async (a, extra): Promise<ToolResult> => {
-      requireOpen(deps, a.run);
+      requireAttached(deps, a.run);
       const gate = runs.gate(a.run);
       const pendingCount = () => runs.store.get(a.run).instructions.filter((i) => i.state === "queued").length;
       const startPending = pendingCount();
@@ -324,7 +353,8 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
       const onAbort = () => ac.abort();
       extra.signal.addEventListener("abort", onAbort);
       try {
-        await Promise.race([gate.waitFor(() => !paused(), a.timeoutMs ?? 30_000, ac.signal), instr]);
+        const max = app.config.timeouts.waitForResumeMaxMs;
+        await Promise.race([gate.waitFor(() => !paused(), Math.min(a.timeoutMs ?? max, max), ac.signal), instr]);
       } finally {
         ac.abort();
         stopInstr();
@@ -343,7 +373,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     "Finish the run (completed, or stopped if the human stopped it). Remaining cases stay NOT_RUN. Terminal runs cannot be reopened. Then offer a report.",
     { run: RunIdSchema, outcome: z.string().max(2000).optional().describe("Short overall outcome.") },
     async (a) => {
-      requireOpen(deps, a.run);
+      requireAttached(deps, a.run);
       const rec = runs.finish(a.run, a.outcome);
       return { status: "OK", run: rec.id, lifecycle: rec.lifecycle, counts: countResults(rec.cases), hint: "Offer the human a Markdown report generated from the saved run artifacts." };
     },

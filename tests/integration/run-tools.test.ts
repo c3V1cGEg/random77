@@ -38,7 +38,7 @@ describe("run-coordination tools", () => {
     expect(status.currentCase).toBeUndefined();
 
     const evs = await c.call("test_run_read", { run, what: "events" });
-    expect(evs.events.map((e: { type: string }) => e.type)).toEqual(["run.started", "plan.revised", "case.started", "session.opened", "action", "defect", "case.result"]);
+    expect(evs.events.map((e: { type: string }) => e.type)).toEqual(["run.started", "run.attached", "plan.revised", "case.started", "session.opened", "action", "defect", "case.result"]);
     const fill = evs.events.find((e: { tool?: string }) => e.tool === "browser_fill");
     expect(fill.caseId).toBe("TC-01");
     expect(evs.events.find((e: { type: string }) => e.type === "defect")).toMatchObject({ caseId: "TC-01", status: "DEFECT", expected: "trimmed" });
@@ -71,10 +71,10 @@ describe("run-coordination tools", () => {
       if (!p.nextAfterSeq) break;
       after = p.nextAfterSeq;
     }
-    expect(seqs).toEqual(Array.from({ length: 13 }, (_, i) => i + 1));
+    expect(seqs).toEqual(Array.from({ length: 14 }, (_, i) => i + 1));
     const notes = await c.call("test_run_read", { run, what: "events", types: ["note"], limit: 3 });
     expect(notes.events).toHaveLength(3);
-    expect(notes.nextAfterSeq).toBe(4);
+    expect(notes.nextAfterSeq).toBe(5);
 
     const p1 = await c.call("test_run_read", { run, what: "plan" });
     expect(p1).toMatchObject({ state: "awaiting_approval", revision: 1, total: 25_000, nextOffset: 20_000 });
@@ -101,9 +101,10 @@ describe("run-coordination tools", () => {
 
     // While one client waits, other tools (including browser_list) stay responsive.
     const waiting = c.call("test_run_wait_for_resume", { run, timeoutMs: 20_000 });
-    const other = await connectClient(app);
+    const other = await connectClient(app, undefined, { run: false });
     expect((await other.call("browser_list", {})).status).toBe("OK");
-    expect((await other.call("browser_snapshot", { run, sessionId: "default" })).reason).toBe("PAUSED");
+    expect((await other.call("test_run_status", { run })).control).toBe("PAUSED");
+    expect((await c.call("browser_snapshot", { run, sessionId: "default" })).reason).toBe("PAUSED");
     app.runs.gate(run).resume();
     expect(await waiting).toMatchObject({ status: "OK", control: "RUNNING" });
     await other.close();
@@ -113,7 +114,7 @@ describe("run-coordination tools", () => {
     const { run } = await c.call("test_run_start", { name: "Attachable", suite: "Forms" });
     expect((await c.call("test_run_detach", { run })).status).toBe("OK");
     expect((await c.call("test_run_status", { run })).attached).toBe(false);
-    const other = await connectClient(app);
+    const other = await connectClient(app, undefined, { run: false });
     const att = await other.call("test_run_attach", { run });
     expect(att).toMatchObject({ status: "OK", run, lifecycle: "active", attached: true });
     expect(att.hint).toContain("do not repeat");

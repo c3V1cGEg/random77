@@ -20,6 +20,13 @@ export async function startFixtureServer(): Promise<FixtureServer> {
       res.end('{"error":"boom"}');
       return;
     }
+    if (u.pathname === "/slow-page") {
+      const ms = Math.min(Number(u.searchParams.get("ms") ?? 1000), 20_000);
+      await new Promise((r) => setTimeout(r, ms));
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(`<!doctype html><title>Slow ${ms}</title><h1>Slow page</h1>`);
+      return;
+    }
     if (u.pathname === "/login") {
       const user = u.searchParams.get("user") ?? "anon";
       res.writeHead(302, {

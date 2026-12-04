@@ -55,7 +55,11 @@ export class App {
         if (spec.sessionId && this.sessions.has(spec.sessionId)) await this.sessions.close(spec.sessionId);
       },
     });
-    this.runs = new RunManager(this.config.artifactRoot, this.log);
+    this.runs = new RunManager(this.config.artifactRoot, {
+      log: this.log,
+      leaseMs: this.config.timeouts.attachmentLeaseMs,
+      settleInFlight: (runId) => this.settleRunOperations(runId),
+    });
     this.runs.load();
     this.runBinding = this.runs;
     this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
@@ -92,6 +96,14 @@ export class App {
     return server;
   }
 
+  /** Waits (bounded) until no admitted operation of `runId` is active in the scheduler. */
+  async settleRunOperations(runId: string): Promise<void> {
+    const deadline = Date.now() + this.config.timeouts.operationMs + 35_000;
+    while (this.scheduler.activeOperation?.runId === runId && Date.now() < deadline) {
+      await Promise.race([this.scheduler.whenIdle(), new Promise((r) => setTimeout(r, 50))]);
+    }
+  }
+
   get url(): string {
     if (!this.http) throw new Error("app not started");
     return this.http.url;
@@ -102,10 +114,14 @@ export class App {
   }
 
   async start(): Promise<void> {
+    this.runs.startSweeper();
     this.mcp = createMcpEndpoint({
       createServer: (id) => this.createMcpServer(id),
       onClientConnected: (id) => this.log(`MCP client connected (${id.slice(0, 8)})`),
-      onClientClosed: (id) => this.log(`MCP client disconnected (${id.slice(0, 8)})`),
+      onClientClosed: (id) => {
+        this.log(`MCP client disconnected (${id.slice(0, 8)})`);
+        void this.runs.clientGone(id);
+      },
       log: this.log,
     });
     this.http = await startHttpServer({
@@ -122,6 +138,7 @@ export class App {
   /** Explicit application shutdown: reject new work, settle operations, close browsers, stop HTTP. */
   shutdown(): Promise<void> {
     this.stopping ??= (async () => {
+      this.runs.stopSweeper();
       await this.scheduler.shutdown(this.config.timeouts.operationMs);
       await this.sessions.shutdown();
       await this.mcp?.closeAll();

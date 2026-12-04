@@ -43,17 +43,70 @@ export function toolEvent(rec: ToolRecord, caseId?: string): NewRunEvent {
  * Run state service: owns the store and one control gate per run, and acts as the tool
  * runtime's run binding (admission, timeline recording, artifact directory).
  */
+export interface RunManagerOptions {
+  log?: (m: string) => void;
+  /** Attachment lease; refreshed by every call of the attached agent. */
+  leaseMs?: number;
+  /** Resolves once no admitted operation of the run is still in flight. */
+  settleInFlight?: (runId: string) => Promise<void>;
+}
+
+export class AttachError extends Error {
+  constructor(
+    message: string,
+    readonly code: "RUN_TERMINAL" | "ATTACHED_ELSEWHERE",
+  ) {
+    super(message);
+    this.name = "AttachError";
+  }
+}
+
+interface Attachment {
+  clientId: string;
+  leaseUntil: number;
+}
+
+/**
+ * Run state service: owns the store and one control gate per run, and acts as the tool
+ * runtime's run binding (admission, timeline recording, artifact directory).
+ *
+ * Single-agent attachment (T30): a run is executed by at most one attached MCP client, holding a
+ * bounded lease that each of its calls refreshes. At most one run executes at a time; attaching
+ * to another run interrupts the previous one. Detach, disconnect or lease expiry stop admission,
+ * let any in-flight operation settle, and persist the run as interrupted (resumable). Browser
+ * sessions are never closed by these transitions.
+ */
 export class RunManager implements RunBinding {
   readonly store: RunStore;
   private gates = new Map<string, RunControlGate>();
-  /** Which MCP client session is attached to each run (single agent per run). */
-  private attachments = new Map<string, { clientId: string; at: number }>();
+  private attachments = new Map<string, Attachment>();
+  private readonly log: (m: string) => void;
+  private readonly leaseMs: number;
+  private sweeper?: ReturnType<typeof setInterval>;
 
   constructor(
     artifactRoot: string,
-    private readonly log: (m: string) => void = () => {},
+    private readonly opts: RunManagerOptions = {},
   ) {
     this.store = new RunStore(artifactRoot);
+    this.log = opts.log ?? (() => {});
+    this.leaseMs = opts.leaseMs ?? 300_000;
+  }
+
+  /** Periodically expires stale leases (also checked lazily on every admission). */
+  startSweeper(intervalMs = Math.min(5_000, Math.max(250, Math.floor(this.leaseMs / 4)))): void {
+    this.sweeper ??= setInterval(() => void this.sweep(), intervalMs);
+    this.sweeper.unref?.();
+  }
+
+  stopSweeper(): void {
+    clearInterval(this.sweeper);
+    this.sweeper = undefined;
+  }
+
+  async sweep(now = Date.now()): Promise<void> {
+    const expired = [...this.attachments].filter(([, a]) => a.leaseUntil <= now).map(([id]) => id);
+    await Promise.all(expired.map((id) => this.interrupt(id, "attachment lease expired")));
   }
 
   load(): void {
@@ -91,15 +144,70 @@ export class RunManager implements RunBinding {
   }
 
   attachedClient(runId: string): string | undefined {
-    return this.attachments.get(runId)?.clientId;
+    const a = this.attachments.get(runId);
+    return a && a.leaseUntil > Date.now() ? a.clientId : undefined;
   }
 
-  attach(runId: string, clientId: string): void {
-    this.attachments.set(runId, { clientId, at: Date.now() });
+  /** The run currently executing (active and attached), if any. */
+  executingRun(): string | undefined {
+    for (const [id, a] of this.attachments) if (a.leaseUntil > Date.now() && this.store.get(id).lifecycle === "active") return id;
+    return undefined;
   }
 
-  detach(runId: string): void {
-    this.attachments.delete(runId);
+  /**
+   * Attaches a client. A live attachment of another client is rejected unless `takeover` (agent
+   * replacement); the replaced client's later calls are then stale and rejected. Any other
+   * executing run is interrupted first, so at most one run executes.
+   */
+  async attach(runId: string, clientId: string, opts: { takeover?: boolean } = {}): Promise<{ interrupted?: string; replaced?: boolean }> {
+    const rec = this.store.get(runId);
+    if (rec.lifecycle === "completed" || rec.lifecycle === "stopped") throw new AttachError(`run ${runId} is ${rec.lifecycle}`, "RUN_TERMINAL");
+    const holder = this.attachedClient(runId);
+    if (holder && holder !== clientId && !opts.takeover)
+      throw new AttachError(`run ${runId} is attached to another agent session`, "ATTACHED_ELSEWHERE");
+    const out: { interrupted?: string; replaced?: boolean } = {};
+    const other = this.executingRun();
+    if (other && other !== runId) {
+      await this.interrupt(other, `switched to run ${runId}`);
+      out.interrupted = other;
+    }
+    if (holder && holder !== clientId) out.replaced = true;
+    this.attachments.set(runId, { clientId, leaseUntil: Date.now() + this.leaseMs });
+    if (rec.lifecycle === "interrupted") {
+      this.store.update(runId, (r) => void (r.lifecycle = "active"));
+      this.event(runId, { type: "run.resumed", actor: "agent", summary: "interrupted run resumed by explicit attach; state must be re-observed before mutations" });
+    }
+    this.event(runId, { type: "run.attached", actor: "agent", summary: out.replaced ? "agent attached, replacing the previous agent session" : "agent attached to run" });
+    return out;
+  }
+
+  /** Explicit detach by the attached client. */
+  async detach(runId: string, reason = "agent detached"): Promise<void> {
+    if (!this.attachments.has(runId)) return;
+    await this.interrupt(runId, reason, "run.detached");
+  }
+
+  /** Called when an MCP client session ends: its runs become interrupted (resumable). */
+  async clientGone(clientId: string): Promise<void> {
+    const runs = [...this.attachments].filter(([, a]) => a.clientId === clientId).map(([id]) => id);
+    await Promise.all(runs.map((id) => this.interrupt(id, "agent session disconnected")));
+  }
+
+  /**
+   * Stops admission at once (attachment removed, lifecycle interrupted), waits for any in-flight
+   * operation of the run to settle — its result is recorded, an unknown outcome as uncertain —
+   * and persists the run as interrupted. Browser sessions stay open.
+   */
+  private async interrupt(runId: string, reason: string, type: "run.interrupted" | "run.detached" = "run.interrupted"): Promise<void> {
+    if (!this.attachments.delete(runId)) return;
+    const rec = this.store.get(runId);
+    if (rec.lifecycle === "active") this.store.update(runId, (r) => void (r.lifecycle = "interrupted"));
+    this.event(runId, { type, actor: "server", summary: `${reason}; run is interrupted and resumable (browser sessions kept open)`, status: "interrupted" });
+    if (this.opts.settleInFlight) {
+      await this.opts.settleInFlight(runId);
+      if (this.store.get(runId).reconcileRequired)
+        this.event(runId, { type: "uncertain", actor: "server", summary: "an operation in flight at interruption has an unknown outcome; reconcile before further mutations" });
+    }
   }
 
   /** Marks the run finished; terminal runs are never reopened. */
@@ -119,7 +227,7 @@ export class RunManager implements RunBinding {
       status: rec.lifecycle,
       data: { counts },
     });
-    this.detach(runId);
+    this.attachments.delete(runId);
     return rec;
   }
 
@@ -145,7 +253,7 @@ export class RunManager implements RunBinding {
       ...(r.uncertain.length ? { uncertain: r.uncertain.map((u) => ({ op: u.operationId, tool: u.tool, reason: u.reason })) } : {}),
       ...(r.reconcileRequired ? { reconcileRequired: true } : {}),
       lastSeq: r.lastSeq,
-      attached: this.attachments.has(runId),
+      attached: this.attachedClient(runId) !== undefined,
     };
   }
 
@@ -155,12 +263,25 @@ export class RunManager implements RunBinding {
 
   // RunBinding ---------------------------------------------------------------------------------
 
-  admit(runId: string | undefined, kind: OperationKind): Admission {
+  /** Refreshes the lease when `clientId` is the attached agent; returns false for a stale caller. */
+  touch(runId: string, clientId: string | undefined): boolean {
+    const a = this.attachments.get(runId);
+    if (!a || a.clientId !== clientId || a.leaseUntil <= Date.now()) return false;
+    a.leaseUntil = Date.now() + this.leaseMs;
+    return true;
+  }
+
+  admit(runId: string | undefined, kind: OperationKind, clientId?: string): Admission {
     if (!runId) return { ok: true };
     if (!this.store.has(runId)) return { ok: false, reason: "RUN_NOT_ACTIVE", detail: `run ${runId} does not exist` };
     const rec = this.store.get(runId);
     if (rec.lifecycle === "stopped") return { ok: false, reason: "STOPPED" };
-    if (rec.lifecycle !== "active") return { ok: false, reason: "RUN_NOT_ACTIVE", detail: `run ${runId} is ${rec.lifecycle}` };
+    if (rec.lifecycle !== "active") return { ok: false, reason: "RUN_NOT_ACTIVE", detail: `run ${runId} is ${rec.lifecycle}; attach to it explicitly to continue` };
+    if (kind !== "lifecycle" && !this.touch(runId, clientId)) {
+      const a = this.attachments.get(runId);
+      if (a && a.leaseUntil <= Date.now()) void this.interrupt(runId, "attachment lease expired");
+      return { ok: false, reason: "NOT_ATTACHED", detail: a && a.leaseUntil > Date.now() ? `run ${runId} is attached to another agent session` : `this agent session is not attached to run ${runId}` };
+    }
     return this.gate(runId).admit(kind);
   }
 
@@ -174,7 +295,12 @@ export class RunManager implements RunBinding {
 
   recordTool(runId: string | undefined, rec: ToolRecord): void {
     if (!runId || !this.store.has(runId)) return;
-    this.event(runId, toolEvent(rec, this.store.get(runId).currentCaseId));
+    const ev = this.event(runId, toolEvent(rec, this.store.get(runId).currentCaseId));
+    if (rec.status === "UNCERTAIN")
+      this.store.update(runId, (r) => {
+        r.uncertain.push({ operationId: rec.op, tool: rec.tool, ...(rec.sessionId ? { sessionId: rec.sessionId } : {}), reason: (rec.error ?? "outcome unknown").slice(0, 300), at: ev.ts });
+        r.reconcileRequired = true;
+      });
   }
 
   recordEvent(runId: string | undefined, ev: NewRunEvent): void {

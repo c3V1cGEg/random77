@@ -23,7 +23,7 @@ describe("persisted run event stream", () => {
   });
 
   it("records every tool call with type, status, expected/actual, duration and evidence links", async () => {
-    const run = app.runs.create({ name: "Events", suiteName: "Recorder" });
+    const run = { id: (await c.call("test_run_start", { name: "Events", suite: "Recorder" })).run as string };
     app.runs.store.update(run.id, (r) => void (r.currentCaseId = "TC-01"));
     const s = { run: run.id, sessionId: "default" };
     await c.call("browser_open", { ...s, profileId: "default", url: `${fx.url}form.html` });
@@ -38,7 +38,7 @@ describe("persisted run event stream", () => {
 
     const evs = app.runs.store.events(run.id);
     expect(evs.map((e) => e.seq)).toEqual(evs.map((_, i) => i + 1));
-    expect(evs.map((e) => e.type)).toEqual(["run.started", "session.opened", "action", "assertion", "screenshot", "screenshot", "action", "dialog.opened", "action", "action", "dialog.resolved"]);
+    expect(evs.map((e) => e.type)).toEqual(["run.started", "run.attached", "session.opened", "action", "assertion", "screenshot", "screenshot", "action", "dialog.opened", "action", "action", "dialog.resolved"]);
     const assertion = evs.find((e) => e.type === "assertion")!;
     expect(assertion).toMatchObject({ status: "FAILED", caseId: "TC-01", sessionId: "default", expected: `title "No such title"`, actor: "agent" });
     expect(assertion.actual).toBe("Fixture Form");
