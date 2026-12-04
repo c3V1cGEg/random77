@@ -44,7 +44,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 
 - [x] **T10** Promise-based serialized browser operation scheduler (`src/server/execution/`): strict FIFO, per-operation timeouts, structured errors, graceful shutdown rejecting new work, no assumption that timeout/AbortSignal cancels an in-flight Playwright call.
   Done when: tests prove ordering under concurrent submissions, timeout reporting and shutdown behavior.
-- [ ] **T11** Run-control gate: run-scoped admission check immediately before invocation (no await between admission and call), Pause → PAUSE_REQUESTED → PAUSED after settlement, Resume, Step (one-operation permit), Stop; blocked operations return PAUSED/STOPPED/REPLAN_REQUIRED without side effects.
+- [x] **T11** Run-control gate: run-scoped admission check immediately before invocation (no await between admission and call), Pause → PAUSE_REQUESTED → PAUSED after settlement, Resume, Step (one-operation permit), Stop; blocked operations return PAUSED/STOPPED/REPLAN_REQUIRED without side effects.
   Done when: race tests with queued and in-flight operations pass.
 - [ ] **T12** `BrowserSessionManager` — single session: `launchPersistentContext()` with `channel: "chrome"`, `headless: false`, dedicated profile dir, optional `slowMo`; primary page tracking; lifecycle states; detection of manually closed window/page; never touches the default Chrome profile.
   Done when: integration test opens Chrome on the fixture app, session survives across operations, manual close is detected.
