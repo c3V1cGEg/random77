@@ -158,6 +158,12 @@ export class BrowserSessionManager {
     const first = context.pages()[0] ?? (await context.newPage());
     this.track(session, first, { primary: true });
     for (const extra of context.pages()) if (extra !== first) this.track(session, extra, { primary: false });
+    // Authentication popups and other application-opened pages: tracked, never implicitly targeted.
+    context.on("page", (page) => {
+      if ([...session.pages.values()].some((t) => t.page === page)) return;
+      const tracked = this.track(session, page, { primary: false, popup: true });
+      this.hooks.log?.(`session ${sessionId}: popup ${tracked.pageId} opened`);
+    });
     session.status = "open";
     this.activeSessionId = sessionId;
     if (url) await first.goto(url, { timeout: this.config.timeouts.navigationMs });

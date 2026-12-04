@@ -65,3 +65,30 @@ describe("BrowserSessionManager — profile locking", () => {
     await b.closeAll();
   });
 });
+
+describe("BrowserSessionManager — popups", () => {
+  it("tracks application popups without retargeting the primary page", async () => {
+    const site = await startFixtureServer();
+    const mgr = new BrowserSessionManager(testConfig());
+    try {
+      await mgr.open("default", "default", site.url + "popup.html");
+      const primary = mgr.primaryPage("default");
+      const popupPromise = primary.context().waitForEvent("page");
+      await primary.getByRole("button", { name: "Open popup" }).click();
+      const popup = await popupPromise;
+      await popup.waitForLoadState();
+      const info = await mgr.info("default");
+      expect(info.popups).toBe(1);
+      expect(info.primaryPage).toMatchObject({ pageId: "p1", title: "Fixture Popup" });
+      expect(mgr.primaryPage("default")).toBe(primary);
+      expect(mgr.page("default", "p2").popup).toBe(true);
+      await popup.close();
+      expect((await mgr.info("default")).popups).toBe(0);
+      // Closing the popup leaves the primary page usable.
+      await expect(mgr.primaryPage("default").locator("#status").textContent()).resolves.toBe("primary");
+    } finally {
+      await mgr.closeAll();
+      await site.close();
+    }
+  });
+});

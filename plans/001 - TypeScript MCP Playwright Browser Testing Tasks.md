@@ -50,7 +50,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: integration test opens Chrome on the fixture app, session survives across operations, manual close is detected.
 - [x] **T13** Profile locking: prevent two contexts on the same persistent profile (in-process registry + on-disk lock), release on close/crash; enforce configured allowed profiles.
   Done when: duplicate-open is rejected; lock released after close; stale lock recovery tested.
-- [ ] **T14** Auth popups and temporary pages: track popups without retargeting the primary page; manual reauthentication support when the session expires.
+- [x] **T14** Auth popups and temporary pages: track popups without retargeting the primary page; manual reauthentication support when the session expires.
   Done when: fixture popup test keeps actions on the primary page.
 - [ ] **T15** Session cleanup and graceful application shutdown: close individual contexts without affecting others, settle in-flight operations, then close all at explicit shutdown.
   Done when: shutdown test leaves no Chrome processes or profile locks.
