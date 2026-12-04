@@ -1,0 +1,39 @@
+# Decisions — 001 Browser Testing MCP Server
+
+Resolves the open points from the task list review (T01). Later tasks reference these IDs.
+
+## D1 — Result status set (review R1)
+Case results use exactly: `PASS`, `FAIL`, `BLOCKED`, `SKIPPED`, `NOT_RUN`.
+The plan's §9 "NOT TESTED" maps to `NOT_RUN`. Reports count all five separately; `BLOCKED`/`SKIPPED` never count as passed.
+
+## D2 — MCP client authorization (review R2)
+- The application generates a random per-instance **MCP bearer token** on first start and stores it in `<dataDir>/mcp-token` (file mode 0600). It is stable across restarts until deleted, so `.mcp.json` does not need editing every start.
+- Claude Code sends it via `.mcp.json` headers using environment expansion: `"Authorization": "Bearer ${BROWSER_TESTING_MCP_TOKEN}"`. The token is never committed.
+- `/mcp` rejects requests without the exact token (401), with non-loopback `Host`, or with a foreign `Origin` (403, DNS-rebinding protection).
+- The embedded UI uses a **separate** per-process UI secret injected into the served `index.html`; all mutating `/api` requests must carry it in the `x-ui-token` header (CSRF protection). Cross-origin pages cannot read it.
+
+## D3 — Runtime versions
+- Node.js `>=24` (active LTS line); `.nvmrc` pins `26` (current LTS, used for development). npm `>=11`.
+- Exact dependency versions are locked by `package-lock.json`; installs use `npm ci`.
+
+## D4 — Configuration
+- One JSON file, default `./browser-testing.config.json`, overridable with `--config <path>` or env `BROWSER_TESTING_CONFIG`. Runtime-validated with zod; unknown keys rejected.
+- Defaults: bind `127.0.0.1`, port `47821` (`0` = any free port), data dir `./.browser-testing`, artifact root `./test-runs`, profiles root `./.browser-testing/profiles`.
+- Secrets are never stored in the config file.
+
+## D5 — Run-coordination tool names (§6, review R4)
+The provisional names become final: `test_run_start`, `test_run_list`, `test_run_attach`, `test_run_detach`, `test_run_status`, `test_run_event`, `test_run_read`, `test_run_wait_for_resume`, `test_run_finish`. (`test_run_detach` and `test_run_read` added for explicit detach and scoped/paginated reads.) The skill text is reconciled in T38.
+
+## D6 — Browser binary
+- Production default: `channel: "chrome"` (locally installed Google Chrome), headed. No automatic browser downloads.
+- Development/CI override: config `browser.executablePath` may point to an already-installed Chromium (e.g. the Playwright cache present in the development container). Used only where Chrome is unavailable; it is still Chromium-only, not multi-engine.
+- Automated tests run headed under Xvfb on Linux (`xvfb-run`), or headless when `BT_TEST_HEADLESS=1`.
+
+## D7 — Libraries
+- Validation: `zod` (shared with the MCP SDK).
+- HTTP: `express` (already a dependency of the MCP SDK's Streamable HTTP server support).
+- Tests: `vitest` (unit, integration, UI with `jsdom` + Testing Library).
+- UI bundler: Vite (build-time only).
+
+## D8 — Tab/page identity (review R3)
+`pageId` is optional everywhere; it defaults to the session's primary page (`p1`). General tab management stays deferred.

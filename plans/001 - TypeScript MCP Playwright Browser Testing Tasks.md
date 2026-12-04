@@ -18,7 +18,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 
 ## M0 — Decisions and project setup (§3, §10, §11 Phase 1)
 
-- [ ] **T01** Resolve open plan decisions and record them in `docs/decisions.md`: final result status set (see Review note R1), MCP client authorization mechanism (R2), Node.js LTS + npm versions to pin, artifact root and config file format/location, final run-coordination tool names (§6).
+- [x] **T01** Resolve open plan decisions and record them in `docs/decisions.md`: final result status set (see Review note R1), MCP client authorization mechanism (R2), Node.js LTS + npm versions to pin, artifact root and config file format/location, final run-coordination tool names (§6).
   Done when: decisions file committed; every later task can reference it.
 - [ ] **T02** Initialize the unified npm project: `package.json` (engines pinned, entry point), committed `package-lock.json`, `.nvmrc`/`engines`, `.gitignore` (profiles, `test-runs/`, `dist/`, `node_modules/`), non-secret `.npmrc` placeholder.
   Done when: `npm ci` succeeds from a clean clone.
