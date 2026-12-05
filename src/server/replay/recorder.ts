@@ -99,6 +99,8 @@ export function recordScenario(run: RunRecord, events: RunEvent[], opts: RecordO
   const params: { name: string; default?: string; required?: boolean }[] = [];
   const variables: { name: string; type: string; shared?: boolean }[] = [];
   const captured: { name: string; value: string }[] = [];
+  /** Variables that read a generated value back from its field; kept only when a later step uses them. */
+  const readbacks = new Set<string>();
   let pendingDialog: { seq: number; expectType?: string; expectMessage?: Value } | undefined;
   let waitingState: Step | undefined;
   let legacy = false;
@@ -243,8 +245,19 @@ export function recordScenario(run: RunRecord, events: RunEvent[], opts: RecordO
           gap("REDACTED_VALUE", "a sensitive value was typed; declare it as a secret input or keep the checkpoint", e, id);
           return;
         }
-        if (e.tool === "browser_fill") push(e, { op: "fill", target: t, value: vals[0] });
-        else push(e, { op: "select", target: t, values: vals });
+        if (e.tool === "browser_fill") {
+          push(e, { op: "fill", target: t, value: vals[0] });
+          // A replay generates a new value: when later steps check the one typed here, they need the
+          // new one. Read it back from the field into a variable; unused readbacks are dropped below.
+          if (vals[0] && "generate" in vals[0] && raw[0]!.length >= MIN_VAR_LEN) {
+            const name = `generated${e.seq}`;
+            const cap = push(e, { op: "capture", name, source: "value", target: t, type: "string" });
+            (cap as { id: string }).id = `s${e.seq}g`;
+            variables.push({ name, type: "string" });
+            captured.unshift({ name, value: raw[0]! });
+            readbacks.add(name);
+          }
+        } else push(e, { op: "select", target: t, values: vals });
         return;
       }
       case "browser_press_key":
@@ -385,6 +398,12 @@ export function recordScenario(run: RunRecord, events: RunEvent[], opts: RecordO
   for (const c of cases.values()) if (!c.steps.length && c.id !== SETUP_CASE) gap("EMPTY_CASE", `case ${c.id} has no replayable steps and is left out`);
   if (!caseList.length) gap("NO_STEPS", "the run has no replayable steps");
   if (!roles.length) roles.push({ id: "main", profileId: "main" });
+  for (const name of readbacks) {
+    const used = caseList.some((c) => c.steps.some((st) => !(st.op === "capture" && st.name === name) && JSON.stringify(st).includes(`{"var":"${name}"}`)));
+    if (used) continue;
+    for (const c of caseList) c.steps = c.steps.filter((st) => !(st.op === "capture" && st.name === name));
+    variables.splice(variables.findIndex((v) => v.name === name), 1);
+  }
   markShared(variables, caseList.flatMap((c) => c.steps), roles[0]!.id);
 
   const doc: Record<string, unknown> = {

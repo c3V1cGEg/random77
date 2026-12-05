@@ -1,0 +1,24 @@
+- 13:47:27 turn 1: says to the agent: 'Test the order approval workflow in Demo Orders (local environment) with the browser-testing skill, using the `requester` and `approver` sessions. The run will be recorded as a replay scenario afterwards.\n\nOne case, TC-01 "Requester\'s order is approved by the approver":\n1. The requester creates an order (quantity 2). Its status is "Pending approval", and the requester has no Approve or Reject buttons for it.\n2. The approver finds that order by its new ID and approves it. The status becomes "Approved".\n3. The requester sees the same order as "Approved".\n\nI will sign in both windows myself when you ask. Show me the plan for approval first. Finish the run and write the report.'
+- 13:47:53 reviews plan revision 1 in the UI and approves it
+- 13:47:57 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 13:48:02 after signing in the requester window shows 'Orders — Demo Orders - Google Chrome for Testing' -> signed in
+- 13:48:02 sees the login page in the approver window; signs in as approver by typing in the visible window
+- 13:48:08 after signing in the approver window shows 'Orders — Demo Orders - Google Chrome for Testing' -> signed in
+- 13:48:08 turn 1 ended after 41 s (14 steps)
+- 13:48:08 turn 2: says to the agent: 'I have signed in the approver, requester windows. Please continue.'
+- 13:49:52 turn 2 ended after 104 s (41 steps)
+- 13:49:52 turn 3: says to the agent: 'I approved the plan in the UI. Please continue the run until it is finished and the report is generated.'
+- 13:50:31 turn 3 ended after 39 s (15 steps)
+- 13:50:31 the run is finished and the report is generated
+- 13:50:31 opens finished run r_1gi6neo8 in the UI and creates a replay scenario from it
+- 13:50:31 scenario sc_06wvdnqo revision 1: 2 case(s), 18 step(s), gaps: ['VALUE_IN_TARGET', 'VALUE_IN_TARGET', 'VALUE_IN_TARGET'], omitted: 4
+- 13:50:31 reviews the gaps: steps ['s30', 's39', 's44'] named the row by the recorded order ID; scopes them to the row of the captured orderId and saves a new revision
+- 13:50:31 revision 2 saved; open gaps: none
+- 13:50:31 reviews the scenario and approves revision 2
+- 13:50:31 preflight: scenario pass; approval pass; gaps pass; params pass; environment pass; production pass; roles pass; secrets pass; data pass; cleanup warn; suite pass; busy pass
+- 13:50:31 started replay run r_vnws279a; no agent is running
+- 13:50:32 replay waits at checkpoint s7: Human signs in as requester in the requester window; the windows are signed in; confirms it
+- 13:50:33 replay waits at checkpoint s8: Human signs in as approver in the approver window; the windows are signed in; confirms it
+- 13:50:34 replay finished in 3 s: lifecycle completed, results {'PASS': 2, 'FAIL': 0, 'BLOCKED': 0, 'SKIPPED': 0, 'NOT_RUN': 0}
+- 13:50:34 comparison with the source run: setup inconclusive (results are missing and PASS; only PASS and FAIL are compared), TC-01 not_comparable (5 check(s) of the source run are not in the replayed revision; the replayed revision adds 3 check(s))
+- 13:50:34 report of the replay: report.md

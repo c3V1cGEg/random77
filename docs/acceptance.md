@@ -48,6 +48,22 @@ Validation environment: Linux (WSL2), Node.js 24, Playwright 1.65.2, Chrome for 
 | M6 | Cross-session and stale references refused, duplicate profile use prevented, closing one session leaves the others working. | Met | `session-concurrency.test.ts` (refs only work in their own session, profile locks across instances), `session-multi.test.ts`, `tests/unit/profileLock.test.ts`, `session-cleanup.test.ts`. |
 | M7 | Integration tests for isolation, switching, profile locking, cleanup and concurrent calls. Real desktop focus checked on the target platforms; corporate SSO and profile limits later. | **Open** (focus only) | The integration tests exist and pass (see M2–M6). **Not done:** real window focus on Windows and macOS. The adapters are tested against in-memory platform APIs (`tests/unit/focusWindows.test.ts`, `tests/unit/focusMac.test.ts`); `examples/focus-check/focus-check.mjs` is ready to run on both. Corporate SSO and profile limits are deployment items. |
 
+## Replay (plan 002, §12)
+
+Evidence for the replay engine: the tests under `tests/` and the real-client replay run (`docs/e2e-replay.md`, results in `examples/e2e/results-replay/`).
+
+| # | Criterion | Status | Evidence |
+|---|---|---|---|
+| R1 | A recorded, supported single-user scenario can be replayed without an LLM, generating a new linked run with independently verified results. | Met | `replay-engine.test.ts`: an approved revision replays to a new run linked to its source, assertions are evaluated again, and a failing assertion fails its case. `ui-browser-replay.test.ts` covers the UI flow. Real-client run: Claude Code recorded the workflow, a reviewer fixed the flagged steps in a new revision and approved it, and it replayed in 3 s with no agent process, creating a new order (`docs/e2e-replay.md`). |
+| R2 | A requester creates a fresh record, an approver finds it by the new captured ID, and the requester verifies its status; role and session isolation remain intact. | Met | `replay-multisession.test.ts`, `replay-variables.test.ts`: a shared capture is used across sessions, an unshared variable is refused in another role, and an invalid capture blocks only the dependent steps. The real-client replay ran the requester → approver → requester workflow. |
+| R3 | Reordered table rows and changed viewport dimensions do not break stable semantic targets. Missing and ambiguous selectors never trigger a guessed click. | Met | `locator-resolver.test.ts` (rows reordered, changed viewport, missing target, ambiguous target, ambiguous container; none of them acts); `replay-errors.test.ts` (a missing target blocks its case without acting). |
+| R4 | Fresh generated data and relative dates work as intended; fixed boundary and negative inputs remain unchanged; invalid captures block dependent actions. | Met | `tests/unit/testData.test.ts` (unique generated values, relative dates in an explicit time zone, literals kept, reproduction from the seed); `replay-data.test.ts`; `replay-cleanup.test.ts` (no value an earlier replay generated); `replay-variables.test.ts`. |
+| R5 | Replay pauses at every relevant recorded human checkpoint, preserves browser state, accepts a new human note and validates postconditions before proceeding. | Met | `replay-checkpoint.test.ts` (waits with the browser open, continues after confirmation with a note, a failed postcondition blocks the case, values provided by the human are typed); `replay-api.test.ts`; `ui-browser-replay.test.ts`. |
+| R6 | Pause, Step and Stop work during replay, including queued and in-flight operations; interruption and uncertain mutations do not trigger unsafe automatic retries. | Met | `replay-control.test.ts` (pause, step and stop with a step in flight, stop during a checkpoint); `replay-errors.test.ts` and `replay-recovery.test.ts` (an uncertain mutation is never retried, a restart interrupts the replay, and it resumes only after reconciliation). |
+| R7 | Historical runs and source evidence are unchanged; new results, scenario version, generated data metadata and interventions are recorded in the new timeline. | Met | `replay-engine.test.ts` ("leaves the source run folder byte-identical"); `replay-report.test.ts` (the report and the comparison leave the source run byte-identical; the replay report shows the revision and hash, generated data with seed and clock, checkpoints with notes, and cleanup); `replay-compare.test.ts`. |
+| R8 | Security checks reject prohibited URLs, unauthorized roles, invalid operations, unsafe paths and secret leakage. | Met | `replay-security-e2e.test.ts`, `replay-preflight.test.ts`, `tests/unit/scenarioValidator.test.ts`, `tests/unit/scenarioRepository.test.ts`; `docs/security.md` (Replay). |
+| R9 | Verify on Windows and macOS on ordinary supported development computers; validate corporate deployment separately later. | **Open** | All replay tests and the real-client run ran on Linux (WSL2) only. Planned as task T27. |
+
 ## Not met or not yet verified
 
 1. **Window focus on real Windows and macOS computers** (M7). Needs those computers; run `examples/focus-check/focus-check.mjs` and record the results in `docs/window-focus.md`.
@@ -55,3 +71,5 @@ Validation environment: Linux (WSL2), Node.js 24, Playwright 1.65.2, Chrome for 
 3. **Google Chrome itself** (`channel: "chrome"`) rather than Chrome for Testing (7, M1).
 4. **A real identity provider with SSO and MFA** (8, M1).
 5. **Corporate registry, proxy and approvals:** not part of this validation by design (24); listed in `docs/deployment.md`.
+6. **Replay on Windows and macOS** (R9), with the rest of plan 002's cross-platform check (T27).
+7. **Adaptive replay** (plan 002 §7, T26) is not implemented. A failed replay step needs a new revision, written by a person.

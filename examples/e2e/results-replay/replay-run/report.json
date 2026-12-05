@@ -1,0 +1,1236 @@
+{
+  "format": "browser-testing-report",
+  "version": 1,
+  "generatedAt": "2026-12-05T13:50:34.458Z",
+  "throughSeq": 34,
+  "run": {
+    "id": "r_vnws279a",
+    "name": "Replay: TC-01 order approval handoff",
+    "suiteId": "s_u8hlxibu",
+    "suiteName": "Demo Orders – approval workflow",
+    "task": "Replay of scenario sc_06wvdnqo revision 2 (recorded in run r_1gi6neo8)",
+    "mode": "replay",
+    "lifecycle": "completed",
+    "control": "RUNNING",
+    "startedAt": "2026-12-05T13:50:31.411Z",
+    "endedAt": "2026-12-05T13:50:34.008Z",
+    "outcome": "replay of scenario sc_06wvdnqo revision 2 finished",
+    "strategies": [],
+    "plan": {
+      "state": "approved",
+      "revision": 1,
+      "approvedRevision": 1
+    }
+  },
+  "counts": {
+    "PASS": 2,
+    "FAIL": 0,
+    "BLOCKED": 0,
+    "SKIPPED": 0,
+    "NOT_RUN": 0
+  },
+  "sessions": [
+    {
+      "sessionId": "requester",
+      "profileId": "requester",
+      "role": "requester"
+    },
+    {
+      "sessionId": "approver",
+      "profileId": "approver",
+      "role": "approver"
+    }
+  ],
+  "cases": [
+    {
+      "id": "setup",
+      "title": "Setup",
+      "result": "PASS",
+      "executed": true,
+      "evidence": [],
+      "sessions": [
+        "requester (requester)",
+        "approver (approver)"
+      ],
+      "firstSeq": 6,
+      "lastSeq": 15
+    },
+    {
+      "id": "TC-01",
+      "title": "Requester's order is approved by the approver",
+      "result": "PASS",
+      "executed": true,
+      "expected": "cell \"Approved\" in row with \"ORD-1005\" visible",
+      "evidence": [],
+      "sessions": [
+        "requester (requester)",
+        "approver (approver)"
+      ],
+      "firstSeq": 16,
+      "lastSeq": 33
+    }
+  ],
+  "plannedNotExecuted": [],
+  "defects": [],
+  "timeline": [
+    {
+      "seq": 1,
+      "ts": "2026-12-05T13:50:31.420Z",
+      "runId": "r_vnws279a",
+      "type": "run.started",
+      "actor": "replay",
+      "summary": "run \"Replay: TC-01 order approval handoff\" started in suite \"Demo Orders – approval workflow\"",
+      "data": {
+        "suiteId": "s_u8hlxibu",
+        "dir": "20261205T135031Z-replay-tc-01-order-approval-handoff-r_vnws279a"
+      }
+    },
+    {
+      "seq": 2,
+      "ts": "2026-12-05T13:50:31.422Z",
+      "runId": "r_vnws279a",
+      "type": "run.attached",
+      "actor": "replay",
+      "summary": "replay engine holds the run"
+    },
+    {
+      "seq": 3,
+      "ts": "2026-12-05T13:50:31.426Z",
+      "runId": "r_vnws279a",
+      "type": "plan.revised",
+      "actor": "replay",
+      "summary": "plan from scenario sc_06wvdnqo revision 2 (2 cases)",
+      "status": "approved",
+      "evidence": [
+        "plan.r1.md"
+      ],
+      "data": {
+        "revision": 1
+      }
+    },
+    {
+      "seq": 4,
+      "ts": "2026-12-05T13:50:31.434Z",
+      "runId": "r_vnws279a",
+      "type": "session.opened",
+      "actor": "replay",
+      "summary": "open session requester (profile requester) reused: OK",
+      "status": "OK",
+      "sessionId": "requester",
+      "role": "requester",
+      "operationId": "op_rwqkk6aw",
+      "tool": "browser_open",
+      "durationMs": 4
+    },
+    {
+      "seq": 5,
+      "ts": "2026-12-05T13:50:31.438Z",
+      "runId": "r_vnws279a",
+      "type": "session.opened",
+      "actor": "replay",
+      "summary": "open session approver (profile approver) reused: OK",
+      "status": "OK",
+      "sessionId": "approver",
+      "role": "approver",
+      "operationId": "op_j3fiorov",
+      "tool": "browser_open",
+      "durationMs": 3
+    },
+    {
+      "seq": 6,
+      "ts": "2026-12-05T13:50:31.440Z",
+      "runId": "r_vnws279a",
+      "type": "case.started",
+      "actor": "replay",
+      "summary": "case setup started: Setup",
+      "caseId": "setup"
+    },
+    {
+      "seq": 7,
+      "ts": "2026-12-05T13:50:31.445Z",
+      "runId": "r_vnws279a",
+      "type": "checkpoint",
+      "actor": "replay",
+      "summary": "waiting for the human (requester): Human signs in as requester in the requester window",
+      "status": "waiting",
+      "caseId": "setup",
+      "stepId": "s7",
+      "sessionId": "requester",
+      "role": "requester",
+      "expected": "Page shows \"Signed in as requester\"",
+      "data": {
+        "checkpoint": {
+          "instruction": "Human signs in as requester in the requester window",
+          "expectedState": "Page shows \"Signed in as requester\"",
+          "sessionId": "requester",
+          "provides": []
+        }
+      }
+    },
+    {
+      "seq": 8,
+      "ts": "2026-12-05T13:50:32.451Z",
+      "runId": "r_vnws279a",
+      "type": "intervention",
+      "actor": "human",
+      "summary": "checkpoint s7: Checked the window: done.",
+      "status": "confirmed",
+      "caseId": "setup",
+      "stepId": "s7",
+      "sessionId": "requester",
+      "role": "requester",
+      "data": {
+        "checkpoint": "s7",
+        "note": "Checked the window: done.",
+        "by": "tester"
+      }
+    },
+    {
+      "seq": 9,
+      "ts": "2026-12-05T13:50:32.459Z",
+      "runId": "r_vnws279a",
+      "type": "observation",
+      "actor": "replay",
+      "summary": "snapshot requester/p1: OK",
+      "status": "OK",
+      "caseId": "setup",
+      "stepId": "s7",
+      "sessionId": "requester",
+      "pageId": "p1",
+      "role": "requester",
+      "operationId": "op_776yy414",
+      "tool": "browser_snapshot",
+      "durationMs": 7
+    },
+    {
+      "seq": 10,
+      "ts": "2026-12-05T13:50:32.460Z",
+      "runId": "r_vnws279a",
+      "type": "checkpoint",
+      "actor": "replay",
+      "summary": "checkpoint s7 confirmed",
+      "status": "passed",
+      "caseId": "setup",
+      "stepId": "s7",
+      "sessionId": "requester",
+      "role": "requester"
+    },
+    {
+      "seq": 11,
+      "ts": "2026-12-05T13:50:32.464Z",
+      "runId": "r_vnws279a",
+      "type": "checkpoint",
+      "actor": "replay",
+      "summary": "waiting for the human (approver): Human signs in as approver in the approver window",
+      "status": "waiting",
+      "caseId": "setup",
+      "stepId": "s8",
+      "sessionId": "approver",
+      "role": "approver",
+      "expected": "Page shows \"Signed in as approver\"",
+      "data": {
+        "checkpoint": {
+          "instruction": "Human signs in as approver in the approver window",
+          "expectedState": "Page shows \"Signed in as approver\"",
+          "sessionId": "approver",
+          "provides": []
+        }
+      }
+    },
+    {
+      "seq": 12,
+      "ts": "2026-12-05T13:50:33.456Z",
+      "runId": "r_vnws279a",
+      "type": "intervention",
+      "actor": "human",
+      "summary": "checkpoint s8: Checked the window: done.",
+      "status": "confirmed",
+      "caseId": "setup",
+      "stepId": "s8",
+      "sessionId": "approver",
+      "role": "approver",
+      "data": {
+        "checkpoint": "s8",
+        "note": "Checked the window: done.",
+        "by": "tester"
+      }
+    },
+    {
+      "seq": 13,
+      "ts": "2026-12-05T13:50:33.463Z",
+      "runId": "r_vnws279a",
+      "type": "observation",
+      "actor": "replay",
+      "summary": "snapshot approver/p1: OK",
+      "status": "OK",
+      "caseId": "setup",
+      "stepId": "s8",
+      "sessionId": "approver",
+      "pageId": "p1",
+      "role": "approver",
+      "operationId": "op_c7aggxn8",
+      "tool": "browser_snapshot",
+      "durationMs": 6
+    },
+    {
+      "seq": 14,
+      "ts": "2026-12-05T13:50:33.464Z",
+      "runId": "r_vnws279a",
+      "type": "checkpoint",
+      "actor": "replay",
+      "summary": "checkpoint s8 confirmed",
+      "status": "passed",
+      "caseId": "setup",
+      "stepId": "s8",
+      "sessionId": "approver",
+      "role": "approver"
+    },
+    {
+      "seq": 15,
+      "ts": "2026-12-05T13:50:33.467Z",
+      "runId": "r_vnws279a",
+      "type": "case.result",
+      "actor": "replay",
+      "summary": "case setup: PASS",
+      "status": "PASS",
+      "caseId": "setup"
+    },
+    {
+      "seq": 16,
+      "ts": "2026-12-05T13:50:33.469Z",
+      "runId": "r_vnws279a",
+      "type": "case.started",
+      "actor": "replay",
+      "summary": "case TC-01 started: Requester's order is approved by the approver",
+      "caseId": "TC-01"
+    },
+    {
+      "seq": 17,
+      "ts": "2026-12-05T13:50:33.475Z",
+      "runId": "r_vnws279a",
+      "type": "assertion",
+      "actor": "replay",
+      "summary": "assert text \"Signed in as\" text \"Signed in as requester\" [requester/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s21",
+      "sessionId": "requester",
+      "pageId": "p1",
+      "role": "requester",
+      "operationId": "op_0cn3jybk",
+      "tool": "browser_assert",
+      "expected": "text \"Signed in as\" text \"Signed in as requester\"",
+      "durationMs": 4,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_assert",
+          "args": {
+            "check": "text",
+            "expected": "Signed in as requester"
+          },
+          "target": {
+            "text": "Signed in as"
+          }
+        }
+      }
+    },
+    {
+      "seq": 18,
+      "ts": "2026-12-05T13:50:33.483Z",
+      "runId": "r_vnws279a",
+      "type": "assertion",
+      "actor": "replay",
+      "summary": "assert text \"Signed in as\" text \"Signed in as approver\" [approver/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s22",
+      "sessionId": "approver",
+      "pageId": "p1",
+      "role": "approver",
+      "operationId": "op_27u3c2k2",
+      "tool": "browser_assert",
+      "expected": "text \"Signed in as\" text \"Signed in as approver\"",
+      "durationMs": 3,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_assert",
+          "args": {
+            "check": "text",
+            "expected": "Signed in as approver"
+          },
+          "target": {
+            "text": "Signed in as"
+          }
+        }
+      }
+    },
+    {
+      "seq": 19,
+      "ts": "2026-12-05T13:50:33.527Z",
+      "runId": "r_vnws279a",
+      "type": "action",
+      "actor": "replay",
+      "summary": "click link \"New order\" [requester/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s23",
+      "sessionId": "requester",
+      "pageId": "p1",
+      "role": "requester",
+      "operationId": "op_ankh6hfl",
+      "tool": "browser_click",
+      "durationMs": 36,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_click",
+          "target": {
+            "role": "link",
+            "name": "New order"
+          }
+        }
+      }
+    },
+    {
+      "seq": 20,
+      "ts": "2026-12-05T13:50:33.568Z",
+      "runId": "r_vnws279a",
+      "type": "action",
+      "actor": "replay",
+      "summary": "fill label \"Item\" [requester/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s25",
+      "sessionId": "requester",
+      "pageId": "p1",
+      "role": "requester",
+      "operationId": "op_a01aneix",
+      "tool": "browser_fill",
+      "durationMs": 20,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_fill",
+          "args": {
+            "value": "Test fo2l44-0nulaf",
+            "input": {
+              "kind": "generated",
+              "rule": "text"
+            }
+          },
+          "target": {
+            "label": "Item"
+          }
+        }
+      }
+    },
+    {
+      "seq": 21,
+      "ts": "2026-12-05T13:50:33.582Z",
+      "runId": "r_vnws279a",
+      "type": "action",
+      "actor": "replay",
+      "summary": "fill label \"Quantity\" [requester/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s26",
+      "sessionId": "requester",
+      "pageId": "p1",
+      "role": "requester",
+      "operationId": "op_elqh38do",
+      "tool": "browser_fill",
+      "durationMs": 8,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_fill",
+          "args": {
+            "value": "2"
+          },
+          "target": {
+            "label": "Quantity"
+          }
+        }
+      }
+    },
+    {
+      "seq": 22,
+      "ts": "2026-12-05T13:50:33.657Z",
+      "runId": "r_vnws279a",
+      "type": "action",
+      "actor": "replay",
+      "summary": "click button \"Create order\" [requester/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s27",
+      "sessionId": "requester",
+      "pageId": "p1",
+      "role": "requester",
+      "operationId": "op_oxscdhed",
+      "tool": "browser_click",
+      "durationMs": 66,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_click",
+          "target": {
+            "role": "button",
+            "name": "Create order"
+          }
+        }
+      }
+    },
+    {
+      "seq": 23,
+      "ts": "2026-12-05T13:50:33.676Z",
+      "runId": "r_vnws279a",
+      "type": "capture",
+      "actor": "replay",
+      "summary": "capture orderId from text of status: orderId=ORD-1005",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s29",
+      "sessionId": "requester",
+      "pageId": "p1",
+      "role": "requester",
+      "operationId": "op_oxpx5o19",
+      "tool": "browser_capture",
+      "durationMs": 2,
+      "data": {
+        "capture": {
+          "name": "orderId",
+          "value": "ORD-1005",
+          "type": "id"
+        },
+        "intent": {
+          "v": 1,
+          "tool": "browser_capture",
+          "args": {
+            "name": "orderId",
+            "source": "text",
+            "pattern": "Order (ORD-\\d+) created",
+            "type": "id"
+          },
+          "target": {
+            "role": "status"
+          }
+        }
+      }
+    },
+    {
+      "seq": 24,
+      "ts": "2026-12-05T13:50:33.689Z",
+      "runId": "r_vnws279a",
+      "type": "assertion",
+      "actor": "replay",
+      "summary": "assert cell \"Pending approval\" in row with \"ORD-1005\" visible [requester/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s30",
+      "sessionId": "requester",
+      "pageId": "p1",
+      "role": "requester",
+      "operationId": "op_yt3cqsjm",
+      "tool": "browser_assert",
+      "expected": "cell \"Pending approval\" in row with \"ORD-1005\" visible",
+      "durationMs": 7,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_assert",
+          "args": {
+            "check": "visible"
+          },
+          "target": {
+            "role": "cell",
+            "name": "Pending approval",
+            "exact": true,
+            "within": {
+              "role": "row",
+              "hasText": "ORD-1005"
+            }
+          }
+        }
+      }
+    },
+    {
+      "seq": 25,
+      "ts": "2026-12-05T13:50:33.698Z",
+      "runId": "r_vnws279a",
+      "type": "assertion",
+      "actor": "replay",
+      "summary": "assert button \"Approve\" in row with \"ORD-1005\" count 0 [requester/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s31",
+      "sessionId": "requester",
+      "pageId": "p1",
+      "role": "requester",
+      "operationId": "op_avf14nnj",
+      "tool": "browser_assert",
+      "expected": "button \"Approve\" in row with \"ORD-1005\" count 0",
+      "durationMs": 3,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_assert",
+          "args": {
+            "check": "count",
+            "expected": 0
+          },
+          "target": {
+            "role": "button",
+            "name": "Approve",
+            "within": {
+              "role": "row",
+              "hasText": "ORD-1005"
+            }
+          }
+        }
+      }
+    },
+    {
+      "seq": 26,
+      "ts": "2026-12-05T13:50:33.704Z",
+      "runId": "r_vnws279a",
+      "type": "assertion",
+      "actor": "replay",
+      "summary": "assert button \"Reject\" in row with \"ORD-1005\" count 0 [requester/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s32",
+      "sessionId": "requester",
+      "pageId": "p1",
+      "role": "requester",
+      "operationId": "op_rm4c9t5u",
+      "tool": "browser_assert",
+      "expected": "button \"Reject\" in row with \"ORD-1005\" count 0",
+      "durationMs": 3,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_assert",
+          "args": {
+            "check": "count",
+            "expected": 0
+          },
+          "target": {
+            "role": "button",
+            "name": "Reject",
+            "within": {
+              "role": "row",
+              "hasText": "ORD-1005"
+            }
+          }
+        }
+      }
+    },
+    {
+      "seq": 27,
+      "ts": "2026-12-05T13:50:33.725Z",
+      "runId": "r_vnws279a",
+      "type": "action",
+      "actor": "replay",
+      "summary": "navigate approver to http://127.0.0.1:47950/orders: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s35",
+      "sessionId": "approver",
+      "pageId": "p1",
+      "role": "approver",
+      "operationId": "op_ydwp9w7l",
+      "tool": "browser_navigate",
+      "durationMs": 17,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_navigate",
+          "args": {
+            "url": "http://127.0.0.1:47950/orders"
+          }
+        }
+      }
+    },
+    {
+      "seq": 28,
+      "ts": "2026-12-05T13:50:33.742Z",
+      "runId": "r_vnws279a",
+      "type": "assertion",
+      "actor": "replay",
+      "summary": "assert text \"Signed in as\" text \"Signed in as approver\" [approver/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s37",
+      "sessionId": "approver",
+      "pageId": "p1",
+      "role": "approver",
+      "operationId": "op_679wcs8s",
+      "tool": "browser_assert",
+      "expected": "text \"Signed in as\" text \"Signed in as approver\"",
+      "durationMs": 14,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_assert",
+          "args": {
+            "check": "text",
+            "expected": "Signed in as approver"
+          },
+          "target": {
+            "text": "Signed in as"
+          }
+        }
+      }
+    },
+    {
+      "seq": 29,
+      "ts": "2026-12-05T13:50:33.776Z",
+      "runId": "r_vnws279a",
+      "type": "action",
+      "actor": "replay",
+      "summary": "click button \"Approve\" in row with \"ORD-1005\" [approver/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s38",
+      "sessionId": "approver",
+      "pageId": "p1",
+      "role": "approver",
+      "operationId": "op_uzaz9pya",
+      "tool": "browser_click",
+      "durationMs": 23,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_click",
+          "target": {
+            "role": "button",
+            "name": "Approve",
+            "within": {
+              "role": "row",
+              "hasText": "ORD-1005"
+            }
+          }
+        }
+      }
+    },
+    {
+      "seq": 30,
+      "ts": "2026-12-05T13:50:33.952Z",
+      "runId": "r_vnws279a",
+      "type": "assertion",
+      "actor": "replay",
+      "summary": "assert cell \"Approved\" in row with \"ORD-1005\" visible [approver/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s39",
+      "sessionId": "approver",
+      "pageId": "p1",
+      "role": "approver",
+      "operationId": "op_ym3cznw5",
+      "tool": "browser_assert",
+      "expected": "cell \"Approved\" in row with \"ORD-1005\" visible",
+      "durationMs": 172,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_assert",
+          "args": {
+            "check": "visible"
+          },
+          "target": {
+            "role": "cell",
+            "name": "Approved",
+            "exact": true,
+            "within": {
+              "role": "row",
+              "hasText": "ORD-1005"
+            }
+          }
+        }
+      }
+    },
+    {
+      "seq": 31,
+      "ts": "2026-12-05T13:50:33.976Z",
+      "runId": "r_vnws279a",
+      "type": "action",
+      "actor": "replay",
+      "summary": "navigate requester to http://127.0.0.1:47950/orders: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s43",
+      "sessionId": "requester",
+      "pageId": "p1",
+      "role": "requester",
+      "operationId": "op_0iquod9a",
+      "tool": "browser_navigate",
+      "durationMs": 16,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_navigate",
+          "args": {
+            "url": "http://127.0.0.1:47950/orders"
+          }
+        }
+      }
+    },
+    {
+      "seq": 32,
+      "ts": "2026-12-05T13:50:33.998Z",
+      "runId": "r_vnws279a",
+      "type": "assertion",
+      "actor": "replay",
+      "summary": "assert cell \"Approved\" in row with \"ORD-1005\" visible [requester/p1]: OK",
+      "status": "OK",
+      "caseId": "TC-01",
+      "stepId": "s44",
+      "sessionId": "requester",
+      "pageId": "p1",
+      "role": "requester",
+      "operationId": "op_ov6pcgji",
+      "tool": "browser_assert",
+      "expected": "cell \"Approved\" in row with \"ORD-1005\" visible",
+      "durationMs": 18,
+      "data": {
+        "intent": {
+          "v": 1,
+          "tool": "browser_assert",
+          "args": {
+            "check": "visible"
+          },
+          "target": {
+            "role": "cell",
+            "name": "Approved",
+            "exact": true,
+            "within": {
+              "role": "row",
+              "hasText": "ORD-1005"
+            }
+          }
+        }
+      }
+    },
+    {
+      "seq": 33,
+      "ts": "2026-12-05T13:50:34.005Z",
+      "runId": "r_vnws279a",
+      "type": "case.result",
+      "actor": "replay",
+      "summary": "case TC-01: PASS",
+      "status": "PASS",
+      "caseId": "TC-01"
+    },
+    {
+      "seq": 34,
+      "ts": "2026-12-05T13:50:34.009Z",
+      "runId": "r_vnws279a",
+      "type": "run.finished",
+      "actor": "replay",
+      "summary": "run completed: PASS 2, FAIL 0, BLOCKED 0, SKIPPED 0, NOT_RUN 0 — replay of scenario sc_06wvdnqo revision 2 finished",
+      "status": "completed",
+      "data": {
+        "counts": {
+          "PASS": 2,
+          "FAIL": 0,
+          "BLOCKED": 0,
+          "SKIPPED": 0,
+          "NOT_RUN": 0
+        }
+      }
+    }
+  ],
+  "notes": [],
+  "instructions": [],
+  "interventions": [
+    {
+      "seq": 8,
+      "ts": "2026-12-05T13:50:32.451Z",
+      "runId": "r_vnws279a",
+      "type": "intervention",
+      "actor": "human",
+      "summary": "checkpoint s7: Checked the window: done.",
+      "status": "confirmed",
+      "caseId": "setup",
+      "stepId": "s7",
+      "sessionId": "requester",
+      "role": "requester",
+      "data": {
+        "checkpoint": "s7",
+        "note": "Checked the window: done.",
+        "by": "tester"
+      }
+    },
+    {
+      "seq": 12,
+      "ts": "2026-12-05T13:50:33.456Z",
+      "runId": "r_vnws279a",
+      "type": "intervention",
+      "actor": "human",
+      "summary": "checkpoint s8: Checked the window: done.",
+      "status": "confirmed",
+      "caseId": "setup",
+      "stepId": "s8",
+      "sessionId": "approver",
+      "role": "approver",
+      "data": {
+        "checkpoint": "s8",
+        "note": "Checked the window: done.",
+        "by": "tester"
+      }
+    }
+  ],
+  "controls": [],
+  "planRevisions": [
+    {
+      "seq": 3,
+      "ts": "2026-12-05T13:50:31.426Z",
+      "runId": "r_vnws279a",
+      "type": "plan.revised",
+      "actor": "replay",
+      "summary": "plan from scenario sc_06wvdnqo revision 2 (2 cases)",
+      "status": "approved",
+      "evidence": [
+        "plan.r1.md"
+      ],
+      "data": {
+        "revision": 1
+      }
+    }
+  ],
+  "reconciliation": [],
+  "cleanup": [],
+  "unresolvedUncertain": [],
+  "limitations": [],
+  "replay": {
+    "scenario": {
+      "id": "sc_06wvdnqo",
+      "revision": 2,
+      "sha256": "8e56b10208659e2c3698c2d170eb4ee2b9d5412c40e4c01d5d3c6119af77e6f8",
+      "title": "TC-01 order approval handoff",
+      "available": true
+    },
+    "sourceRun": "r_1gi6neo8",
+    "params": {},
+    "environment": {
+      "origins": [
+        "http://127.0.0.1:47950"
+      ],
+      "notes": "local http://127.0.0.1:47950",
+      "roles": [
+        {
+          "id": "requester",
+          "profileId": "requester"
+        },
+        {
+          "id": "approver",
+          "profileId": "approver"
+        }
+      ]
+    },
+    "data": {
+      "generatorVersion": 1,
+      "seed": "vuQ4hpOH3xwMO74i",
+      "clock": "2026-12-05T13:50:31.411Z",
+      "namespace": "fo2l44",
+      "values": [
+        {
+          "stepId": "s25",
+          "rule": "text",
+          "value": "Te••••••••••"
+        }
+      ]
+    },
+    "variables": [
+      "orderId"
+    ],
+    "steps": [
+      {
+        "caseId": "setup",
+        "stepId": "s7",
+        "op": "checkpoint",
+        "role": "requester",
+        "description": "checkpoint {\"instruction\":\"Human signs in as requester in the requester window\",\"expectedState\":\"Page shows \\\"Signed in as requester\\\"\"}",
+        "status": "passed",
+        "expected": "Page shows \"Signed in as requester\"",
+        "evidence": [],
+        "seqs": [
+          7,
+          8,
+          9,
+          10
+        ]
+      },
+      {
+        "caseId": "setup",
+        "stepId": "s8",
+        "op": "checkpoint",
+        "role": "approver",
+        "description": "checkpoint {\"instruction\":\"Human signs in as approver in the approver window\",\"expectedState\":\"Page shows \\\"Signed in as approver\\\"\"}",
+        "status": "passed",
+        "expected": "Page shows \"Signed in as approver\"",
+        "evidence": [],
+        "seqs": [
+          11,
+          12,
+          13,
+          14
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s21",
+        "op": "assert",
+        "role": "requester",
+        "description": "assert {\"check\":\"text\",\"expected\":{\"literal\":\"Signed in as requester\"}}",
+        "locator": "{\"text\":\"Signed in as\"}",
+        "status": "OK",
+        "expected": "text \"Signed in as\" text \"Signed in as requester\"",
+        "evidence": [],
+        "seqs": [
+          17
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s22",
+        "op": "assert",
+        "role": "approver",
+        "description": "assert {\"check\":\"text\",\"expected\":{\"literal\":\"Signed in as approver\"}}",
+        "locator": "{\"text\":\"Signed in as\"}",
+        "status": "OK",
+        "expected": "text \"Signed in as\" text \"Signed in as approver\"",
+        "evidence": [],
+        "seqs": [
+          18
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s23",
+        "op": "click",
+        "role": "requester",
+        "description": "click",
+        "locator": "{\"role\":\"link\",\"name\":\"New order\"}",
+        "status": "OK",
+        "evidence": [],
+        "seqs": [
+          19
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s25",
+        "op": "fill",
+        "role": "requester",
+        "description": "fill {\"value\":{\"generate\":{\"kind\":\"text\"}}}",
+        "locator": "{\"label\":\"Item\"}",
+        "status": "OK",
+        "evidence": [],
+        "seqs": [
+          20
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s26",
+        "op": "fill",
+        "role": "requester",
+        "description": "fill {\"value\":{\"literal\":\"2\"}}",
+        "locator": "{\"label\":\"Quantity\"}",
+        "status": "OK",
+        "evidence": [],
+        "seqs": [
+          21
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s27",
+        "op": "click",
+        "role": "requester",
+        "description": "click",
+        "locator": "{\"role\":\"button\",\"name\":\"Create order\"}",
+        "status": "OK",
+        "evidence": [],
+        "seqs": [
+          22
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s29",
+        "op": "capture",
+        "role": "requester",
+        "description": "capture {\"name\":\"orderId\",\"source\":\"text\",\"pattern\":\"Order (ORD-\\\\d+) created\",\"type\":\"id\"}",
+        "locator": "{\"role\":\"status\"}",
+        "status": "OK",
+        "evidence": [],
+        "seqs": [
+          23
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s30",
+        "op": "assert",
+        "role": "requester",
+        "description": "assert {\"check\":\"visible\"}",
+        "locator": "{\"role\":\"cell\",\"name\":\"Pending approval\",\"exact\":true,\"within\":{\"role\":\"row\",\"hasText\":{\"var\":\"orderId\"}}}",
+        "resolved": "{\"role\":\"cell\",\"name\":\"Pending approval\",\"exact\":true,\"within\":{\"role\":\"row\",\"hasText\":\"ORD-1005\"}}",
+        "status": "OK",
+        "expected": "cell \"Pending approval\" in row with \"ORD-1005\" visible",
+        "evidence": [],
+        "seqs": [
+          24
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s31",
+        "op": "assert",
+        "role": "requester",
+        "description": "assert {\"check\":\"count\",\"expected\":0}",
+        "locator": "{\"role\":\"button\",\"name\":\"Approve\",\"within\":{\"role\":\"row\",\"hasText\":{\"var\":\"orderId\"}}}",
+        "resolved": "{\"role\":\"button\",\"name\":\"Approve\",\"within\":{\"role\":\"row\",\"hasText\":\"ORD-1005\"}}",
+        "status": "OK",
+        "expected": "button \"Approve\" in row with \"ORD-1005\" count 0",
+        "evidence": [],
+        "seqs": [
+          25
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s32",
+        "op": "assert",
+        "role": "requester",
+        "description": "assert {\"check\":\"count\",\"expected\":0}",
+        "locator": "{\"role\":\"button\",\"name\":\"Reject\",\"within\":{\"role\":\"row\",\"hasText\":{\"var\":\"orderId\"}}}",
+        "resolved": "{\"role\":\"button\",\"name\":\"Reject\",\"within\":{\"role\":\"row\",\"hasText\":\"ORD-1005\"}}",
+        "status": "OK",
+        "expected": "button \"Reject\" in row with \"ORD-1005\" count 0",
+        "evidence": [],
+        "seqs": [
+          26
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s35",
+        "op": "navigate",
+        "role": "approver",
+        "description": "navigate {\"url\":{\"literal\":\"http://127.0.0.1:47950/orders\"}}",
+        "status": "OK",
+        "evidence": [],
+        "seqs": [
+          27
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s37",
+        "op": "assert",
+        "role": "approver",
+        "description": "assert {\"check\":\"text\",\"expected\":{\"literal\":\"Signed in as approver\"}}",
+        "locator": "{\"text\":\"Signed in as\"}",
+        "status": "OK",
+        "expected": "text \"Signed in as\" text \"Signed in as approver\"",
+        "evidence": [],
+        "seqs": [
+          28
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s38",
+        "op": "click",
+        "role": "approver",
+        "description": "click",
+        "locator": "{\"role\":\"button\",\"name\":\"Approve\",\"within\":{\"role\":\"row\",\"hasText\":{\"var\":\"orderId\"}}}",
+        "resolved": "{\"role\":\"button\",\"name\":\"Approve\",\"within\":{\"role\":\"row\",\"hasText\":\"ORD-1005\"}}",
+        "status": "OK",
+        "evidence": [],
+        "seqs": [
+          29
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s39",
+        "op": "assert",
+        "role": "approver",
+        "description": "assert {\"check\":\"visible\"}",
+        "locator": "{\"role\":\"cell\",\"name\":\"Approved\",\"exact\":true,\"within\":{\"role\":\"row\",\"hasText\":{\"var\":\"orderId\"}}}",
+        "resolved": "{\"role\":\"cell\",\"name\":\"Approved\",\"exact\":true,\"within\":{\"role\":\"row\",\"hasText\":\"ORD-1005\"}}",
+        "status": "OK",
+        "expected": "cell \"Approved\" in row with \"ORD-1005\" visible",
+        "evidence": [],
+        "seqs": [
+          30
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s43",
+        "op": "navigate",
+        "role": "requester",
+        "description": "navigate {\"url\":{\"literal\":\"http://127.0.0.1:47950/orders\"}}",
+        "status": "OK",
+        "evidence": [],
+        "seqs": [
+          31
+        ]
+      },
+      {
+        "caseId": "TC-01",
+        "stepId": "s44",
+        "op": "assert",
+        "role": "requester",
+        "description": "assert {\"check\":\"visible\"}",
+        "locator": "{\"role\":\"cell\",\"name\":\"Approved\",\"exact\":true,\"within\":{\"role\":\"row\",\"hasText\":{\"var\":\"orderId\"}}}",
+        "resolved": "{\"role\":\"cell\",\"name\":\"Approved\",\"exact\":true,\"within\":{\"role\":\"row\",\"hasText\":\"ORD-1005\"}}",
+        "status": "OK",
+        "expected": "cell \"Approved\" in row with \"ORD-1005\" visible",
+        "evidence": [],
+        "seqs": [
+          32
+        ]
+      }
+    ],
+    "checkpoints": [
+      {
+        "caseId": "setup",
+        "stepId": "s7",
+        "instruction": "Human signs in as requester in the requester window",
+        "expectedState": "Page shows \"Signed in as requester\"",
+        "status": "passed",
+        "note": "Checked the window: done.",
+        "seqs": [
+          7,
+          8,
+          10
+        ]
+      },
+      {
+        "caseId": "setup",
+        "stepId": "s8",
+        "instruction": "Human signs in as approver in the approver window",
+        "expectedState": "Page shows \"Signed in as approver\"",
+        "status": "passed",
+        "note": "Checked the window: done.",
+        "seqs": [
+          11,
+          12,
+          14
+        ]
+      }
+    ],
+    "cleanup": {
+      "policy": "none",
+      "events": []
+    }
+  }
+}

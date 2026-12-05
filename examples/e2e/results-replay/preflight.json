@@ -1,0 +1,120 @@
+{
+  "preflight": {
+    "ok": true,
+    "scenarioId": "sc_06wvdnqo",
+    "environment": {
+      "origins": [
+        "http://127.0.0.1:47950"
+      ],
+      "production": []
+    },
+    "roles": [
+      {
+        "id": "requester",
+        "profileId": "requester",
+        "available": true,
+        "note": "session already open; it is reused"
+      },
+      {
+        "id": "approver",
+        "profileId": "approver",
+        "available": true,
+        "note": "session already open; it is reused"
+      }
+    ],
+    "params": [],
+    "data": {
+      "generated": [
+        {
+          "stepId": "s25",
+          "kind": "text"
+        }
+      ],
+      "secrets": []
+    },
+    "checkpoints": [
+      {
+        "stepId": "s7",
+        "instruction": "Human signs in as requester in the requester window",
+        "expectedState": "Page shows \"Signed in as requester\""
+      },
+      {
+        "stepId": "s8",
+        "instruction": "Human signs in as approver in the approver window",
+        "expectedState": "Page shows \"Signed in as approver\""
+      }
+    ],
+    "cleanup": {
+      "policy": "none",
+      "steps": 0
+    },
+    "mutatingSteps": 5,
+    "gaps": [],
+    "checks": [
+      {
+        "id": "scenario",
+        "status": "pass",
+        "message": "revision 2 of 2"
+      },
+      {
+        "id": "approval",
+        "status": "pass",
+        "message": "approved by reviewer"
+      },
+      {
+        "id": "gaps",
+        "status": "pass",
+        "message": "no open gaps"
+      },
+      {
+        "id": "params",
+        "status": "pass",
+        "message": "no parameters"
+      },
+      {
+        "id": "environment",
+        "status": "pass",
+        "message": "1 allowed origin(s)"
+      },
+      {
+        "id": "production",
+        "status": "pass",
+        "message": "no production origins"
+      },
+      {
+        "id": "roles",
+        "status": "pass",
+        "message": "requester \u2192 requester, approver \u2192 approver"
+      },
+      {
+        "id": "secrets",
+        "status": "pass",
+        "message": "no secrets"
+      },
+      {
+        "id": "data",
+        "status": "pass",
+        "message": "1 generated value(s), new seed"
+      },
+      {
+        "id": "cleanup",
+        "status": "warn",
+        "message": "no cleanup: data the replay creates stays in the application"
+      },
+      {
+        "id": "suite",
+        "status": "pass",
+        "message": "suite s_u8hlxibu"
+      },
+      {
+        "id": "busy",
+        "status": "pass",
+        "message": "no other run is executing"
+      }
+    ],
+    "title": "TC-01 order approval handoff",
+    "suiteId": "s_u8hlxibu",
+    "revision": 2,
+    "sourceRun": "r_1gi6neo8"
+  }
+}

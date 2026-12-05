@@ -1,0 +1,110 @@
+{
+  "comparison": {
+    "sourceRun": "r_1gi6neo8",
+    "replayRun": "r_vnws279a",
+    "scenarioId": "sc_06wvdnqo",
+    "baseline": {
+      "kind": "recording",
+      "run": "r_1gi6neo8"
+    },
+    "revision": {
+      "replay": 2,
+      "changed": true,
+      "changedCases": [
+        "TC-01"
+      ]
+    },
+    "summary": {
+      "fixed": 0,
+      "new_failure": 0,
+      "unchanged_pass": 0,
+      "unchanged_fail": 0,
+      "inconclusive": 1,
+      "not_comparable": 1,
+      "only_in_source": 0,
+      "only_in_replay": 0,
+      "skippedChecks": 5,
+      "interventions": {
+        "source": 0,
+        "replay": 2
+      }
+    },
+    "cases": [
+      {
+        "caseId": "setup",
+        "title": "Setup",
+        "replay": "PASS",
+        "equivalent": true,
+        "verdict": "inconclusive",
+        "reasons": [
+          "results are missing and PASS; only PASS and FAIL are compared"
+        ],
+        "skippedChecks": [],
+        "steps": [
+          {
+            "index": 0,
+            "op": "checkpoint",
+            "label": "checkpoint {\"role\":\"requester\",\"instruction\":\"Human signs in as requester in the requester window\",\"expectedState\":\"Page shows \\\"Signed in as requester\\\"\"}",
+            "sourceStepId": "s7",
+            "replayStepId": "s7",
+            "source": "manual",
+            "replay": "manual"
+          },
+          {
+            "index": 1,
+            "op": "checkpoint",
+            "label": "checkpoint {\"role\":\"approver\",\"instruction\":\"Human signs in as approver in the approver window\",\"expectedState\":\"Page shows \\\"Signed in as approver\\\"\"}",
+            "sourceStepId": "s8",
+            "replayStepId": "s8",
+            "source": "manual",
+            "replay": "manual"
+          }
+        ],
+        "interventions": {
+          "source": [],
+          "replay": [
+            {
+              "seq": 8,
+              "stepId": "s7",
+              "summary": "checkpoint s7: Checked the window: done."
+            },
+            {
+              "seq": 12,
+              "stepId": "s8",
+              "summary": "checkpoint s8: Checked the window: done."
+            }
+          ]
+        }
+      },
+      {
+        "caseId": "TC-01",
+        "title": "Requester's order is approved by the approver",
+        "source": "FAIL",
+        "replay": "PASS",
+        "equivalent": false,
+        "verdict": "not_comparable",
+        "reasons": [
+          "5 check(s) of the source run are not in the replayed revision",
+          "the replayed revision adds 3 check(s)"
+        ],
+        "skippedChecks": [
+          "assert {\"check\":\"text\",\"target\":{\"role\":\"paragraph\",\"within\":{\"role\":\"paragraph\",\"hasText\":{\"literal\":\"Signed in as\"}}},\"expected\":{\"literal\":\"Signed in as requester\"},\"role\":\"requester\"}",
+          "assert {\"check\":\"text\",\"target\":{\"role\":\"paragraph\",\"within\":{\"role\":\"paragraph\",\"hasText\":{\"literal\":\"Signed in as\"}}},\"expected\":{\"literal\":\"Signed in as approver\"},\"role\":\"approver\"}",
+          "assert {\"check\":\"text\",\"target\":{\"role\":\"row\",\"name\":\"ORD-1004\"},\"expected\":{\"literal\":\"Pending approval\"},\"role\":\"requester\"}",
+          "assert {\"check\":\"text\",\"target\":{\"role\":\"row\",\"name\":\"ORD-1004\"},\"expected\":{\"literal\":\"Approved\"},\"role\":\"approver\"}",
+          "assert {\"check\":\"text\",\"target\":{\"role\":\"row\",\"name\":\"ORD-1004\"},\"expected\":{\"literal\":\"Approved\"},\"role\":\"requester\"}"
+        ],
+        "steps": [],
+        "interventions": {
+          "source": [],
+          "replay": []
+        }
+      }
+    ],
+    "notes": [
+      "A fix or a new failure is claimed only for cases whose checks and preconditions are equivalent in both runs.",
+      "Cases that are not comparable keep their own results; a difference there is not a regression.",
+      "Manual interventions are listed per case; a case passed through a manual step is not automated evidence."
+    ]
+  }
+}

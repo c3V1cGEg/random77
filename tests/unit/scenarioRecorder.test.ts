@@ -47,6 +47,19 @@ describe("ScenarioRecorder: run with structured intent", () => {
     expect(steps(2)[5]).toMatchObject({ instruction: "Manual step: Human closed a cookie banner", expectedState: "Banner gone, order list visible" });
   });
 
+  it("reads a generated value back into a variable only when a later step checks it", () => {
+    // In the run above nothing checks the generated title: no readback.
+    expect(JSON.stringify(doc)).not.toContain("generated6");
+    // Here the status assertion expects the generated title: the replay must compare with its own new value.
+    const evs = intentEvents.map((e) => (e.seq === 10 ? { ...e, data: { ...e.data, intent: { ...(e.data!.intent as object), args: { check: "text", expected: "Title: Req 123" } } } } : e));
+    const d2 = recordScenario(intentRun, evs);
+    const s2 = (d2.doc as unknown as Steps).cases[1]!.steps;
+    expect(s2.map((s) => s.id).slice(1, 4)).toEqual(["s5", "s6", "s6g"]);
+    expect(s2[3]).toEqual({ id: "s6g", op: "capture", name: "generated6", source: "value", target: { label: "Title" }, type: "string", role: "requester", sourceSeq: 6 });
+    expect(s2.find((s) => s.sourceSeq === 10)!.expected).toEqual({ concat: [{ literal: "Title: " }, { var: "generated6" }] });
+    expect((d2.doc as { variables: unknown[] }).variables).toContainEqual({ name: "generated6", type: "string" });
+  });
+
   it("lists failed and partial events and reports gaps", () => {
     expect(d.omitted.map((o) => `${o.seq}:${o.reason}`)).toEqual([
       "11:did not succeed (FAILED)",

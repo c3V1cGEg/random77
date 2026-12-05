@@ -343,4 +343,19 @@ describe("replay UI", () => {
     await waitFor(() => expect(location.pathname).toBe("/scenarios/sc_old"));
     expect(posts("/runs/r_src/scenario")).toHaveLength(1);
   });
+
+  it("'Write report' on a finished run writes the report from the saved events", async () => {
+    const done = replayRun({ id: "r_done", lifecycle: "completed" });
+    routes["GET /api/runs/r_done"] = { run: done, plan: "", executing: false, attached: false };
+    routes["POST /api/runs/r_done/report"] = { path: "report.md", jsonPath: "report.json", throughSeq: 12 };
+    go("/runs/r_done");
+    fireEvent.click(await screen.findByRole("button", { name: "Write report" }));
+    await waitFor(() => expect(posts("/runs/r_done/report")).toHaveLength(1));
+    cleanup();
+    // A run still executing has no such button.
+    routes["GET /api/runs/r_done"] = { run: { ...done, lifecycle: "active" }, plan: "", executing: true, attached: false };
+    go("/runs/r_done");
+    await screen.findByRole("button", { name: "Pause" });
+    expect(screen.queryByRole("button", { name: "Write report" })).toBeNull();
+  });
 });

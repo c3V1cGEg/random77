@@ -1,0 +1,78 @@
+{
+  "id": "r_vnws279a",
+  "suiteId": "s_u8hlxibu",
+  "suiteName": "Demo Orders – approval workflow",
+  "name": "Replay: TC-01 order approval handoff",
+  "task": "Replay of scenario sc_06wvdnqo revision 2 (recorded in run r_1gi6neo8)",
+  "dir": "20261205T135031Z-replay-tc-01-order-approval-handoff-r_vnws279a",
+  "mode": "replay",
+  "lifecycle": "completed",
+  "control": "RUNNING",
+  "stepMode": false,
+  "plan": {
+    "state": "approved",
+    "revision": 1,
+    "approvedRevision": 1
+  },
+  "strategies": [],
+  "sessions": [
+    {
+      "sessionId": "requester",
+      "profileId": "requester",
+      "role": "requester"
+    },
+    {
+      "sessionId": "approver",
+      "profileId": "approver",
+      "role": "approver"
+    }
+  ],
+  "cases": [
+    {
+      "id": "setup",
+      "title": "Setup",
+      "result": "PASS"
+    },
+    {
+      "id": "TC-01",
+      "title": "Requester's order is approved by the approver",
+      "result": "PASS"
+    }
+  ],
+  "instructions": [],
+  "uncertain": [],
+  "reconcileRequired": false,
+  "lastSeq": 33,
+  "createdAt": "2026-12-05T13:50:31.411Z",
+  "startedAt": "2026-12-05T13:50:31.411Z",
+  "endedAt": "2026-12-05T13:50:34.008Z",
+  "outcome": "replay of scenario sc_06wvdnqo revision 2 finished",
+  "replay": {
+    "scenarioId": "sc_06wvdnqo",
+    "scenarioRevision": 2,
+    "sha256": "8e56b10208659e2c3698c2d170eb4ee2b9d5412c40e4c01d5d3c6119af77e6f8",
+    "replayOf": "r_1gi6neo8",
+    "params": {},
+    "data": {
+      "generatorVersion": 1,
+      "seed": "vuQ4hpOH3xwMO74i",
+      "clock": "2026-12-05T13:50:31.411Z",
+      "namespace": "fo2l44",
+      "values": [
+        {
+          "stepId": "s25",
+          "rule": "text",
+          "value": "Test fo2l44-0nulaf"
+        }
+      ]
+    },
+    "vars": {
+      "orderId": {
+        "value": "ORD-1005",
+        "role": "requester",
+        "caseId": "TC-01",
+        "stepId": "s29"
+      }
+    }
+  }
+}

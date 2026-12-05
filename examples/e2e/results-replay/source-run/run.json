@@ -1,0 +1,52 @@
+{
+  "id": "r_1gi6neo8",
+  "suiteId": "s_u8hlxibu",
+  "suiteName": "Demo Orders – approval workflow",
+  "name": "TC-01 order approval handoff",
+  "task": "TC-01: Requester creates an order (qty 2) → Pending approval, no Approve/Reject for requester; approver finds it by captured ID and approves → Approved; requester sees Approved.",
+  "dir": "20261205T134749Z-tc-01-order-approval-handoff-r_1gi6neo8",
+  "mode": "interactive",
+  "lifecycle": "completed",
+  "control": "RUNNING",
+  "stepMode": false,
+  "plan": {
+    "state": "approved",
+    "revision": 1,
+    "approvedRevision": 1
+  },
+  "strategies": [
+    "happy-path",
+    "multi-user"
+  ],
+  "environment": "local http://127.0.0.1:47950",
+  "sessions": [
+    {
+      "sessionId": "requester",
+      "profileId": "requester",
+      "role": "Requester",
+      "entryUrl": "http://127.0.0.1:47950/"
+    },
+    {
+      "sessionId": "approver",
+      "profileId": "approver",
+      "role": "Approver",
+      "entryUrl": "http://127.0.0.1:47950/"
+    }
+  ],
+  "cases": [
+    {
+      "id": "TC-01",
+      "title": "Requester's order is approved by the approver",
+      "result": "FAIL",
+      "note": "Recorded as FAIL because of 2 failed assertions (#18, #19): the agent's identity checks used a wrong locator (a paragraph inside a paragraph) and got \"element not found\". This was a test-tooling error, not an app defect; the re-checks passed. All business checks passed for ORD-1004: \"Pending approval\" with no Approve or Reject button for the requester, \"Approved\" for the approver, then \"Approved\" for the requester. A clean retest (new case, retestOf TC-01) is recommended."
+    }
+  ],
+  "instructions": [],
+  "uncertain": [],
+  "reconcileRequired": false,
+  "lastSeq": 54,
+  "createdAt": "2026-12-05T13:47:49.277Z",
+  "startedAt": "2026-12-05T13:47:49.277Z",
+  "endedAt": "2026-12-05T13:50:23.103Z",
+  "outcome": "TC-01 is recorded as FAIL because of 2 failed identity checks caused by a wrong agent locator. All business checks for ORD-1004 passed (Pending approval, no buttons for the requester, Approved by the approver, Approved for the requester), and no app defect was found. A clean retest is recommended before this run is turned into a replay scenario. Remaining test data: ORD-1004."
+}

@@ -1,0 +1,36 @@
+{
+  "scenarioId": "sc_06wvdnqo",
+  "scenarioRevision": 2,
+  "sha256": "8e56b10208659e2c3698c2d170eb4ee2b9d5412c40e4c01d5d3c6119af77e6f8",
+  "replayOf": "r_1gi6neo8",
+  "params": {},
+  "data": {
+    "generatorVersion": 1,
+    "seed": "vuQ4hpOH3xwMO74i",
+    "clock": "2026-12-05T13:50:31.411Z",
+    "namespace": "fo2l44",
+    "values": [
+      {
+        "stepId": "s25",
+        "rule": "text",
+        "value": "Test fo2l44-0nulaf"
+      }
+    ]
+  },
+  "captured": [
+    "orderId"
+  ],
+  "executing": false,
+  "lifecycle": "completed",
+  "control": "RUNNING",
+  "counts": {
+    "PASS": 2,
+    "FAIL": 0,
+    "BLOCKED": 0,
+    "SKIPPED": 0,
+    "NOT_RUN": 0
+  },
+  "reconcileRequired": false,
+  "uncertain": [],
+  "outcome": "replay of scenario sc_06wvdnqo revision 2 finished"
+}

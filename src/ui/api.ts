@@ -61,6 +61,7 @@ export const api = {
   scenario: (id: string) => request<{ scenario: ScenarioMeta }>(`scenarios/${enc(id)}`),
   revision: (id: string, rev: number) => request<ScenarioRevisionOut>(`scenarios/${enc(id)}/revisions/${rev}`),
   approve: (id: string, rev: number) => request<{ scenario: ScenarioMeta }>(`scenarios/${enc(id)}/revisions/${rev}/approve`, {}),
+  writeReport: (runId: string) => request<{ path: string; jsonPath?: string; throughSeq: number }>(`runs/${enc(runId)}/report`, {}),
   draftFromRun: (runId: string) => request<ScenarioRevisionOut>(`runs/${enc(runId)}/scenario`, {}),
   preflight: (id: string, req: PreflightRequest) => request<{ preflight: PreflightResult }>(`scenarios/${enc(id)}/preflight`, req),
   startReplay: (id: string, req: PreflightRequest) => request<{ run: RunSummary }>(`scenarios/${enc(id)}/replays`, req),

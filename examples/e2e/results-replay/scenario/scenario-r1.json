@@ -1,0 +1,377 @@
+{
+  "scenario": {
+    "id": "sc_06wvdnqo",
+    "suiteId": "s_u8hlxibu",
+    "title": "TC-01 order approval handoff",
+    "sourceRun": "r_1gi6neo8",
+    "createdAt": "2026-12-05T13:50:31.388Z",
+    "revisions": [
+      {
+        "revision": 1,
+        "state": "draft",
+        "createdAt": "2026-12-05T13:50:31.388Z",
+        "createdBy": "reviewer",
+        "sha256": "6b965ee503320aee85b6ce3bb9dbb21dce3a496dd943404697019c867139b62a",
+        "gaps": [
+          {
+            "code": "VALUE_IN_TARGET",
+            "message": "the target's name contains the captured value of orderId; scope it with within {hasText: var} instead",
+            "stepId": "s30",
+            "sourceSeq": 30
+          },
+          {
+            "code": "VALUE_IN_TARGET",
+            "message": "the target's name contains the captured value of orderId; scope it with within {hasText: var} instead",
+            "stepId": "s39",
+            "sourceSeq": 39
+          },
+          {
+            "code": "VALUE_IN_TARGET",
+            "message": "the target's name contains the captured value of orderId; scope it with within {hasText: var} instead",
+            "stepId": "s44",
+            "sourceSeq": 44
+          }
+        ],
+        "note": "Recorded from run r_1gi6neo8"
+      }
+    ]
+  },
+  "revision": {
+    "revision": 1,
+    "state": "draft",
+    "createdAt": "2026-12-05T13:50:31.388Z",
+    "createdBy": "reviewer",
+    "sha256": "6b965ee503320aee85b6ce3bb9dbb21dce3a496dd943404697019c867139b62a",
+    "gaps": [
+      {
+        "code": "VALUE_IN_TARGET",
+        "message": "the target's name contains the captured value of orderId; scope it with within {hasText: var} instead",
+        "stepId": "s30",
+        "sourceSeq": 30
+      },
+      {
+        "code": "VALUE_IN_TARGET",
+        "message": "the target's name contains the captured value of orderId; scope it with within {hasText: var} instead",
+        "stepId": "s39",
+        "sourceSeq": 39
+      },
+      {
+        "code": "VALUE_IN_TARGET",
+        "message": "the target's name contains the captured value of orderId; scope it with within {hasText: var} instead",
+        "stepId": "s44",
+        "sourceSeq": 44
+      }
+    ],
+    "note": "Recorded from run r_1gi6neo8"
+  },
+  "document": {
+    "schemaVersion": 1,
+    "id": "sc_06wvdnqo",
+    "suiteId": "s_u8hlxibu",
+    "revision": 1,
+    "title": "TC-01 order approval handoff",
+    "description": "TC-01: Requester creates an order (qty 2) \u2192 Pending approval, no Approve/Reject for requester; approver finds it by captured ID and approves \u2192 Approved; requester sees Approved.",
+    "sourceRun": "r_1gi6neo8",
+    "environment": {
+      "origins": [
+        "http://127.0.0.1:47950"
+      ],
+      "notes": "local http://127.0.0.1:47950"
+    },
+    "roles": [
+      {
+        "id": "requester",
+        "profileId": "requester"
+      },
+      {
+        "id": "approver",
+        "profileId": "approver"
+      }
+    ],
+    "params": [],
+    "variables": [
+      {
+        "name": "orderId",
+        "type": "id",
+        "scope": "run",
+        "shared": true,
+        "owned": false
+      }
+    ],
+    "cases": [
+      {
+        "id": "setup",
+        "title": "Setup",
+        "steps": [
+          {
+            "op": "checkpoint",
+            "id": "s7",
+            "role": "requester",
+            "sourceSeq": 7,
+            "instruction": "Human signs in as requester in the requester window",
+            "expectedState": "Page shows \"Signed in as requester\""
+          },
+          {
+            "op": "checkpoint",
+            "id": "s8",
+            "role": "approver",
+            "sourceSeq": 8,
+            "instruction": "Human signs in as approver in the approver window",
+            "expectedState": "Page shows \"Signed in as approver\""
+          }
+        ]
+      },
+      {
+        "id": "TC-01",
+        "title": "Requester's order is approved by the approver",
+        "steps": [
+          {
+            "op": "assert",
+            "id": "s21",
+            "role": "requester",
+            "sourceSeq": 21,
+            "check": "text",
+            "target": {
+              "text": "Signed in as"
+            },
+            "expected": {
+              "literal": "Signed in as requester"
+            }
+          },
+          {
+            "op": "assert",
+            "id": "s22",
+            "role": "approver",
+            "sourceSeq": 22,
+            "check": "text",
+            "target": {
+              "text": "Signed in as"
+            },
+            "expected": {
+              "literal": "Signed in as approver"
+            }
+          },
+          {
+            "op": "click",
+            "id": "s23",
+            "role": "requester",
+            "sourceSeq": 23,
+            "target": {
+              "role": "link",
+              "name": "New order"
+            }
+          },
+          {
+            "op": "fill",
+            "id": "s25",
+            "role": "requester",
+            "sourceSeq": 25,
+            "target": {
+              "label": "Item"
+            },
+            "value": {
+              "generate": {
+                "kind": "text"
+              }
+            }
+          },
+          {
+            "op": "fill",
+            "id": "s26",
+            "role": "requester",
+            "sourceSeq": 26,
+            "target": {
+              "label": "Quantity"
+            },
+            "value": {
+              "literal": "2"
+            }
+          },
+          {
+            "op": "click",
+            "id": "s27",
+            "role": "requester",
+            "sourceSeq": 27,
+            "target": {
+              "role": "button",
+              "name": "Create order"
+            }
+          },
+          {
+            "op": "capture",
+            "id": "s29",
+            "role": "requester",
+            "sourceSeq": 29,
+            "name": "orderId",
+            "source": "text",
+            "target": {
+              "role": "status"
+            },
+            "pattern": "Order (ORD-\\d+) created",
+            "type": "id"
+          },
+          {
+            "op": "assert",
+            "id": "s30",
+            "role": "requester",
+            "sourceSeq": 30,
+            "check": "text",
+            "target": {
+              "role": "row",
+              "name": "ORD-1004"
+            },
+            "expected": {
+              "literal": "Pending approval"
+            }
+          },
+          {
+            "op": "assert",
+            "id": "s31",
+            "role": "requester",
+            "sourceSeq": 31,
+            "check": "count",
+            "target": {
+              "role": "button",
+              "name": "Approve",
+              "within": {
+                "role": "row",
+                "hasText": {
+                  "var": "orderId"
+                }
+              }
+            },
+            "expected": 0
+          },
+          {
+            "op": "assert",
+            "id": "s32",
+            "role": "requester",
+            "sourceSeq": 32,
+            "check": "count",
+            "target": {
+              "role": "button",
+              "name": "Reject",
+              "within": {
+                "role": "row",
+                "hasText": {
+                  "var": "orderId"
+                }
+              }
+            },
+            "expected": 0
+          },
+          {
+            "op": "navigate",
+            "id": "s35",
+            "role": "approver",
+            "sourceSeq": 35,
+            "url": {
+              "literal": "http://127.0.0.1:47950/orders"
+            }
+          },
+          {
+            "op": "assert",
+            "id": "s37",
+            "role": "approver",
+            "sourceSeq": 37,
+            "check": "text",
+            "target": {
+              "text": "Signed in as"
+            },
+            "expected": {
+              "literal": "Signed in as approver"
+            }
+          },
+          {
+            "op": "click",
+            "id": "s38",
+            "role": "approver",
+            "sourceSeq": 38,
+            "target": {
+              "role": "button",
+              "name": "Approve",
+              "within": {
+                "role": "row",
+                "hasText": {
+                  "var": "orderId"
+                }
+              }
+            }
+          },
+          {
+            "op": "assert",
+            "id": "s39",
+            "role": "approver",
+            "sourceSeq": 39,
+            "check": "text",
+            "target": {
+              "role": "row",
+              "name": "ORD-1004"
+            },
+            "expected": {
+              "literal": "Approved"
+            }
+          },
+          {
+            "op": "navigate",
+            "id": "s43",
+            "role": "requester",
+            "sourceSeq": 43,
+            "url": {
+              "literal": "http://127.0.0.1:47950/orders"
+            }
+          },
+          {
+            "op": "assert",
+            "id": "s44",
+            "role": "requester",
+            "sourceSeq": 44,
+            "check": "text",
+            "target": {
+              "role": "row",
+              "name": "ORD-1004"
+            },
+            "expected": {
+              "literal": "Approved"
+            }
+          }
+        ]
+      }
+    ],
+    "cleanup": {
+      "policy": "none",
+      "steps": []
+    }
+  },
+  "legacy": false,
+  "omitted": [
+    {
+      "seq": 9,
+      "tool": "browser_assert",
+      "status": "BLOCKED:NOT_ATTACHED",
+      "summary": "assert text \"Signed in as\" text \"Signed in as requester\" [requester/p1]: BLOCKED",
+      "reason": "blocked; never executed"
+    },
+    {
+      "seq": 10,
+      "tool": "browser_assert",
+      "status": "BLOCKED:NOT_ATTACHED",
+      "summary": "assert text \"Signed in as\" text \"Signed in as approver\" [approver/p1]: BLOCKED",
+      "reason": "blocked; never executed"
+    },
+    {
+      "seq": 18,
+      "tool": "browser_assert",
+      "status": "FAILED",
+      "summary": "assert paragraph in paragraph with \"Signed in as\" text \"Signed in as requester\" [requester/p1]: FAILED (actual element not found)",
+      "reason": "did not succeed (FAILED)"
+    },
+    {
+      "seq": 19,
+      "tool": "browser_assert",
+      "status": "FAILED",
+      "summary": "assert paragraph in paragraph with \"Signed in as\" text \"Signed in as approver\" [approver/p1]: FAILED (actual element not found)",
+      "reason": "did not succeed (FAILED)"
+    }
+  ]
+}

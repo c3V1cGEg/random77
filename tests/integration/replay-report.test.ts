@@ -133,6 +133,18 @@ describe("replay report", () => {
     expect(tree(app.runs.store.runDir(sourceRun))).toEqual(sourceBefore);
   });
 
+  it("writes the report over HTTP for the human, once the run has finished", async () => {
+    const post = (id: string) => fetch(`${app.url}api/runs/${id}/report`, { method: "POST", headers: { Cookie: `bt_ui=${encodeURIComponent(app.uiSecret)}`, "x-ui-token": app.uiSecret, "Content-Type": "application/json" }, body: "{}" });
+    const res = await post(replayRun);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ path: "report.md", jsonPath: "report.json", counts: { FAIL: 1 } });
+    const active = await connectClient(app);
+    expect((await post(active.run)).status).toBe(409);
+    await active.close();
+    // Without the CSRF header a cross-site form cannot trigger it.
+    expect((await fetch(`${app.url}api/runs/${replayRun}/report`, { method: "POST", headers: { Cookie: `bt_ui=${encodeURIComponent(app.uiSecret)}` } })).status).toBe(403);
+  });
+
   it("says so when the scenario revision cannot be read, and still lists checkpoints from the events", () => {
     const run = app.runs.store.get(replayRun);
     const data = buildReportData({ run, events: app.runs.store.events(replayRun), plan: "", scenarioUnavailable: "revision 2 of sc was changed on disk" });

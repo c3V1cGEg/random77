@@ -3,6 +3,8 @@
 #   npm run build && xvfb-run -a examples/e2e/run.sh <work-dir>
 # SCENARIO=multi runs the two-user approval workflow (examples/e2e/multi/) with a graceful restart
 # of the application in the middle of the run.
+# SCENARIO=replay records one approval case with the agent, then turns the run into a scenario,
+# approves it and replays it through the UI API without the agent (examples/e2e/replay/).
 # Needs: claude (logged in), python3 with python-xlib (PYTHON=...), an X display, a Chromium/Chrome.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -12,6 +14,7 @@ PYTHON="${PYTHON:-python3}"
 SCENARIO="${SCENARIO:-single}"
 case "$SCENARIO" in
   single) SC="$HERE"; PROFILES='[{ "id": "tester", "role": "Order clerk" }]'; MAX=1 ;;
+  replay) SC="$HERE/replay"; PROFILES='[{ "id": "requester", "role": "Requester" }, { "id": "approver", "role": "Approver" }]'; MAX=2 ;;
   multi) SC="$HERE/multi"; PROFILES='[{ "id": "requester", "role": "Requester", "reopenAfterRestart": true }, { "id": "approver", "role": "Approver" }]'; MAX=2 ;;
   *) echo "unknown SCENARIO $SCENARIO" >&2; exit 2 ;;
 esac

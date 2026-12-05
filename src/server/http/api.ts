@@ -470,6 +470,20 @@ export function createApiRouter(deps: ApiDeps): Router {
     }),
   );
 
+  /**
+   * Writes report.md and report.json of a finished run from its saved events, as `test_run_report`
+   * does for an agent. A replay has no agent: this is how the human gets its report.
+   */
+  router.post(
+    "/runs/:id/report",
+    h((req) => {
+      const r = runOf(req);
+      if (r.lifecycle !== "completed" && r.lifecycle !== "stopped") throw new HttpError(409, `run ${r.id} is ${r.lifecycle}; a report is written once it has finished`);
+      const out = runs.generateReport(r.id, { json: true });
+      return { path: out.path, ...(out.jsonPath ? { jsonPath: out.jsonPath } : {}), throughSeq: out.throughSeq, counts: out.data.counts, limitations: out.data.limitations };
+    }),
+  );
+
   /** The human confirms the checkpoint the replay waits at, with a note and the values it provides. */
   router.post(
     "/runs/:id/checkpoint",

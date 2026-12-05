@@ -7,6 +7,9 @@ X display), and the chat (continuing the Claude Code conversation). It never cal
 Usage: python human.py <ui-base-url> <project-dir> <out-dir> <mcp-config> <prompt-file>
 Requires python-xlib and a running X display (Xvfb).
 
+SCENARIO=replay: the multi setup with one approval case; when the agent has finished, the human
+turns the run into a scenario in the UI, approves it and replays it without the agent.
+
 SCENARIO=multi: two windows (requester, approver). The human recognizes each window by its Chrome
 profile, signs each in with its own account, and once testing is under way pauses the run in the
 UI, restarts the application gracefully (APP_CTL restart), tells the agent, and resumes.
@@ -155,20 +158,26 @@ def sign_in_if_needed():
             log(f"sees a login page in window '{title}' but cannot tell which account it is for (profile {account!r}); leaves it")
             continue
         log(f"sees the login page in the {account} window; signs in as {account} by typing in the visible window")
+        # Without a window manager, Chrome windows open on top of each other, and a click meant for one
+        # can land in the other. Place each profile's window in its own half of the screen first, as a
+        # person would arrange them, and bring it to the front.
+        top = toplevel(w)
+        slot = sorted(ACCOUNTS).index(account) if account in ACCOUNTS and SCENARIO != "single" else 0
+        top.configure(x=slot * 800, y=0, width=800, height=980, stack_mode=X.Above)
+        D.sync()
+        time.sleep(0.8)
         g = w.get_geometry()
         pos = w.translate_coords(D.screen().root, 0, 0)
         wx, wy = -pos.x, -pos.y
-        # Without a window manager, Chrome windows open on top of each other: bring this one to the
-        # front first, as a person would by clicking its title bar, so the input goes to it.
-        top = toplevel(w)
-        top.configure(stack_mode=X.Above)
-        D.sync()
-        time.sleep(0.5)
         w.set_input_focus(X.RevertToParent, X.CurrentTime)
         # Click the page's left margin (the body, below the browser toolbar), then Tab to the first
         # field: keyboard focus is then in the page, not in the address bar.
         click(wx + 12, wy + min(g.height - 20, 320))
         time.sleep(0.5)
+        focus = D.get_input_focus().focus
+        if not hasattr(focus, "query_tree") or toplevel(focus).id != top.id:
+            log(f"the click did not put the keyboard focus in the {account} window; types nothing and tries again later")
+            continue
         type_text(f"\t{account}\t{ACCOUNTS[account]}")
         time.sleep(0.3)
         if not title_of(w).startswith("Sign in — Demo Orders"):
@@ -309,4 +318,105 @@ for n in range(1, MAX_TURNS + 1):
         msg = "Please continue."
 else:
     log("stopped after the maximum number of turns")
+
+
+def api_or_error(method, path, body=None):
+    try:
+        return api(method, path, body)
+    except urllib.error.HTTPError as e:
+        return {"httpStatus": e.code, **json.loads(e.read() or b"{}")}
+
+
+def save(name, data):
+    (OUT / name).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def review_gaps(sc, doc, rev):
+    """The reviewer fixes what the recorder flagged, as a person would on the scenario page, and saves a new revision.
+
+    Only VALUE_IN_TARGET is handled: a step that named a row by the order ID seen while recording ("ORD-1004")
+    checks the status cell of the row that holds the captured ID instead. Any other gap stops the replay phase."""
+    codes = {g["code"] for g in rev["gaps"]}
+    if codes != {"VALUE_IN_TARGET"}:
+        log(f"the draft has gaps a reviewer must resolve by hand ({sorted(codes)}); the replay phase stops here")
+        return None
+    doc = json.loads(json.dumps(doc))
+    fixed = []
+    for g in rev["gaps"]:
+        var = re.search(r"captured value of (\w+)", g["message"]).group(1)
+        for case in doc["cases"]:
+            for step in case["steps"]:
+                if step["id"] != g["stepId"]:
+                    continue
+                t, expected = step["target"], step.get("expected", {}).get("literal")
+                # The row is found by the captured ID; a scope the agent added (the table) is no longer needed.
+                if step.get("check") != "text" or not expected or t.get("role") != "row":
+                    log(f"step {step['id']} needs a change the script does not make; the replay phase stops here")
+                    return None
+                step["target"] = {"role": "cell", "name": expected, "exact": True, "within": {"role": t["role"], "hasText": {"var": var}}}
+                step["check"] = "visible"
+                del step["expected"]
+                fixed.append(step["id"])
+    log(f"reviews the gaps: steps {fixed} named the row by the recorded order ID; scopes them to the row of the captured {var} and saves a new revision")
+    out = api_or_error("POST", f"/scenarios/{sc}/revisions", {"document": doc, "note": "Find the order's row by the captured ID instead of the ID seen while recording.", "author": "reviewer"})
+    save(f"scenario-r{out.get('revision', {}).get('revision', 'x')}.json", out)
+    if "httpStatus" in out:
+        log(f"the revision was refused: {out}")
+        return None
+    r2 = out["revision"]
+    log(f"revision {r2['revision']} saved; open gaps: {[g['code'] for g in r2['gaps']] or 'none'}")
+    return None if r2["gaps"] else r2
+
+
+def replay_phase(source):
+    """SCENARIO=replay: turns the agent's run into a scenario and replays it, with no agent involved."""
+    log(f"opens finished run {source} in the UI and creates a replay scenario from it")
+    draft = api_or_error("POST", f"/runs/{source}/scenario", {"author": "reviewer"})
+    save("scenario-r1.json", draft)
+    if "httpStatus" in draft:
+        log(f"creating the scenario was refused: {draft}")
+        return
+    sc, rev = draft["scenario"]["id"], draft["revision"]
+    log(f"scenario {sc} revision {rev['revision']}: {len(draft['document']['cases'])} case(s), {sum(len(c['steps']) for c in draft['document']['cases'])} step(s), gaps: {[g['code'] for g in rev['gaps']] or 'none'}, omitted: {len(draft.get('omitted') or [])}")
+    if rev["gaps"]:
+        rev = review_gaps(sc, draft["document"], rev)
+        if rev is None:
+            return
+    log(f"reviews the scenario and approves revision {rev['revision']}")
+    api("POST", f"/scenarios/{sc}/revisions/{rev['revision']}/approve", {"author": "reviewer"})
+    pf = api_or_error("POST", f"/scenarios/{sc}/preflight", {"revision": rev["revision"]})
+    save("preflight.json", pf)
+    log("preflight: " + "; ".join(f"{c['id']} {c['status']}" for c in pf["preflight"]["checks"]))
+    started = time.time()
+    r = api_or_error("POST", f"/scenarios/{sc}/replays", {"revision": rev["revision"]})
+    if "httpStatus" in r:
+        save("replay-refused.json", r)
+        log(f"the replay was refused: {r.get('error')}")
+        return
+    rid = r["run"]["id"]
+    log(f"started replay run {rid}; no agent is running")
+    while True:
+        st = api("GET", f"/runs/{rid}/replay")["replay"]
+        cp = st.get("checkpoint")
+        if cp and cp.get("status", "waiting") == "waiting":
+            log(f"replay waits at checkpoint {cp['stepId']}: {cp.get('instruction')}; the windows are signed in; confirms it")
+            api("POST", f"/runs/{rid}/checkpoint", {"stepId": cp["stepId"], "note": "Checked the window: done.", "author": "tester"})
+        if not st["executing"]:
+            break
+        time.sleep(1)
+    save("replay-status.json", st)
+    log(f"replay finished in {time.time() - started:.0f} s: lifecycle {st['lifecycle']}, results {st['counts']}")
+    save("replay-events.json", api("GET", f"/runs/{rid}/events"))
+    cmp = api_or_error("GET", f"/runs/{rid}/compare")
+    save("comparison.json", cmp)
+    if "comparison" in cmp:
+        log("comparison with the source run: " + ", ".join(f"{c['caseId']} {c['verdict']}" + (f" ({'; '.join(c['reasons'])})" if c.get("reasons") else "") for c in cmp["comparison"]["cases"]))
+    else:
+        log(f"comparison: {cmp}")
+    rep = api_or_error("POST", f"/runs/{rid}/report", {})
+    log(f"report of the replay: {rep.get('path') or rep}")
+
+
+if SCENARIO == "replay" and finished():
+    replay_phase(state["run"])
 LOG.close()
