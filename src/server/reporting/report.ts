@@ -1,5 +1,5 @@
 import type { RunEvent } from "../../shared/events.js";
-import { countResults, type ResultCounts, type RunRecord, type TestCase } from "../../shared/run.js";
+import { countResults, type FollowUp, type ResultCounts, type RunRecord, type TestCase } from "../../shared/run.js";
 import type { Scenario } from "../../shared/scenario.js";
 import { buildReplayReport, renderReplayMarkdown, type ReplayReport } from "./replayReport.js";
 
@@ -22,6 +22,8 @@ export interface CaseReport {
   id: string;
   title: string;
   strategy?: string;
+  /** Knowledge rule IDs the case checks. */
+  rules?: string[];
   result: TestCase["result"];
   note?: string;
   retestOf?: string;
@@ -47,6 +49,8 @@ export interface DefectReport {
   /** Actual agent steps of the same case that preceded the defect, in order. */
   reproSteps: { seq: number; summary: string }[];
   source: "defect" | "assertion";
+  /** Knowledge rule IDs the defect or assertion is about. */
+  rules?: string[];
 }
 
 export interface JsonReport {
@@ -71,6 +75,8 @@ export interface JsonReport {
     outcome?: string;
     strategies: string[];
     plan: { state: string; revision: number; approvedRevision?: number };
+    /** Approved knowledge revision the run was planned with. */
+    knowledge?: { revision: string; state: string };
   };
   counts: ResultCounts;
   sessions: RunRecord["sessions"];
@@ -89,6 +95,8 @@ export interface JsonReport {
   limitations: string[];
   /** Replays only: scenario, source run, environment, steps as executed, test data, checkpoints, cleanup. */
   replay?: ReplayReport;
+  /** Recommended follow-up tests; none of them was run. */
+  followUps: FollowUp[];
 }
 
 /** Events that carry no information for a reader of the report. */
@@ -112,6 +120,7 @@ export function buildReportData(input: ReportInput): JsonReport {
       id: c.id,
       title: c.title,
       ...(c.strategy ? { strategy: c.strategy } : {}),
+      ...(c.rules?.length ? { rules: c.rules } : {}),
       result: c.result,
       ...(c.note ? { note: c.note } : {}),
       ...(c.retestOf ? { retestOf: c.retestOf } : {}),
@@ -143,6 +152,7 @@ export function buildReportData(input: ReportInput): JsonReport {
         .slice(e.caseId ? 0 : -10)
         .map((s) => ({ seq: s.seq, summary: s.summary })),
       source: e.type === "defect" ? ("defect" as const) : ("assertion" as const),
+      ...(e.rules?.length ? { rules: e.rules } : {}),
     }));
 
   const limitations: string[] = [];
@@ -182,6 +192,7 @@ export function buildReportData(input: ReportInput): JsonReport {
       ...(run.outcome ? { outcome: run.outcome } : {}),
       strategies: unique([...run.strategies, ...run.cases.flatMap((c) => (c.strategy ? [c.strategy] : []))]),
       plan: { ...run.plan },
+      ...(run.knowledge ? { knowledge: { ...run.knowledge } } : {}),
     },
     counts: countResults(run.cases),
     sessions: run.sessions,
@@ -199,6 +210,7 @@ export function buildReportData(input: ReportInput): JsonReport {
     unresolvedUncertain: run.uncertain,
     limitations,
     ...(replay ? { replay } : {}),
+    followUps: run.followUps ?? [],
   };
 }
 
@@ -219,6 +231,7 @@ export function renderMarkdown(r: JsonReport): string {
   L.push(`| Status | ${run.lifecycle}${run.control !== "RUNNING" && run.lifecycle !== "completed" ? ` (${run.control})` : ""} |`);
   L.push(`| Started / ended | ${run.startedAt} / ${run.endedAt ?? "not ended"} |`);
   if (run.outcome) L.push(`| Outcome | ${cell(run.outcome)} |`);
+  if (run.knowledge) L.push(`| Knowledge | approved revision \`${run.knowledge.revision.slice(0, 12)}\`${run.knowledge.state !== "ready" ? ` (${run.knowledge.state})` : ""} |`);
   L.push(`| Strategies | ${cell(run.strategies.join(", ") || "not recorded")} |`, "");
 
   const c = r.counts;
@@ -238,7 +251,7 @@ export function renderMarkdown(r: JsonReport): string {
     L.push("| Case ID | Title | Expected | Observed | Result | Evidence |", "|---|---|---|---|---|---|");
     for (const k of r.cases)
       L.push(
-        `| ${k.id}${k.retestOf ? ` (retest of ${k.retestOf})` : ""} | ${cell(k.title)}${k.strategy ? ` _(${cell(k.strategy)})_` : ""} | ${cell(k.expected ?? "")} | ${cell(k.observed ?? k.note ?? "")} | ${k.result}${r.sessions.length > 1 && k.sessions ? `<br>_${cell(k.sessions.join(", "))}_` : ""} | ${k.evidence.map(link).join("<br>")} |`,
+        `| ${k.id}${k.retestOf ? ` (retest of ${k.retestOf})` : ""} | ${cell(k.title)}${k.strategy ? ` _(${cell(k.strategy)})_` : ""}${k.rules ? `<br>rules: ${k.rules.join(", ")}` : ""} | ${cell(k.expected ?? "")} | ${cell(k.observed ?? k.note ?? "")} | ${k.result}${r.sessions.length > 1 && k.sessions ? `<br>_${cell(k.sessions.join(", "))}_` : ""} | ${k.evidence.map(link).join("<br>")} |`,
       );
     L.push("");
   }
@@ -274,6 +287,7 @@ export function renderMarkdown(r: JsonReport): string {
       L.push("");
     }
     L.push(`- Expected: ${inline(d.expected ?? "not recorded")}`, `- Observed: ${inline(d.observed ?? "not recorded")}`);
+    if (d.rules) L.push(`- Rules: ${d.rules.join(", ")}`);
     if (d.evidence.length) L.push(`- Evidence: ${d.evidence.map(link).join(", ")}`);
     L.push("");
   }
@@ -313,6 +327,15 @@ export function renderMarkdown(r: JsonReport): string {
   if (!r.limitations.length) L.push("None recorded.");
   for (const l of r.limitations) L.push(`- ${inline(l)}`);
   L.push("");
+
+  L.push("## Recommended Follow-up Tests", "");
+  if (!r.followUps.length) L.push("No follow-up tests are recommended.", "");
+  else {
+    L.push("These tests were not run. They do not change the results above. Run one only when a human asks.", "");
+    L.push("| Rules | Proposed test | Reason |", "|---|---|---|");
+    for (const f of r.followUps) L.push(`| ${f.rules.join(", ") || "—"} | ${cell(f.test)} | ${cell(f.reason)} |`);
+    L.push("");
+  }
   return L.join("\n");
 }
 

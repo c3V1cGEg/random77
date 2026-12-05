@@ -89,7 +89,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
   Done when: tests show the fields are stored, shown and optional.
 - [x] **T12** Skill update (`browser-testing`): consult the knowledge base before planning, use approved rules as oracles, report deviations only against approved rules, keep the run in scope, and compare equivalent components (§11). Raise the skill version.
   Done when: the skill bundle tests pass with the new version.
-- [ ] **T13** The report: a "Recommended Follow-up Tests" section at the end, with rule IDs, the proposed test and the reason. It never starts a test.
+- [x] **T13** The report: a "Recommended Follow-up Tests" section at the end, with rule IDs, the proposed test and the reason. It never starts a test.
   Done when: report tests cover the section with and without recommendations.
 
 ## M4 — Evidence selection and extraction (§7, §14.4)

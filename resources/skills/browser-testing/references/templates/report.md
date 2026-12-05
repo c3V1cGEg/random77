@@ -25,3 +25,7 @@ Coverage and limitations: [verified and untested scope]
 ## Cleanup and remaining work
 
 [Actual cleanup, limitations and follow-up. Do not invent outcomes.]
+
+## Recommended Follow-up Tests
+
+[Last section. Rule IDs, proposed test and short reason, from the results and the related approved rules. Pass them as test_run_report `followUps`. Never run them automatically.]

@@ -2,7 +2,7 @@ import path from "node:path";
 import type { EventType, NewRunEvent, RunEvent } from "../../shared/events.js";
 import { buildReportData, renderMarkdown, type JsonReport } from "../reporting/report.js";
 import type { Scenario } from "../../shared/scenario.js";
-import { countResults, type Instruction, type RunRecord, type TestCase } from "../../shared/run.js";
+import { countResults, type FollowUp, type Instruction, type RunRecord, type TestCase } from "../../shared/run.js";
 import { ID_PREFIX, newId } from "../../shared/ids.js";
 import type { Admission, OperationKind } from "../execution/index.js";
 import { GateError, RunControlGate } from "../execution/gate.js";
@@ -359,7 +359,12 @@ export class RunManager implements RunBinding {
    * Writes report.md (and optionally report.json) into the run folder from the persisted record and
    * events only; nothing is re-executed. Works for finished runs as well.
    */
-  generateReport(runId: string, opts: { json?: boolean } = {}): { path: string; jsonPath?: string; throughSeq: number; data: JsonReport } {
+  generateReport(runId: string, opts: { json?: boolean; followUps?: FollowUp[] } = {}): { path: string; jsonPath?: string; throughSeq: number; data: JsonReport } {
+    // Recommendations are only stored and reported; nothing starts them (plan 003 §11).
+    if (opts.followUps)
+      this.store.update(runId, (r) => {
+        r.followUps = opts.followUps!.map((f) => ({ rules: f.rules, test: redact(f.test), reason: redact(f.reason) }));
+      });
     const run = this.store.get(runId);
     let scenario: Scenario | undefined;
     let scenarioUnavailable: string | undefined;

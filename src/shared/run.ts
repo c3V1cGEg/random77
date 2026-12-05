@@ -106,6 +106,16 @@ export const ReplayInfoSchema = z
   .strict();
 export type ReplayInfo = z.infer<typeof ReplayInfoSchema>;
 
+/** A follow-up test the agent recommends after a run (plan 003 §11). It is never started automatically. */
+export const FollowUpSchema = z
+  .object({
+    rules: z.array(RuleIdSchema).max(20).default([]),
+    test: z.string().trim().min(1).max(500),
+    reason: z.string().trim().min(1).max(500),
+  })
+  .strict();
+export type FollowUp = z.infer<typeof FollowUpSchema>;
+
 /** Persisted run metadata (`run.json`). */
 export const RunRecordSchema = z
   .object({
@@ -140,6 +150,8 @@ export const RunRecordSchema = z
     replay: ReplayInfoSchema.optional(),
     /** The approved knowledge revision the run was planned with (full commit ID). */
     knowledge: z.object({ revision: z.string().regex(/^[0-9a-f]{40,64}$/), state: z.string().max(32) }).strict().optional(),
+    /** Recommended follow-up tests for the report; the last list given to test_run_report. */
+    followUps: z.array(FollowUpSchema).max(20).optional(),
   })
   .strict();
 export type RunRecord = z.infer<typeof RunRecordSchema>;

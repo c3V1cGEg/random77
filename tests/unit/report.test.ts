@@ -55,4 +55,41 @@ describe("report builder", () => {
     expect(md).toContain("check it — **delivered**");
     expect(md).toContain("No cleanup was recorded.");
   });
+
+  it("ends with Recommended Follow-up Tests: none recommended", () => {
+    const md = renderMarkdown(buildReportData({ run: run(), plan: "", events: [], generatedAt: new Date(0) }));
+    const at = md.indexOf("## Recommended Follow-up Tests");
+    expect(at).toBeGreaterThan(md.indexOf("### Limitations"));
+    expect(md.slice(at)).toBe("## Recommended Follow-up Tests\n\nNo follow-up tests are recommended.\n");
+    expect(buildReportData({ run: run(), plan: "", events: [] }).followUps).toEqual([]);
+  });
+
+  it("lists recommended follow-up tests with rule IDs, and rule links and the knowledge revision", () => {
+    const data = buildReportData({
+      run: run({
+        cases: [{ id: "TC-01", title: "Total", result: "FAIL", rules: ["BR-001"] }],
+        knowledge: { revision: "abcdef0123456789abcdef0123456789abcdef01", state: "ready" },
+        followUps: [
+          { rules: ["BR-001", "UX-TABLE-003"], test: "Sort the order table | by total", reason: "The total was wrong after a discount" },
+          { rules: [], test: "Retry with a second user", reason: "Not in scope" },
+        ],
+      }),
+      plan: "",
+      events: [ev(1, { type: "defect", caseId: "TC-01", summary: "Wrong total", expected: "10", actual: "12", rules: ["BR-001"] })],
+      generatedAt: new Date(0),
+    });
+    expect(data.run.knowledge?.revision).toMatch(/^abcdef/);
+    expect(data.cases[0]!.rules).toEqual(["BR-001"]);
+    expect(data.defects[0]!.rules).toEqual(["BR-001"]);
+    expect(data.followUps).toHaveLength(2);
+    const md = renderMarkdown(data);
+    expect(md).toContain("| Knowledge | approved revision `abcdef012345` |");
+    expect(md).toContain("Total<br>rules: BR-001");
+    expect(md).toContain("- Rules: BR-001");
+    const tail = md.slice(md.indexOf("## Recommended Follow-up Tests"));
+    expect(tail).toContain("These tests were not run.");
+    expect(tail).toContain("| BR-001, UX-TABLE-003 | Sort the order table \\| by total | The total was wrong after a discount |");
+    expect(tail).toContain("| — | Retry with a second user | Not in scope |");
+    expect(tail.trimEnd().split("\n").at(-1)).toMatch(/^\| — \| Retry/);
+  });
 });

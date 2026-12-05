@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { App } from "../../src/server/app.js";
 import { RunRecordSchema } from "../../src/shared/run.js";
@@ -63,6 +64,25 @@ describe("rule links in runs", () => {
     expect(asserts.map((e) => e.rules)).toEqual([["BR-001"], undefined]);
     expect(events.filter((e) => e.type === "defect").map((e) => e.rules)).toEqual([["BR-001"]]);
     for (const e of events) expect(() => RunEventSchema.parse(e)).not.toThrow();
+  });
+
+  it("write Recommended Follow-up Tests into the report and start nothing", async () => {
+    const before = { runs: app.runs.store.listRuns().length, events: app.runs.store.events(c.run).length, cases: app.runs.store.get(c.run).cases.length };
+    const r = await c.call("test_run_report", { run: c.run, followUps: [{ rules: ["BR-001"], test: "Check the total with two discounts", reason: "BR-001 failed with one discount" }] });
+    expect(r.status).toBe("OK");
+    const md = () => fs.readFileSync(r.path, "utf8");
+    expect(md()).toContain("## Recommended Follow-up Tests");
+    expect(md()).toContain("| BR-001 | Check the total with two discounts | BR-001 failed with one discount |");
+    expect(app.runs.store.get(c.run).followUps).toHaveLength(1);
+    // Nothing started: no new run, case or event other than the report itself.
+    expect(app.runs.store.listRuns().length).toBe(before.runs);
+    expect(app.runs.store.get(c.run).cases.length).toBe(before.cases);
+    expect(app.runs.store.events(c.run).slice(before.events).map((e) => e.type)).toEqual(["report.generated"]);
+    // A report without the argument keeps the stored list; an empty list clears it.
+    await c.call("test_run_report", { run: c.run });
+    expect(md()).toContain("Check the total with two discounts");
+    await c.call("test_run_report", { run: c.run, followUps: [] });
+    expect(md()).toContain("No follow-up tests are recommended.");
   });
 
   it("keep old runs valid: the fields are optional", () => {

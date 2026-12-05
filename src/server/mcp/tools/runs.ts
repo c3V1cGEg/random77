@@ -498,10 +498,18 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     server,
     "test_run_report",
     "Write report.md (optionally report.json) of a finished run from its saved timeline; nothing re-runs. Returns path and counts; do not print the report unless asked.",
-    { run: RunIdSchema, json: z.boolean().optional().describe("Also write machine-readable report.json.") },
+    {
+      run: RunIdSchema,
+      json: z.boolean().optional().describe("Also write machine-readable report.json."),
+      followUps: z
+        .array(z.object({ rules: z.array(RuleIdSchema).max(20).optional(), test: z.string().min(1).max(500), reason: z.string().min(1).max(500) }).strict())
+        .max(20)
+        .optional()
+        .describe("Recommended Follow-up Tests (not run); replaces the stored list"),
+    },
     async (a): Promise<ToolResult> => {
       requireRun(deps, a.run);
-      const r = runs.generateReport(a.run, { json: a.json });
+      const r = runs.generateReport(a.run, { json: a.json, ...(a.followUps ? { followUps: a.followUps.map((f) => ({ rules: f.rules ?? [], test: f.test, reason: f.reason })) } : {}) });
       const dir = runs.store.runDir(a.run);
       return {
         status: "OK",
