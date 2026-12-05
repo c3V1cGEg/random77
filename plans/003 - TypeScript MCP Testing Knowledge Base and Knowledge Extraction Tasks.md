@@ -72,7 +72,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## M2 — Index and validation (§10, §13, §14.2)
 
-- [ ] **T06** The validator: required metadata, unique IDs, resolvable references, `exception_to` with a reason, list depth of at most two, allowed paths, relative asset links, no symlinks or path traversal. Warnings for excessive length, non-preferred glossary terms and conflicting definitions.
+- [x] **T06** The validator: required metadata, unique IDs, resolvable references, `exception_to` with a reason, list depth of at most two, allowed paths, relative asset links, no symlinks or path traversal. Warnings for excessive length, non-preferred glossary terms and conflicting definitions.
   Done when: unit tests cover each error and warning on fixtures.
 - [ ] **T07** The deterministic JSON index: ID → path and anchor, title, kind, scope, tags, forward and reverse relations. The same input produces the same bytes.
   Done when: tests show reproducible output and correct reverse relations, and that a reference still resolves after its target file moves.

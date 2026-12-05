@@ -62,7 +62,14 @@ The approved knowledge is the tree of `<remote>/<defaultBranch>` after `git fetc
 
 ## KD6 — Validation and index
 
-One validator serves the server, the CLI and the knowledge repository's CI. It checks the rules of KD3 and KD4, reference resolution, list depth (at most two levels), allowed paths (`applications/`, `glossary.md`, `retired-ids.yaml`, `README.md`, `CONTRIBUTING.md`, `schemas/`, `tooling/`), relative asset links, and no symlinks.
+One validator serves the server, the CLI and the knowledge repository's CI. It checks the rules of KD3 and KD4, reference resolution, list depth (at most two levels), allowed paths, relative links and asset links, and no symlinks or special files.
+
+Allowed paths:
+- at the root: `README.md`, `CONTRIBUTING.md`, `glossary.md`, `retired-ids.yaml`, `.gitignore`, `.gitattributes`, `.editorconfig`, `.gitlab-ci.yml`;
+- the folders `schemas/`, `tooling/`, `.github/`, `.gitlab/`;
+- `applications/<application>/`: Markdown files, and any file in `assets/`. Every Markdown file except `README.md` is a rule.
+
+Errors fail the validation. Warnings are for the reviewer: a rule longer than 250 words, a glossary alias in a rule, the same term with different definitions, an alias that is also a preferred term, an image without alt text, and a missing glossary.
 
 The index is JSON, generated from one revision and stored in the server's data folder (`<dataDir>/knowledge/index-<commit>.json`). It is not committed. The same revision gives the same bytes.
 

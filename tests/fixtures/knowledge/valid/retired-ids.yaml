@@ -1,0 +1,3 @@
+- id: BR-000
+  replacedBy: BR-001
+  reason: Merged into BR-001.
