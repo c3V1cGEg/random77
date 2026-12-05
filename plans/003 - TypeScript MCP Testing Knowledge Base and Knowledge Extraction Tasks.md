@@ -67,7 +67,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
   Done when: unit tests cover valid documents and each rejection.
 - [x] **T04** Bootstrap templates in `resources/knowledge-bootstrap/`: `README.md`, `CONTRIBUTING.md` (the writing protocol of §5 and the PR workflow of §8), an empty `glossary.md`, `schemas/`, and `tooling/` with the validation entry point. Zero application rules. Examples are marked as illustrative and kept outside `applications/`.
   Done when: the templates pass their own validation (T06).
-- [ ] **T05** Bootstrap of an existing clone: create only the missing files, never overwrite, never commit. It runs only after explicit user authorization and only on a non-default branch. If the remote has no default branch, stop and tell the user that a maintainer must create the baseline (§4). The user reviews and commits the new files.
+- [x] **T05** Bootstrap of an existing clone: create only the missing files, never overwrite, never commit. It runs only after explicit user authorization and only on a non-default branch. If the remote has no default branch, stop and tell the user that a maintainer must create the baseline (§4). The user reviews and commits the new files.
   Done when: tests show that bootstrap is idempotent, that it keeps existing files and history, and that it refuses without authorization.
 
 ## M2 — Index and validation (§10, §13, §14.2)
