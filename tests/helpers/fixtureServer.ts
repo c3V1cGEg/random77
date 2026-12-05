@@ -11,10 +11,35 @@ export interface FixtureServer {
   close(): Promise<void>;
 }
 
-/** Static fixture application with a few dynamic endpoints for failure and login simulation. */
+/**
+ * Static fixture application with a few dynamic endpoints for failure and login simulation, and an
+ * approval workflow (`/approval/*.html` over `/api/requests`) whose state is kept on the server, so
+ * sessions with separate profiles see the same requests.
+ */
 export async function startFixtureServer(): Promise<FixtureServer> {
+  const requests: { id: string; title: string; amount: number; status: "pending" | "approved" }[] = [];
+  const json = (res: http.ServerResponse, code: number, body: unknown) => {
+    res.writeHead(code, { "content-type": "application/json" });
+    res.end(JSON.stringify(body));
+  };
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url ?? "/", "http://localhost");
+    if (u.pathname === "/api/requests" && req.method === "POST") {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      const b = JSON.parse(body || "{}") as { title?: string; amount?: number };
+      const q = { id: `REQ-${1001 + requests.length}`, title: String(b.title ?? "").slice(0, 200), amount: Number(b.amount ?? 0), status: "pending" as const };
+      requests.push(q);
+      return json(res, 201, q);
+    }
+    if (u.pathname === "/api/requests") return json(res, 200, requests);
+    const m = /^\/api\/requests\/([A-Z]+-\d+)(\/approve)?$/.exec(u.pathname);
+    if (m) {
+      const q = requests.find((x) => x.id === m[1]);
+      if (!q) return json(res, 404, { error: "not found" });
+      if (m[2] && req.method === "POST") q.status = "approved";
+      return json(res, 200, q);
+    }
     if (u.pathname === "/api/fail") {
       res.writeHead(500, { "content-type": "application/json" });
       res.end('{"error":"boom"}');

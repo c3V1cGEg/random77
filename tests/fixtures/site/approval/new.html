@@ -1,0 +1,18 @@
+<!doctype html><html><head><meta charset="utf-8"><title>New request</title></head>
+<body><h1>New request</h1>
+<form id="f">
+  <label>Title <input name="title" required></label>
+  <label>Amount <input name="amount" type="number" required></label>
+  <button type="submit">Submit request</button>
+</form>
+<p data-testid="created" role="status"></p>
+<script>
+document.getElementById("f").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const r = await fetch("/api/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: fd.get("title"), amount: Number(fd.get("amount")) }) });
+  const j = await r.json();
+  document.querySelector("[data-testid=created]").textContent = `Request ${j.id} created`;
+});
+</script>
+</body></html>

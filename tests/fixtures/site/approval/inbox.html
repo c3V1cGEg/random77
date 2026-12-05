@@ -1,0 +1,25 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Approval inbox</title></head>
+<body><h1>Approval inbox</h1>
+<table><thead><tr><th>Request</th><th>Title</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<script>
+async function load() {
+  const list = await (await fetch("/api/requests")).json();
+  const tb = document.getElementById("rows");
+  tb.textContent = "";
+  for (const q of list) {
+    const tr = document.createElement("tr");
+    for (const v of [q.id, q.title, q.status]) { const td = document.createElement("td"); td.textContent = v; tr.append(td); }
+    const td = document.createElement("td");
+    if (q.status === "pending") {
+      const b = document.createElement("button");
+      b.textContent = "Approve";
+      b.onclick = async () => { await fetch(`/api/requests/${q.id}/approve`, { method: "POST" }); load(); };
+      td.append(b);
+    }
+    tr.append(td);
+    tb.append(tr);
+  }
+}
+load();
+</script>
+</body></html>

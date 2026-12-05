@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Request</title></head>
+<body><h1 data-testid="id"></h1><p>Status: <span data-testid="status">loading</span></p>
+<script>
+const id = new URLSearchParams(location.search).get("id");
+fetch(`/api/requests/${encodeURIComponent(id)}`).then(async (r) => {
+  document.querySelector("[data-testid=id]").textContent = id;
+  document.querySelector("[data-testid=status]").textContent = r.ok ? (await r.json()).status : "not found";
+});
+</script>
+</body></html>

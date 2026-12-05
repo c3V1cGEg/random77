@@ -88,7 +88,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
 
 ## M4 — Multi-session, checkpoints, run control, recovery (§6, §7, §11.4)
 
-- [ ] **T16** Multi-session replay: sessions opened per role mapping, steps routed to their session, variables shared explicitly. The requester creates a record, the approver finds it by the captured ID, the requester checks its status.
+- [x] **T16** Multi-session replay: sessions opened per role mapping, steps routed to their session, variables shared explicitly. The requester creates a record, the approver finds it by the captured ID, the requester checks its status.
   Done when: an integration test with the approval fixture passes; events are attributed to the right session.
 - [ ] **T17** `CheckpointManager`: the replay stops at each checkpoint with its original instructions, keeps the browsers open, and continues only after the human confirms with a note. Before continuing: refs invalidated, fresh snapshot, role and postconditions checked, new variables captured; the intervention is recorded in the new run.
   Done when: tests cover a checkpoint passed, a failed postcondition, and a new variable supplied at a checkpoint.
