@@ -71,7 +71,7 @@ Allowed paths:
 
 Errors fail the validation. Warnings are for the reviewer: a rule longer than 250 words, a glossary alias in a rule, the same term with different definitions, an alias that is also a preferred term, an image without alt text, and a missing glossary.
 
-The index is JSON, generated from one revision and stored in the server's data folder (`<dataDir>/knowledge/index-<commit>.json`). It is not committed. The same revision gives the same bytes.
+The index maps each ID to its file path, title, application, kind, scope, tags, a short summary, and the forward and reverse relations. It also lists the glossary terms and the unresolved references. A file holds one rule, so the index has no anchors. The index is JSON, generated from one revision and stored in the server's data folder (`<dataDir>/knowledge/index-<commit>.json`). It is not committed. The same revision gives the same bytes.
 
 ## KD7 — Writing changes
 

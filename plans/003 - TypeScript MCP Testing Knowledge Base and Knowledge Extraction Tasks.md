@@ -74,7 +74,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 - [x] **T06** The validator: required metadata, unique IDs, resolvable references, `exception_to` with a reason, list depth of at most two, allowed paths, relative asset links, no symlinks or path traversal. Warnings for excessive length, non-preferred glossary terms and conflicting definitions.
   Done when: unit tests cover each error and warning on fixtures.
-- [ ] **T07** The deterministic JSON index: ID → path and anchor, title, kind, scope, tags, forward and reverse relations. The same input produces the same bytes.
+- [x] **T07** The deterministic JSON index: ID → path and anchor, title, kind, scope, tags, forward and reverse relations. The same input produces the same bytes.
   Done when: tests show reproducible output and correct reverse relations, and that a reference still resolves after its target file moves.
 - [ ] **T08** The Git read layer (`src/server/knowledge/git.ts`): verify the remote and the default branch, fetch, resolve the approved revision, and read files at that revision without a checkout. Allowed subcommands only, no shell.
   Done when: tests on fake repositories show that a dirty working tree and unmerged branches are never read, and that a failed fetch is reported instead of a silently stale revision.
