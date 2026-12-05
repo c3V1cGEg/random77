@@ -3,6 +3,7 @@ import { z } from "zod";
 /** Short, stable, prefixed identifiers. Prefixes keep ID kinds visually distinct in compact responses. */
 export const ID_PREFIX = {
   suite: "s",
+  scenario: "sc",
   run: "r",
   case: "c",
   step: "st",
@@ -17,6 +18,7 @@ const generated = (prefix: string) => z.string().regex(new RegExp(`^${prefix}_[a
 
 export const SuiteIdSchema = generated(ID_PREFIX.suite);
 export const RunIdSchema = generated(ID_PREFIX.run);
+export const ScenarioIdSchema = generated(ID_PREFIX.scenario);
 export const DialogIdSchema = generated(ID_PREFIX.dialog);
 export const OperationIdSchema = generated(ID_PREFIX.operation);
 export const InstructionIdSchema = generated(ID_PREFIX.instruction);
