@@ -144,7 +144,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 - [x] **T56** Security review and tests: loopback-only binding, Host/Origin/DNS-rebinding, CSRF, unauthorized MCP client, artifact path confinement, redaction in logs/reports, no secrets over HTTP, page content treated as untrusted.
 - [x] **T57** Optional Playwright traces and video recording per run (configurable, stored in run artifacts).
 - [ ] **T58** Cross-platform verification on Windows and macOS (persistence, recovery, run control).
-- [ ] **T59** Complete documentation: README (install, start/stop, connect agent, config, troubleshooting), decisions, assumptions, unresolved dependencies, corporate approval requirements.
+- [x] **T59** Complete documentation: README (install, start/stop, connect agent, config, troubleshooting), decisions, assumptions, unresolved dependencies, corporate approval requirements.
 - [ ] **T60** Acceptance checklist: walk every §12 criterion (core and multi-session), record evidence for each, list anything not met.
 
 ## M9 — Corporate deployment preparation (later; §3, §8)

@@ -19,7 +19,21 @@ async function main(): Promise<void> {
     throw e;
   }
   const app = new App({ config, ...defaultDirs(PACKAGE_ROOT) });
-  await app.start();
+  try {
+    await app.start();
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "EADDRINUSE" || code === "EACCES") {
+      process.stderr.write(
+        code === "EADDRINUSE"
+          ? `port ${config.server.port} on ${config.server.host} is already in use: is the application already running? Otherwise set server.port in the configuration (and the URL in .mcp.json).\n`
+          : `not allowed to listen on ${config.server.host}:${config.server.port}; choose a port above 1024 in server.port.\n`,
+      );
+      await app.shutdown().catch(() => {});
+      process.exit(2);
+    }
+    throw e;
+  }
   // Concise startup output; diagnostics go to STDERR (§9).
   process.stdout.write(`Browser testing UI:  ${app.url}\nMCP endpoint:        ${app.mcpUrl}\nMCP token file:      ${app.mcpTokenFile}\nPress Ctrl+C to shut down (closes all browser sessions).\n`);
   let signals = 0;

@@ -30,7 +30,15 @@ MCP token file:      <dataDir>/mcp-token
 
 The application listens on loopback only. It keeps running on its own: connecting or disconnecting an agent never starts or stops it, and never closes the browsers.
 
-Configuration is read from `browser-testing.config.json`, from `--config`, or from the `BROWSER_TESTING_CONFIG` env var. See `docs/decisions.md` (D4) for the defaults.
+Configuration is read from `--config`, from the `BROWSER_TESTING_CONFIG` env var, or from `browser-testing.config.json` in the current directory. Without a file the defaults apply. Every key is described in `docs/configuration.md`; the main ones:
+
+```json
+{
+  "profiles": [{ "id": "requester", "role": "Requester" }, { "id": "approver", "role": "Approver" }],
+  "policy": { "allowedDomains": ["localhost", "test.app.example"], "productionDomains": ["app.example"] },
+  "evidence": { "traces": false, "video": false }
+}
+```
 
 ## Connect Claude Code
 
@@ -60,6 +68,10 @@ Quit Claude Code or disable the server in `/mcp`. Runs, browser sessions and the
 
 Press Ctrl+C, or send SIGTERM. Shutdown rejects new work and lets in-flight operations settle (bounded). It then closes every Chrome session, releases the profile locks and stops the HTTP server. Pressing Ctrl+C a second time forces the exit.
 
+## Troubleshooting
+
+`docs/troubleshooting.md` covers start-up errors, connecting Claude Code, browser sessions, and the codes the agent reports (`BLOCKED`, `UNCERTAIN`, `DIALOG_PENDING` and others).
+
 ## Set up a project for testing
 
 - `resources/templates/CLAUDE.md` — template for the tested project's `CLAUDE.md`: environments, authentication, roles and sessions, business rules, test data, permitted operations, evidence rules.
@@ -68,6 +80,13 @@ Press Ctrl+C, or send SIGTERM. Shutdown rejects new work and lets in-flight oper
 - `docs/execution-workflow.md` — from task to report: plan approval, human controls, results, reconnecting.
 - `docs/example-prompts.md` — example testing prompts.
 - `docs/skill-installation.md` — how the agent installs and updates the browser-testing skill.
+
+## Reference
+
+- `docs/configuration.md` — every configuration key, with defaults.
+- `docs/security.md` — security boundaries, how they are enforced, and their tests.
+- `docs/decisions.md` — technical decisions, including recovery, dialogs, traces and video.
+- `docs/deployment.md` — assumptions, open items, dependencies and what a corporate environment has to approve.
 
 ## Development
 
