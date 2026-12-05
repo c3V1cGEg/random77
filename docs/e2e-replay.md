@@ -7,10 +7,11 @@ This run checks the replay engine against a real agent:
 
 The other real-client runs are described in `docs/e2e-validation.md` (single session) and `docs/e2e-multi-user.md` (two users, restart).
 
+> Recorded on 2026-12-04/05 with a script that drove Claude Code and played the human. That script has been removed: agent runs are done by a person (`docs/manual-testing.md`). The results below are kept as a record and as test fixtures.
+
 ## Setup
 
-- **Script:** `SCENARIO=replay PYTHON=<python with Xlib> xvfb-run -a -s "-screen 0 1600x1000x24" examples/e2e/run.sh <work>`.
-- **Agent:** Claude Code 2.1.332, `claude -p` with one process per turn. The skill is installed into the project by `npx browser-testing install-skill`.
+- **Agent:** Claude Code 2.1.332, one process per turn. The skill is installed into the project by `npx browser-testing install-skill`.
 - **Application under test:** `examples/e2e/demo-app.mjs` with the approval workflow from the multi-user run. Orders created by `requester` start as "Pending approval"; only `approver` can approve them.
 - **Profiles:** `requester` and `approver`, `maxSessions: 2`.
 - **Prompt and project rules:** `examples/e2e/replay/prompt.md` and `examples/e2e/replay/project-CLAUDE.md`. There is one case, TC-01:
@@ -18,7 +19,7 @@ The other real-client runs are described in `docs/e2e-validation.md` (single ses
   2. the approver approves it, found by its new ID;
   3. the requester sees "Approved".
   The rules ask for generated item names, a captured order ID and semantic targets ("Recording for replay").
-- **Scripted human (`examples/e2e/human.py`):**
+- **Scripted human (removed since):**
   - During the agent's run, it approves the plan in the UI and signs in each window that shows the login page.
   - It puts each profile's window in its own half of the screen first, and types only after checking that the keyboard focus is in that window.
   - Afterwards, in the replay phase, it acts as the person who records and replays the run, through the same HTTP API the UI uses:
@@ -42,9 +43,9 @@ The other real-client runs are described in `docs/e2e-validation.md` (single ses
 
 ## Findings
 
-1. **The recorder flags a recorded ID used inside a target** (`VALUE_IN_TARGET`). This happened in every attempt, so reviewing a draft is not a formality. The script fixes the pattern it understands (a row named by the ID, checked for a status text). A person would make the same edit on the scenario page.
+1. **The recorder flags a recorded ID used inside a target** (`VALUE_IN_TARGET`). This happened in every attempt, so reviewing a draft is not a formality. The harness fixed the pattern it understood (a row named by the ID, checked for a status text). A person would make the same edit on the scenario page.
 2. **A check against a generated value.** In an earlier attempt, the agent asserted that the order's row contains the item name it had generated. The recorder kept that name as a literal, so a replay would compare with the old name. **Fixed:** the recorder now adds a step that reads a generated value back from its field, and later steps compare with that variable. The readback is dropped when nothing uses it (`tests/unit/scenarioRecorder.test.ts`).
-3. **Harness:** in an earlier attempt, the scripted human typed the requester's credentials into the approver window. Without a window manager, a click meant for one Chrome window landed in the other. The agent saw "Signed in as requester" in the approver window and refused to act as the wrong user: it blocked the case and did not approve. **Fixed** in `human.py` (separate window positions, and a focus check before typing).
+3. **Harness:** in an earlier attempt, the scripted human typed the requester's credentials into the approver window. Without a window manager, a click meant for one Chrome window landed in the other. The agent saw "Signed in as requester" in the approver window and refused to act as the wrong user: it blocked the case and did not approve. Fixed in the harness at the time (separate window positions, and a focus check before typing).
 4. **The comparison does not claim regressions or fixes after a reviewer changes checks.** That is intended (R7). A replay of the same revision is comparable with this one.
 
 ## Not covered by this run

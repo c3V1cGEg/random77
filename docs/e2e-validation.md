@@ -1,6 +1,8 @@
 # End-to-end validation with real Claude Code (single session)
 
-This is a full run with a real Claude Code client (2.1.332, `claude -p`) against the browser-testing server. A scripted human plays the tester. They approve the plan in the UI, sign in by typing into the visible browser window, and pause and resume the run from the UI. Everything is in `examples/e2e/`, and the sanitized artifacts of the recorded run are in `examples/e2e/results/`.
+This is a full run with a real Claude Code client (2.1.332, one process per turn) against the browser-testing server. A scripted human played the tester. They approve the plan in the UI, sign in by typing into the visible browser window, and pause and resume the run from the UI. Everything is in `examples/e2e/`, and the sanitized artifacts of the recorded run are in `examples/e2e/results/`.
+
+> Recorded on 2026-12-04/05 with a script that drove Claude Code and played the human. That script has been removed: agent runs are done by a person (`docs/manual-testing.md`). The results below are kept as a record and as test fixtures.
 
 ## Setup
 
@@ -8,15 +10,8 @@ This is a full run with a real Claude Code client (2.1.332, `claude -p`) against
 |---|---|
 | `demo-app.mjs` | "Demo Orders": login form, order list with "Cancel" buttons that open a `confirm()` dialog, and a new-order form. It contains a deliberate defect: quantity 100 is accepted (the rule is 1–99). |
 | `project-CLAUDE.md`, `prompt.md` | The project instructions (filled-in template from `resources/templates/CLAUDE.md`) and the request: acceptance criteria with boundaries 0, 1, 99, 100 and the cancel confirmation. |
-| `run.sh` | Builds a temp project, starts the demo app and the server, writes the MCP config and installs the skill (`get_testing_skill` bundle + reference installer), then runs the human. |
-| `human.py` | The scripted human. It drives Claude Code turn by turn. In parallel it watches the run through the UI API: it approves plan revisions, signs in when the visible window shows the login page, and pauses the run once actions have started, then adds a note and resumes. |
 
-To run it you need Xvfb, Claude Code logged in, and a Python with `python-xlib` for the X input events:
-
-```sh
-npm run build
-PYTHON=/path/to/python xvfb-run -a -s "-screen 0 1600x1000x24" examples/e2e/run.sh /tmp/e2e-work
-```
+To repeat it, follow `docs/manual-testing.md`.
 
 ## What happened (recorded run, `results/human-log.md`)
 
@@ -28,7 +23,7 @@ PYTHON=/path/to/python xvfb-run -a -s "-screen 0 1600x1000x24" examples/e2e/run.
 6. **Finish and report:** 6 passed and 1 failed. TC-05 found the planted defect: quantity 100 was accepted and created ORD-1007. The report (`results/run/report.md`) gives the steps to reproduce, the failed assertions, the agent's defect entry with a screenshot, the leftover test data and the control transitions.
 7. **Skill:** it was installed from the server's bundle (`results/skill-install.json`, `browser-testing@1.0.0+156bc8a32572`), and Claude Code loaded it as the `browser-testing` skill.
 
-Each `claude -p` turn is a new process, so it is also a new MCP session. A Claude Code process that exits drops its connections without sending a session DELETE. Before the fix below, every new turn found the run still attached to the previous process and got `ATTACHED_ELSEWHERE`. The agent then (correctly) asked before taking over.
+Each turn was a new Claude Code process, so it is also a new MCP session. A Claude Code process that exits drops its connections without sending a session DELETE. Before the fix below, every new turn found the run still attached to the previous process and got `ATTACHED_ELSEWHERE`. The agent then (correctly) asked before taking over.
 
 ## Instruction from the tester (second recorded run)
 

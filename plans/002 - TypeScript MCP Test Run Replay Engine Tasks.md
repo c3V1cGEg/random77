@@ -9,6 +9,7 @@ When implementing these tasks, after finishing **each** task:
 1. Mark the task done in this file right away (`- [ ]` → `- [x]`).
 2. Commit the task's changes together with this file update in one commit. The commit message describes the change; it must not contain task IDs (T01, T02, …) or any Claude/AI attribution lines.
 3. Push the commit to the repository (`origin`) before starting the next task.
+4. Never start Claude Code or another agent (`claude -p`, an agent harness, a script that runs one) to verify a task: each run uses the user's usage budget. A check that needs a real Claude Code client is a manual step for a person (`docs/manual-testing.md`); say what to check and leave it to them.
 
 Do not batch several tasks into one commit, and do not mark a task done until its "Done when" is verified (type-check, build and the relevant tests run).
 
@@ -26,7 +27,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
 - Semantic targets: role+name, label, testId, text, placeholder, with `AMBIGUOUS_TARGET` instead of a guessed first match (`src/server/browser/locators.ts`).
 - `browser_assert` with explicit checks (text, value, count, url, title, dialog, …) and `browser_wait_for`.
 - Redaction (`src/server/security`), domain, production and destructive-action policy.
-- Recorded real-client runs to use as test fixtures: `examples/e2e/results/run`, `examples/e2e/results-multi/run`.
+- Recorded real-client runs (kept as a record; agent runs are manual from now on) to use as test fixtures: `examples/e2e/results/run`, `examples/e2e/results-multi/run`.
 
 **Gaps that replay needs**
 
@@ -109,7 +110,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
   Done when: report tests pass; source artifacts are unchanged.
 - [x] **T24** Security for replay: refuses prohibited URLs, unauthorized roles, invalid operations, unsafe paths and secrets in scenario files; scenario text and notes are data, never code. Extend `docs/security.md`.
   Done when: a security test suite like `security-e2e.test.ts` passes for replay.
-- [x] **T25** Documentation and acceptance: `docs/replay.md` (recording guidance, scenario format, running a replay, limits), an acceptance checklist for §12 with evidence, and a real-client run: Claude Code records the approval workflow, a scenario is created and approved, and it is replayed without an LLM.
+- [x] **T25** Documentation and acceptance: `docs/replay.md` (recording guidance, scenario format, running a replay, limits), an acceptance checklist for §12 with evidence, and a manual real-client check run by a person (`docs/manual-testing.md`): Claude Code records the approval workflow, a scenario is created and approved, and it is replayed without an LLM.
   Done when: documents committed; the checklist lists anything not met.
 
 ## M6 — Later

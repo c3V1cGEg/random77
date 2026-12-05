@@ -9,6 +9,7 @@ When implementing these tasks, after finishing **each** task:
 1. Mark the task done in this file right away (`- [ ]` → `- [x]`).
 2. Commit the task's changes together with this file update in one commit. The commit message describes the change (e.g. `Serialized browser operation scheduler`); it must not contain task IDs (T01, T02, …) or any Claude/AI attribution lines.
 3. Push the commit to the repository (`origin`) before starting the next task.
+4. Never start Claude Code or another agent (`claude -p`, an agent harness, a script that runs one) to verify a task: each run uses the user's usage budget. A check that needs a real Claude Code client is a manual step for a person (`docs/manual-testing.md`); say what to check and leave it to them.
 
 Do not batch several tasks into one commit, and do not mark a task done until its "Done when" is actually verified (build, type-check and the relevant tests executed — §13).
 
@@ -74,7 +75,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 - [x] **T23** Structured error model and compact response policy across all tools: status, essential result, state changes, actionable error; no echoed inputs, full snapshots or long logs.
   Done when: contract tests assert response shapes for success, blocked and error cases.
 - [x] **T24** `.mcp.json` pointing to the running local HTTP endpoint (no spawn), plus README section: start app, connect agent, disconnect, stop app.
-  Done when: a real Claude Code client lists the tools and drives one navigate + snapshot.
+  Done when: a person connects Claude Code, which lists the tools and drives one navigate + snapshot (manual check).
 
 ## M4 — JavaScript dialogs (§5, §6)
 
@@ -111,12 +112,12 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
   Done when: every manifest file exists and tool names match the server.
 - [x] **T39** `get_testing_skill(mode)`: `bundle` (bootstrap instructions, version, bundle ID, manifest with byte lengths + SHA-256 from actual bytes, unique BEGIN/END FILE markers, completion marker) and `version` modes; explicit failure instead of silent truncation; verify size limits in Claude Code.
   Done when: bundle round-trips byte-exact through a reference parser.
-  Note: the 1.0.0 bundle is 38.8 KB (≈10k tokens), below Claude Code's default 25k-token MCP output limit; confirming it in a real Claude Code client is part of T40/T42.
+  Note: the 1.0.0 bundle is 38.8 KB (≈10k tokens), below Claude Code's default 25k-token MCP output limit; confirming it in a real Claude Code client is a manual check (`docs/manual-testing.md`).
 - [x] **T40** Skill install/update validation: test initial install into `.claude/skills/browser-testing`, same-version no-op, upgrade, truncated/invalid bundle rejection, path/traversal/duplicate rejection, preservation of locally modified files, rollback; Claude Code recognizes the installed skill.
   Done when: all scenarios executed and documented.
 - [x] **T41** Layer 3 templates and docs: `CLAUDE.md` template and example environment config (URLs, environments, auth procedure, roles/profiles, business rules, test data, allowed domains, permitted/prohibited operations, evidence rules); example testing prompts; authentication and execution workflow docs.
   Done when: templates validate against the config schema.
-- [x] **T42** Single-session end-to-end validation with real Claude Code: manual login in a visible Chrome, agent plans, gets approval, tests step by step, handles a dialog, records evidence, pauses/resumes, finishes, generates report.
+- [x] **T42** Single-session end-to-end validation with real Claude Code, run by a person (`docs/manual-testing.md`): manual login in a visible Chrome, agent plans, gets approval, tests step by step, handles a dialog, records evidence, pauses/resumes, finishes, generates report.
   Done when: run artifacts committed as an example (sanitized) and results documented.
 - [x] **T43** Token-efficiency measurement: measure UTF-8 request/response bytes and estimated tokens per call and per run for representative workflows; document results and remove unnecessary repeated content.
   Done when: measurement report in `docs/` and identified reductions applied.

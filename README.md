@@ -97,7 +97,7 @@ npm test               # unit + integration (integration needs a display; use np
 npm run dev
 ```
 
-End-to-end validation with a real Claude Code client (scripts in `examples/e2e/`):
+End-to-end validation with a real Claude Code client, done by a person (`docs/manual-testing.md`, material in `examples/e2e/`). Earlier recorded runs:
 
 - `docs/e2e-validation.md` — one session, one user.
 - `docs/e2e-multi-user.md` — two users in two windows (requester and approver), with a restart of the testing application during the run.

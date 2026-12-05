@@ -44,8 +44,8 @@ is what the tests exercise.
 ### Client recognition
 
 Installed the 1.0.0 bundle (`browser-testing@1.0.0+156bc8a32572`) with the reference installer into
-an empty project, then ran `claude -p "List the names of all skills available to you…"` in that
-project: `browser-testing` was listed. The same prompt in an empty project without the install did
+an empty project, then asked Claude Code in that project to list the skills available to it:
+`browser-testing` was listed. The same prompt in an empty project without the install did
 not list it. No reload was needed for a new session.
 
 ## Not verified here

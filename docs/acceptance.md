@@ -11,7 +11,7 @@ Validation environment: Linux (WSL2), Node.js 24, Playwright 1.65.2, Chrome for 
 | # | Criterion | Status | Evidence |
 |---|---|---|---|
 | 1 | One TypeScript project installs reproducibly, type-checks, builds and runs the MCP server and the React UI as one local application. | Met | `package-lock.json` and `npm ci`; `npm run typecheck`, `npm run build` (server with `tsc`, UI with Vite into `dist/ui`); `npm start` serves `/mcp`, `/api` and the UI on one port. `tests/unit/skeleton.test.ts`, `tests/integration/http-security.test.ts`. |
-| 2 | Closing Claude Code leaves the server, the UI, open Chrome sessions and run history in place. Only an explicit shutdown cleans up. | Met | In both real-client runs every turn was a new `claude -p` process. The server, the browser windows and the run stayed in place between turns. `mcp-endpoint.test.ts` ("survives client disconnect/reconnect"), `mcp-disconnect.test.ts`, `session-cleanup.test.ts` (shutdown leaves no Chrome processes or locks). |
+| 2 | Closing Claude Code leaves the server, the UI, open Chrome sessions and run history in place. Only an explicit shutdown cleans up. | Met | In both real-client runs every turn was a new Claude Code process. The server, the browser windows and the run stayed in place between turns. `mcp-endpoint.test.ts` ("survives client disconnect/reconnect"), `mcp-disconnect.test.ts`, `session-cleanup.test.ts` (shutdown leaves no Chrome processes or locks). |
 | 3 | Claude Code connects over local Streamable HTTP to the already running server. | Met | `.mcp.json` with `type: "http"`; real-client runs; `mcp-endpoint.test.ts`. |
 | 4 | A new client lists unfinished runs, selects one by ID, gets compact context, reconciles, and continues without repeating completed steps. | Met | `run-restart.test.ts` ("resumes a selected unfinished run after restart without duplicating completed steps"); `run-tools.test.ts` (attach and detach); the multi-user real-client run continued after a restart of the application (`docs/e2e-multi-user.md`). |
 | 5 | At most one agent and one run execute at a time. | Met | `run-attachment.test.ts` ("executes at most one run", "replaces an agent only by explicit takeover and rejects the stale agent"). |
@@ -68,9 +68,9 @@ Evidence for the replay engine: the tests under `tests/` and the real-client rep
 ## Not met or not yet verified
 
 1. **Window focus on real Windows and macOS computers** (M7). Needs those computers; run `examples/focus-check/focus-check.mjs` and record the results in `docs/window-focus.md`.
-2. **Persistence, recovery and run control on Windows and macOS.** All tests ran on Linux. Run the test suite and the two end-to-end scenarios there.
+2. **Persistence, recovery and run control on Windows and macOS.** All tests ran on Linux. Run the test suite there, and the manual scenarios of `docs/manual-testing.md`.
 3. **Google Chrome itself** (`channel: "chrome"`) rather than Chrome for Testing (7, M1).
 4. **A real identity provider with SSO and MFA** (8, M1).
 5. **Corporate registry, proxy and approvals:** not part of this validation by design (24); listed in `docs/deployment.md`.
 6. **Replay on Windows and macOS** (R9), with the rest of plan 002's cross-platform check (T27).
-7. **Adaptive replay with a real Claude Code session.** Repairs (plan 002 §7) are implemented and tested through MCP and the UI API (`replay-repair.test.ts`): a missing button is repaired, approved as a new revision and replays again. A real-client run in which Claude Code proposes the repair has not been made yet.
+7. **Adaptive replay with a real Claude Code session.** Repairs (plan 002 §7) are implemented and tested through MCP and the UI API (`replay-repair.test.ts`): a missing button is repaired, approved as a new revision and replays again. A manual check in which Claude Code proposes the repair has not been made yet (`docs/manual-testing.md`, section 4).

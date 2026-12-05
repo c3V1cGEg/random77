@@ -2,10 +2,11 @@
 
 This run checks the multi-session features with a real agent: two visible Chrome windows signed in manually as different users, one workflow handed between them, and a graceful restart of the testing application in the middle of a case. The single-session run is described in `docs/e2e-validation.md`.
 
+> Recorded on 2026-12-04/05 with a script that drove Claude Code and played the human. That script has been removed: agent runs are done by a person (`docs/manual-testing.md`). The results below are kept as a record and as test fixtures.
+
 ## Setup
 
-- **Script:** `SCENARIO=multi PYTHON=<python with Xlib> xvfb-run -a -s "-screen 0 1600x1000x24" examples/e2e/run.sh <work>`.
-- **Agent:** Claude Code 2.1.332, `claude -p` with one process per turn, the skill installed into the project by `npx browser-testing install-skill`.
+- **Agent:** Claude Code 2.1.332, one process per turn, the skill installed into the project by `npx browser-testing install-skill`.
 - **Application under test:** `examples/e2e/demo-app.mjs`, with an approval workflow:
   - orders created by `requester` start as "Pending approval";
   - only `approver` sees Approve and Reject; Reject asks for a reason with `prompt()`;
@@ -13,7 +14,7 @@ This run checks the multi-session features with a real agent: two visible Chrome
   - **Planted defect:** an empty rejection reason is accepted, and the order shows "Rejected (reason: —)".
 - **Profiles:** `requester` (`reopenAfterRestart: true`) and `approver` (not reopened). `maxSessions: 2`.
 - **Prompt and project rules:** `examples/e2e/multi/prompt.md` and `examples/e2e/multi/project-CLAUDE.md`. The rules require the agent to confirm who is signed in before changing data.
-- **Scripted human (`examples/e2e/human.py`):**
+- **Scripted human (removed since):**
   - approves the plan in the UI;
   - signs in each window that shows the login page, typing into the window found through its Chrome profile directory;
   - once the first case has a result and the agent has made a few more actions, presses Pause, restarts the testing application (`SIGTERM`, then start), and presses Resume after the agent has attached again.
@@ -60,7 +61,7 @@ Fixes in the script: the target window is raised before the click and the typing
 
 ## Observations and limits
 
-- **First call of a turn:** each `claude -p` turn is a new MCP client. In turns 2 and 3 the agent called a browser tool with the run ID before attaching, got `BLOCKED:NOT_ATTACHED`, attached, and repeated the call. This costs one round trip per turn and is recorded in the timeline; nothing was executed.
+- **First call of a turn:** each turn was a new Claude Code process, so a new MCP client. In turns 2 and 3 the agent called a browser tool with the run ID before attaching, got `BLOCKED:NOT_ATTACHED`, attached, and repeated the call. This costs one round trip per turn and is recorded in the timeline; nothing was executed.
 - **Windows closed by the restart:** a graceful shutdown closes all browsers by design. Only profiles with `reopenAfterRestart` are reopened automatically, and their identity and page state still have to be checked by the agent.
 - **Scripted human:** the windows are placed by Chrome, not by a window manager. The script finds each window through its profile directory and raises it before typing.
 
