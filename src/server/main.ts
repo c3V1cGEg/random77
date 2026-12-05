@@ -35,7 +35,12 @@ async function main(): Promise<void> {
     throw e;
   }
   // Concise startup output; diagnostics go to STDERR (§9).
-  process.stdout.write(`Browser testing UI:  ${app.url}\nMCP endpoint:        ${app.mcpUrl}\nPress Ctrl+C to shut down (closes all browser sessions).\n`);
+  const configLine = config.configPath
+    ? `Configuration:       ${config.configPath}`
+    : `Configuration:       none found (no browser-testing.config.json in ${config.baseDir}); using defaults`;
+  process.stdout.write(
+    `${configLine}\nAllowed domains:     ${config.policy.allowedDomains.join(", ")}\nBrowser testing UI:  ${app.url}\nMCP endpoint:        ${app.mcpUrl}\nPress Ctrl+C to shut down (closes all browser sessions).\n`,
+  );
   let signals = 0;
   const stop = (sig: string) => {
     if (++signals > 1) process.exit(1);
