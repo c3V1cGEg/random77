@@ -6,7 +6,8 @@ import { countsText, fmtTime, tone } from "../format.js";
 import { Link } from "../router.js";
 
 export function SuitePage({ suiteId }: { suiteId: string }) {
-  const [data, setData] = useState<{ suite: { id: string; name: string }; runs: RunSummary[] } | null>(null);
+  const [data, setData] = useState<{ suite: { id: string; name: string }; runs: RunSummary[]; total: number } | null>(null);
+  const [limit, setLimit] = useState(50);
   const [scenarios, setScenarios] = useState<ScenarioMeta[]>([]);
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -19,7 +20,7 @@ export function SuitePage({ suiteId }: { suiteId: string }) {
     let alive = true;
     const load = () =>
       api
-        .suite(suiteId)
+        .suite(suiteId, limit)
         .then((r) => alive && (setData(r), setError(undefined)))
         .catch((e: Error) => alive && setError(e.message));
     void load();
@@ -28,7 +29,7 @@ export function SuitePage({ suiteId }: { suiteId: string }) {
       alive = false;
       clearInterval(t);
     };
-  }, [suiteId]);
+  }, [suiteId, limit]);
   return (
     <section>
       <nav className="crumbs">
@@ -77,6 +78,16 @@ export function SuitePage({ suiteId }: { suiteId: string }) {
             ))}
           </tbody>
         </table>
+      )}
+      {data && data.runs.length < data.total && (
+        <p>
+          <span className="muted small">
+            {data.runs.length} of {data.total} runs.{" "}
+          </span>
+          <button type="button" onClick={() => setLimit(limit + 50)}>
+            Show more
+          </button>
+        </p>
       )}
       {scenarios.length > 0 && (
         <>

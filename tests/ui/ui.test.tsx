@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../src/ui/App.js";
 import { Markdown, safeHref } from "../../src/ui/components/Markdown.js";
+import { SuitePage } from "../../src/ui/pages/SuitePage.js";
 import { RunPage } from "../../src/ui/pages/RunPage.js";
 import type { RunEvent } from "../../src/shared/events.js";
 
@@ -92,8 +93,9 @@ describe("UI", () => {
 
   it("lists suites and navigates to the suite run history", async () => {
     routes["GET /api/suites"] = { suites: [{ id: "s_1", name: `Checkout ${XSS}`, latestStatus: "completed", lastRunAt: "2026-01-01T00:00:00Z", runCount: 2 }] };
-    routes["GET /api/suites/s_1"] = {
+    routes["GET /api/suites/s_1?limit=50"] = {
       suite: { id: "s_1", name: "Checkout" },
+      total: 1,
       runs: [{ id: "r_1", suiteId: "s_1", name: "First", lifecycle: "completed", control: "RUNNING", plan: "approved", startedAt: "2026-01-01T00:00:00Z", counts: { PASS: 3, FAIL: 1, BLOCKED: 0, SKIPPED: 0, NOT_RUN: 0 }, executing: false, attached: false, resumable: false }],
     };
     const { container } = render(<App />);
@@ -103,6 +105,18 @@ describe("UI", () => {
     expect(location.pathname).toBe("/suites/s_1");
     expect(await screen.findByText("3 pass, 1 fail")).toBeTruthy();
     expect(screen.getByText("First").getAttribute("href")).toBe("/runs/r_1");
+    expect(screen.queryByText("Show more")).toBeNull();
+  });
+
+  it("suite run history: shows more runs on request", async () => {
+    const run = (i: number) => ({ id: `r_${i}`, suiteId: "s_1", name: `Run ${i}`, lifecycle: "completed", control: "RUNNING", plan: "approved", startedAt: "2026-01-01T00:00:00Z", counts: { PASS: 1 }, executing: false, attached: false, resumable: false });
+    routes["GET /api/suites/s_1?limit=50"] = { suite: { id: "s_1", name: "Checkout" }, total: 51, runs: Array.from({ length: 50 }, (_, i) => run(i)) };
+    routes["GET /api/suites/s_1?limit=100"] = { suite: { id: "s_1", name: "Checkout" }, total: 51, runs: Array.from({ length: 51 }, (_, i) => run(i)) };
+    render(<SuitePage suiteId="s_1" />);
+    expect(await screen.findByText("50 of 51 runs.")).toBeTruthy();
+    fireEvent.click(screen.getByText("Show more"));
+    expect(await screen.findByText("Run 50")).toBeTruthy();
+    expect(screen.queryByText("Show more")).toBeNull();
   });
 
   it("run detail: escapes untrusted text, streams the timeline without duplicates, approves the plan with the CSRF header", async () => {

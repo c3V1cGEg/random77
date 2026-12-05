@@ -38,7 +38,7 @@ const enc = encodeURIComponent;
 
 export const api = {
   suites: () => request<{ suites: SuiteSummary[] }>("suites"),
-  suite: (id: string) => request<{ suite: { id: string; name: string }; runs: RunSummary[] }>(`suites/${enc(id)}`),
+  suite: (id: string, limit = 50) => request<{ suite: { id: string; name: string }; runs: RunSummary[]; total: number }>(`suites/${enc(id)}?limit=${limit}`),
   run: (id: string) => request<RunDetail>(`runs/${enc(id)}`),
   control: (id: string, action: ControlAction) => request<{ run: RunSummary }>(`runs/${enc(id)}/control`, { action }),
   plan: (id: string, decision: "approve" | "request_changes", revision: number, comment?: string) =>

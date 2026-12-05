@@ -151,6 +151,12 @@ function parse<T extends z.ZodType>(schema: T, body: unknown): z.infer<T> {
   return r.data;
 }
 
+/** A `limit` query parameter: an integer from 1 to 1000, or `fallback`. */
+const pageLimit = (q: unknown, fallback: number) => {
+  const n = Math.trunc(Number(q));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, 1000) : fallback;
+};
+
 /** Local UI API (§8): run list/detail, live timeline over SSE, human controls, run-scoped artifacts. */
 export function createApiRouter(deps: ApiDeps): Router {
   const { runs } = deps;
@@ -259,7 +265,9 @@ export function createApiRouter(deps: ApiDeps): Router {
       const id = String(req.params.id);
       if (!runs.store.listSuites().some((s) => s.id === id)) throw new HttpError(404, `suite ${id} not found`);
       const s = runs.store.getSuite(id);
-      return { suite: { id: s.id, name: s.name }, runs: runs.store.listRuns({ suiteId: id }).map(summary) };
+      const list = runs.store.listRuns({ suiteId: id });
+      const limit = pageLimit(req.query.limit, 50);
+      return { suite: { id: s.id, name: s.name }, runs: list.slice(0, limit).map(summary), total: list.length };
     }),
   );
 
@@ -267,7 +275,10 @@ export function createApiRouter(deps: ApiDeps): Router {
     "/runs",
     h((req) => {
       const unfinished = req.query.filter === "unfinished";
-      return { runs: runs.store.listRuns().filter((r) => !unfinished || r.lifecycle === "active" || r.lifecycle === "interrupted").map(summary) };
+      const list = runs.store.listRuns().filter((r) => !unfinished || r.lifecycle === "active" || r.lifecycle === "interrupted");
+      const limit = pageLimit(req.query.limit, 100);
+      const offset = Math.max(0, Math.trunc(Number(req.query.offset)) || 0);
+      return { runs: list.slice(offset, offset + limit).map(summary), total: list.length, ...(offset + limit < list.length ? { nextOffset: offset + limit } : {}) };
     }),
   );
 

@@ -202,8 +202,9 @@ describe("replay UI", () => {
   });
 
   it("run list: replay label, scenario revision and source link; scenarios of the suite", async () => {
-    routes["GET /api/suites/s_1"] = {
+    routes["GET /api/suites/s_1?limit=50"] = {
       suite: { id: "s_1", name: "Checkout" },
+      total: 2,
       runs: [
         { id: "r_2", suiteId: "s_1", name: "Replay of Approval", lifecycle: "completed", control: "RUNNING", plan: "approved", startedAt: "2026-01-01T00:00:00Z", counts: { PASS: 1 }, executing: false, attached: false, resumable: false, replay: { scenarioId: "sc_1", revision: 1, replayOf: "r_src" } },
         { id: "r_src", suiteId: "s_1", name: "Recorded", lifecycle: "completed", control: "RUNNING", plan: "approved", startedAt: "2026-01-01T00:00:00Z", counts: { PASS: 1 }, executing: false, attached: false, resumable: false },
