@@ -249,12 +249,13 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "test_run_status",
-    "Compact run state: lifecycle, control (RUNNING/PAUSED/…), plan state, case counts, current case, pending human instructions and uncertain operations.",
+    "Compact run state: lifecycle, control (RUNNING/PAUSED/…), plan state, case counts, current case, pending human instructions, uncertain operations and a pending dialog.",
     { run: RunIdSchema },
     async (a) => {
       requireRun(deps, a.run);
       if (runs.attachedClient(a.run) === deps.clientSessionId()) runs.deliverPending(a.run);
-      return { status: "OK", ...runs.status(a.run) };
+      const dialog = deps.app.pendingDialog(a.run);
+      return { status: "OK", ...runs.status(a.run), ...(dialog ? { pendingDialog: dialog } : {}) };
     },
   );
 

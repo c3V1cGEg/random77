@@ -53,6 +53,25 @@ describe("RunControlGate", () => {
     expect(g.snapshot()).toMatchObject({ control: "RUNNING", stepMode: false });
   });
 
+  it("answering a pending dialog is admitted under pause, step and stop, and uses no step permit", () => {
+    const g = new RunControlGate();
+    g.onAdmitted("mutation"); // the triggering click, suspended on its dialog
+    expect(g.pause()).toBe("PAUSE_REQUESTED");
+    expect(g.admit("mutation")).toEqual({ ok: false, reason: "PAUSE_REQUESTED" });
+    expect(g.admit("dialog")).toEqual({ ok: true });
+    g.onAdmitted("dialog");
+    g.onSettled("dialog");
+    g.onSettled("mutation");
+    expect(g.state).toBe("PAUSED");
+    g.step();
+    g.onAdmitted("dialog");
+    g.onSettled("dialog");
+    expect(g.snapshot()).toMatchObject({ control: "RUNNING", stepPermits: 1 });
+    g.stop();
+    expect(g.admit("dialog")).toEqual({ ok: true });
+    expect(g.admit("observation")).toEqual({ ok: false, reason: "STOPPED" });
+  });
+
   it("step is rejected while an operation is in flight", async () => {
     const s = new OperationScheduler();
     const g = new RunControlGate();

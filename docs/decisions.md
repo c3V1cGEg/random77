@@ -49,6 +49,14 @@ Playwright numbers snapshot refs per page (`e12`, `f1e3`), so two sessions on si
 
 `browser_switch` only moves the logical target (the `active` marker in `browser_list` and a timeline event with the session's role). It does not raise a window, and every browser tool still requires an explicit `sessionId`, so a switch can never redirect a state-changing call.
 
+## Dialogs in edge cases
+
+- **Unexpected dialogs** (opened by a timer, not by an operation) are recorded on the timeline of the runs using the session. Page operations on that session return `BLOCKED` with reason `DIALOG_PENDING` and the dialog's ID until the dialog is handled.
+- **Closed by the human in Chrome.** Playwright does not report this, so the server listens for Chrome's `Page.javascriptDialogClosed` on a DevTools session of its own for each page. The record is dropped, the session is unblocked, the suspended triggering operation settles by itself, and a `dialog.resolved` event with actor `human` records whether the dialog was accepted. The old dialog ID then returns `STALE_DIALOG`.
+- **Pause, step and stop.** Answering a pending dialog completes an operation that was already admitted. The run gate therefore admits `browser_handle_dialog` in every control state and does not count it against a step permit. Otherwise a pause would wait forever for the suspended operation. After a stop, only `dismiss` is allowed, because accepting could commit an effect the human stopped the run to prevent.
+- **Reconnect.** `test_run_status` includes the pending dialog, so a new agent session can handle it without repeating the triggering action.
+- The triggering action is never replayed in any of these cases.
+
 ## Window focus
 
 - **Logical target and window focus are separate.** Every browser tool takes an explicit `sessionId`, so automation never depends on which window is in front. `browser_switch` only marks the active session. `browser_focus` marks it too, brings the primary page to the front inside Chrome (`page.bringToFront()`), and then asks the native adapter to raise the OS window, for the human who watches the run.

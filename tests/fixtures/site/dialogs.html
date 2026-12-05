@@ -5,6 +5,8 @@
 <button onclick="const v = prompt('Your name?', 'guest'); document.getElementById('out').textContent = v === null ? 'prompt dismissed' : 'hello ' + v">Prompt</button>
 <button onclick="alert('first'); const ok = confirm('second'); document.getElementById('out').textContent='two dialogs ' + ok">Two dialogs</button>
 <button onclick="window.onbeforeunload = (e) => { e.preventDefault(); e.returnValue = ''; }; document.getElementById('out').textContent='unsaved'">Make dirty</button>
+<button onclick="setTimeout(() => alert('Session expires soon'), 300)">Delayed notice</button>
+<button onclick="window.clicks = (window.clicks || 0) + 1; const ok = confirm('Counted?'); document.getElementById('out').textContent = 'clicks ' + window.clicks + ' ' + ok">Count and ask</button>
 <input aria-label="Notes" id="notes">
 <p id="out" data-testid="out"></p>
 </body></html>

@@ -52,7 +52,9 @@ export class RunControlGate {
 
   /** Synchronous admission decision; pair with onAdmitted() in the same tick. */
   admit(kind: OperationKind): Admission {
-    if (kind === "lifecycle") return { ok: true };
+    // Answering a pending dialog finishes an operation that was admitted earlier; blocking it would
+    // leave a pause waiting forever for that operation to settle. It never uses a step permit.
+    if (kind === "lifecycle" || kind === "dialog") return { ok: true };
     const block = (reason: BlockReason): Admission => ({ ok: false, reason });
     switch (this.control) {
       case "STOPPED":
@@ -75,7 +77,7 @@ export class RunControlGate {
     if (kind === "lifecycle") return;
     this.mutate(() => {
       this.inFlight++;
-      if (this.stepMode) this.stepPermits = Math.max(0, this.stepPermits - 1);
+      if (this.stepMode && kind !== "dialog") this.stepPermits = Math.max(0, this.stepPermits - 1);
     });
   }
 

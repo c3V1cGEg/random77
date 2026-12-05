@@ -583,7 +583,8 @@ export class RunManager implements RunBinding {
     if (!runId) return { ok: true };
     if (!this.store.has(runId)) return { ok: false, reason: "RUN_NOT_ACTIVE", detail: `run ${runId} does not exist` };
     const rec = this.store.get(runId);
-    if (rec.lifecycle === "stopped") return { ok: false, reason: "STOPPED" };
+    // After a stop, a pending dialog may still be released (browser_handle_dialog allows dismiss only).
+    if (rec.lifecycle === "stopped" && kind !== "dialog") return { ok: false, reason: "STOPPED" };
     if (rec.lifecycle !== "active") return { ok: false, reason: "RUN_NOT_ACTIVE", detail: `run ${runId} is ${rec.lifecycle}; attach to it explicitly to continue` };
     if (kind !== "lifecycle" && !this.touch(runId, clientId)) {
       const a = this.attachments.get(runId);

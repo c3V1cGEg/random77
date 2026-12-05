@@ -15,6 +15,14 @@ export interface DialogRecord {
   triggerOp?: string;
   openedAt: number;
   dialog: Dialog;
+  /** Set while browser_handle_dialog answers it, so the close is not mistaken for a manual one. */
+  handling?: boolean;
+}
+
+export interface ClosedDialog {
+  rec: DialogRecord;
+  /** True when it was accepted (OK), false when dismissed (Cancel, Escape, the close button). */
+  accepted: boolean;
 }
 
 interface Watch {
@@ -33,12 +41,35 @@ export class DialogManager {
   private watches = new Map<string, Watch>();
   private listeners = new Set<(rec: DialogRecord) => void>();
   private triggerStatus = new Map<string, TriggerStatus>();
+  private closedListeners = new Set<(c: ClosedDialog) => void>();
 
   constructor(private readonly log?: (msg: string) => void) {}
 
   /** Installed via the session manager's onPage hook, before any action on the page. */
   attach(sessionId: string, pageId: string, page: import("playwright").Page): void {
     page.on("dialog", (dialog) => this.onDialog(sessionId, pageId, dialog));
+    // Playwright does not report a dialog that the human closed in Chrome. Chrome does, over CDP;
+    // without this the session would stay blocked on a dialog that no longer exists.
+    void (async () => {
+      const cdp = await page.context().newCDPSession(page);
+      cdp.on("Page.javascriptDialogClosed", (e: { result?: boolean }) => this.onClosedInBrowser(sessionId, pageId, e.result === true));
+      await cdp.send("Page.enable");
+    })().catch((e: unknown) => this.log?.(`dialog close watch unavailable for ${sessionId}/${pageId}: ${(e as Error).message.split("\n")[0]}`));
+  }
+
+  private onClosedInBrowser(sessionId: string, pageId: string, accepted: boolean): void {
+    // Chrome shows one dialog per page at a time: the oldest pending one is the one that closed.
+    const rec = this.list().find((d) => d.sessionId === sessionId && d.pageId === pageId);
+    if (!rec || rec.handling) return;
+    this.pending.delete(rec.id);
+    this.log?.(`dialog ${rec.id} on ${sessionId}/${pageId} was closed in the browser (${accepted ? "accepted" : "dismissed"})`);
+    for (const l of this.closedListeners) l({ rec, accepted });
+  }
+
+  /** Dialogs closed outside browser_handle_dialog, normally by the human in Chrome. */
+  onClosedManually(listener: (c: ClosedDialog) => void): () => void {
+    this.closedListeners.add(listener);
+    return () => this.closedListeners.delete(listener);
   }
 
   private onDialog(sessionId: string, pageId: string, dialog: Dialog): void {

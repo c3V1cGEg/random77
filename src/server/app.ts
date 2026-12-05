@@ -9,7 +9,8 @@ import { SERVER_INSTRUCTIONS } from "./mcp/instructions.js";
 import { registerTools } from "./mcp/tools/index.js";
 import type { RunBinding } from "./mcp/tools/runtime.js";
 import { RunManager } from "./runs/index.js";
-import type { ToolResult } from "../shared/tools.js";
+import type { PendingDialog, ToolResult } from "../shared/tools.js";
+import { truncate } from "./security/index.js";
 
 export const APP_VERSION = "0.1.0";
 
@@ -74,6 +75,32 @@ export class App {
     this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
     this.dialogs = new DialogManager(this.log);
     this.pageHooks.push((session, tracked) => this.dialogs.attach(session.sessionId, tracked.pageId, tracked.page));
+    // Dialogs nobody's operation triggered, and dialogs the human closed in Chrome, go on the timeline
+    // of the runs using that session (triggered ones are recorded by the operation itself).
+    this.dialogs.onOpened((rec) => {
+      if (rec.triggerOp) return;
+      for (const runId of this.runsUsingSession(rec.sessionId))
+        this.runs.recordEvent(runId, {
+          type: "dialog.opened",
+          actor: "server",
+          summary: truncate(`unexpected ${rec.type} dialog ${rec.id}: ${rec.message}`, 500),
+          sessionId: rec.sessionId,
+          pageId: rec.pageId,
+          data: { dialogId: rec.id, dialogType: rec.type },
+        });
+    });
+    this.dialogs.onClosedManually(({ rec, accepted }) => {
+      for (const runId of this.runsUsingSession(rec.sessionId))
+        this.runs.recordEvent(runId, {
+          type: "dialog.resolved",
+          actor: "human",
+          summary: truncate(`${rec.type} dialog ${rec.id} was ${accepted ? "accepted" : "dismissed"} in the browser`, 500),
+          sessionId: rec.sessionId,
+          pageId: rec.pageId,
+          ...(rec.triggerOp ? { operationId: rec.triggerOp } : {}),
+          data: { dialogId: rec.id, dialogType: rec.type, accepted },
+        });
+    });
     this.pageHooks.push((session, tracked) => this.evidence.attach(session.sessionId, tracked.pageId, tracked.page));
     this.pageHooks.push((session, tracked) => {
       tracked.page.on("framenavigated", (frame) => {
@@ -145,14 +172,25 @@ export class App {
       apiRouter: createApiRouter({
         runs: this.runs,
         executing: (runId) => this.scheduler.activeOperation?.runId === runId || this.runs.gate(runId).snapshot().inFlight > 0,
-        pendingDialog: (runId) => {
-          const sessions = new Set(this.runs.store.get(runId).sessions.map((s) => s.sessionId));
-          const d = this.dialogs.list().find((x) => sessions.has(x.sessionId));
-          return d ? this.dialogs.toPayload(d) : undefined;
-        },
+        pendingDialog: (runId) => this.pendingDialog(runId),
       }),
       log: this.log,
     });
+  }
+
+  /** The oldest dialog pending on one of a run's sessions, as reported to agents and the UI. */
+  pendingDialog(runId: string): PendingDialog | undefined {
+    if (!this.runs.store.has(runId)) return undefined;
+    const sessions = new Set(this.runs.store.get(runId).sessions.map((s) => s.sessionId));
+    const d = this.dialogs.list().find((x) => sessions.has(x.sessionId));
+    return d ? this.dialogs.toPayload(d) : undefined;
+  }
+
+  private runsUsingSession(sessionId: string): string[] {
+    return this.runs.store
+      .listRuns()
+      .filter((r) => (r.lifecycle === "active" || r.lifecycle === "stopped") && r.sessions.some((x) => x.sessionId === sessionId))
+      .map((r) => r.id);
   }
 
   /** Explicit application shutdown: reject new work, settle operations, close browsers, stop HTTP. */
