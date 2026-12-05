@@ -4,6 +4,7 @@ import { registerSessionTools } from "./session.js";
 import { registerActionTools } from "./actions.js";
 import { registerObserveTools } from "./observe.js";
 import { registerVerifyTools } from "./verify.js";
+import { registerCaptureTools } from "./capture.js";
 import { registerEvidenceTools } from "./evidence.js";
 import { registerDialogTools } from "./dialogs.js";
 import { registerRunTools } from "./runs.js";
@@ -17,6 +18,7 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
   registerActionTools(server, deps);
   registerObserveTools(server, deps);
   registerVerifyTools(server, deps);
+  registerCaptureTools(server, deps);
   registerEvidenceTools(server, deps);
   registerDialogTools(server, deps);
   registerSkillTools(server, deps);

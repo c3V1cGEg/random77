@@ -1,4 +1,7 @@
 import type { Locator, Page } from "playwright";
+import { z } from "zod";
+import type { App } from "../../app.js";
+import { ToolError } from "./runtime.js";
 import { buildLocator, isAriaRole, type RefInfo, type Target } from "../../browser/index.js";
 import { redact, safeUrlForLog } from "../../security/index.js";
 
@@ -39,9 +42,33 @@ function sanitizeArgs(args: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
-/** Marks a value as not storable: password fields and values that look like credentials. */
-export async function protectValue(intent: Intent, key: string, value: string, loc: Locator | undefined): Promise<void> {
-  let sensitive = redact(value) !== value;
+export const VAR_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+
+/**
+ * What an entered value is, for replay (RD3): fixed (the default), a run parameter, a variable
+ * captured earlier with browser_capture, a generated value, or a secret from the environment.
+ */
+export const InputKindSchema = z
+  .object({
+    kind: z.enum(["fixed", "param", "var", "generated", "secret"]),
+    name: z.string().regex(VAR_NAME).optional(),
+    rule: z.enum(["text", "email", "id", "number", "date"]).optional(),
+  })
+  .strict()
+  .refine((i) => !["param", "var", "secret"].includes(i.kind) || i.name !== undefined, { message: "input: name is required for param, var and secret" })
+  .refine((i) => i.kind !== "generated" || i.rule !== undefined, { message: "input: rule is required for generated" })
+  .describe("Replay: what the value is (default fixed).");
+export type InputKind = z.infer<typeof InputKindSchema>;
+
+/** A `var` input must name a variable captured earlier in the run. */
+export function checkInput(app: App, runId: string, input: InputKind): void {
+  if (input.kind === "var" && input.name && !(input.name in app.runs.variables(runId)))
+    throw new ToolError(`variable '${input.name}' has not been captured in this run`, "ERROR", "INVALID_ARGS", "Capture it first with browser_capture, or declare the input as fixed or param.");
+}
+
+/** Marks a value as not storable: secrets, password fields and values that look like credentials. */
+export async function protectValue(intent: Intent, key: string, value: string, loc: Locator | undefined, secret = false): Promise<void> {
+  let sensitive = secret || redact(value) !== value;
   if (!sensitive && loc) {
     const a = await loc
       .evaluate((el) => ({ type: el.getAttribute("type"), autocomplete: el.getAttribute("autocomplete") }), undefined, { timeout: 1_000 })

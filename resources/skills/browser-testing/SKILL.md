@@ -2,7 +2,7 @@
 name: browser-testing
 description: Plan, execute and document authorized browser tests using the local TypeScript MCP server, including multi-user workflows, interactive run control, and evidence-based assertions.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Browser testing
@@ -35,7 +35,7 @@ Use this skill when asked to test a web application, verify a development task, 
 
 3. Analyze the task and recommend only relevant strategies with a short rationale; do not automatically apply all strategies. Explain material exclusions and let the user adjust the selection. Read only relevant local strategy and component files. For a new run, create a plan with case IDs, preconditions, data, expected outcomes, coverage boundaries, cleanup and risks. Publish it to the run UI. Show a brief decision summary and URL in the terminal. Interactive is the default: wait for approved scope/revision before execution. Autonomous mode requires explicit authorization and never waives safety controls.
 
-4. For a resumed run, reuse the approved plan and reconcile persisted progress with actual application state; seek approval for material changes. Never blindly repeat an uncertain action. Confirm required sessions and roles; request manual login when necessary. Execute each case with bounded waits and fresh observations. Record intent, action, observed result and evidence incrementally.
+4. For a resumed run, reuse the approved plan and reconcile persisted progress with actual application state; seek approval for material changes. Never blindly repeat an uncertain action. Confirm required sessions and roles; request manual login when necessary. Execute each case with bounded waits and fresh observations. Record intent, action, observed result and evidence incrementally. Annotate inputs, captures and manual checkpoints as described in `references/mcp-usage.md` (Recording for replay), so the run can be replayed.
 
 5. On failure, capture relevant evidence, classify the result and assess whether remaining cases are independent. Continue safe independent cases; pause for human intervention when a prerequisite fails or intent is unclear. Apply the run-control workflow below.
 

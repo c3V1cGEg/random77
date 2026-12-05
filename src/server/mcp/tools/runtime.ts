@@ -64,6 +64,8 @@ export interface ToolRecord {
   error?: string;
   /** Structured intent for replay (RD3); only recorded for actions and assertions. */
   intent?: Intent;
+  /** Extra structured event data (e.g. a captured variable). */
+  data?: Record<string, unknown>;
 }
 
 export function permissiveBinding(artifactRoot: string): RunBinding {
@@ -136,6 +138,8 @@ export interface OpRequest<T> {
   onLateSettle?: (outcome: SettledOutcome<T>) => void;
   /** Intent recorded with the event; filled in by `run` while the target is resolved. */
   intent?: Intent;
+  /** Extra event data from the operation's value. */
+  data?: (value: T) => Record<string, unknown> | undefined;
 }
 
 /** Scheduler reservation while a dialog suspends an operation: only dialog and lifecycle work. */
@@ -181,6 +185,7 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
       ...(result.actual !== undefined ? { actual: String(result.actual) } : {}),
       ...(typeof result.error === "string" ? { error: result.error } : {}),
       ...(req.intent && req.runId ? { intent: req.intent } : {}),
+      ...(v !== undefined && req.data && req.runId && result.status === "OK" ? { data: req.data(v) ?? {} } : {}),
     });
   const started = Date.now();
   const outcome = await app.scheduler.submit<T>({

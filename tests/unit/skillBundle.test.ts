@@ -28,12 +28,12 @@ const code = (fn: () => unknown) => {
 describe("skill bundle", () => {
   it("round-trips the canonical tree byte-exact through the reference parser", () => {
     const tree = loadSkillTree(ROOT);
-    expect(tree.version).toBe("1.0.0");
-    expect(tree.bundleId).toMatch(/^browser-testing@1\.0\.0\+[0-9a-f]{12}$/);
+    expect(tree.version).toBe("1.1.0");
+    expect(tree.bundleId).toMatch(/^browser-testing@1\.1\.0\+[0-9a-f]{12}$/);
     expect(tree.files[0]!.path).toBe("SKILL.md");
     const text = buildBundle(tree);
     const parsed = parseBundle(text);
-    expect(parsed).toMatchObject({ name: "browser-testing", version: "1.0.0", bundleId: tree.bundleId });
+    expect(parsed).toMatchObject({ name: "browser-testing", version: "1.1.0", bundleId: tree.bundleId });
     expect(parsed.files.map((f) => f.path)).toEqual(tree.files.map((f) => f.path));
     for (const f of parsed.files) {
       const disk = fs.readFileSync(path.join(ROOT, f.path));
@@ -43,7 +43,7 @@ describe("skill bundle", () => {
     // Deterministic: same tree, same bundle.
     expect(buildBundle(loadSkillTree(ROOT))).toBe(text);
     expect(text.indexOf("## Bootstrap instructions")).toBeLessThan(text.indexOf("BEGIN FILE:"));
-    expect(text.trimEnd().split("\n").at(-1)).toMatch(/^BUNDLE COMPLETE: browser-testing@1\.0\.0\+/);
+    expect(text.trimEnd().split("\n").at(-1)).toMatch(/^BUNDLE COMPLETE: browser-testing@1\.1\.0\+/);
   });
 
   it("keeps adversarial and multi-byte bodies intact", () => {

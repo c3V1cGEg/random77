@@ -4,7 +4,7 @@ import { describeTarget, TargetSchema, type Target } from "../../browser/index.j
 import { assertUrlAllowed, isUrlAllowed, safeUrlForLog } from "../../security/index.js";
 import { defineTool, execute, type ToolDeps } from "./runtime.js";
 import { pageArg, runArg, sessionArg } from "./common.js";
-import { describeElement, newIntent, protectValue } from "./intent.js";
+import { checkInput, describeElement, InputKindSchema, newIntent, protectValue, type InputKind } from "./intent.js";
 import { guardMutation, pageDelta, resolvePage, resolveTarget, snapshotBefore } from "./pageOps.js";
 
 type ActionFn = (ctx: { target?: Target }) => Promise<void>;
@@ -19,9 +19,10 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
     args: { run?: string | undefined; sessionId: string; pageId?: string | undefined; target?: Target | undefined },
     label: string,
     fn: (loc: import("playwright").Locator | undefined, page: import("playwright").Page) => Promise<void>,
-    opts: { timeoutMs?: number; intentArgs?: Record<string, unknown>; protect?: { key: string; value: string } } = {},
+    opts: { timeoutMs?: number; intentArgs?: Record<string, unknown>; protect?: { key: string; value: string }; input?: InputKind } = {},
   ) => {
-    const intent = args.run ? newIntent(tool, opts.intentArgs) : undefined;
+    if (opts.input && args.run) checkInput(app, args.run, opts.input);
+    const intent = args.run ? newIntent(tool, { ...opts.intentArgs, ...(opts.input ? { input: opts.input } : {}) }) : undefined;
     return execute(deps, {
       tool,
       ...(intent ? { intent } : {}),
@@ -36,7 +37,7 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
         const before = snapshotBefore(app, args.sessionId, tracked);
         const loc = args.target ? await resolveTarget(app, args.sessionId, tracked, args.target) : undefined;
         if (intent && args.target && loc) await describeElement(intent, tracked.page, args.target, loc, args.target.ref ? app.refs.info(args.sessionId, tracked.pageId, args.target.ref) : undefined);
-        if (intent && opts.protect) await protectValue(intent, opts.protect.key, opts.protect.value, loc);
+        if (intent && opts.protect) await protectValue(intent, opts.protect.key, opts.protect.value, loc, opts.input?.kind === "secret");
         await fn(loc, tracked.page);
         return pageDelta(app, args.sessionId, tracked, before);
       },
@@ -93,10 +94,11 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
       }, { intentArgs: { button: a.button, double: a.double } }),
   );
 
-  defineTool(server, "browser_fill", "Clear and fill one input/textarea/contenteditable. Never type credentials; logins are manual.", { ...base, target, value: z.string().max(5000) }, async (a) =>
+  defineTool(server, "browser_fill", "Clear and fill one input/textarea/contenteditable. Never type credentials; logins are manual.", { ...base, target, value: z.string().max(5000), input: InputKindSchema.optional() }, async (a) =>
     action("browser_fill", a, `fill ${describeTarget(a.target)}`, async (loc) => loc!.fill(a.value, { timeout: actionMs() }), {
       intentArgs: { value: a.value },
       protect: { key: "value", value: a.value },
+      ...(a.input ? { input: a.input } : {}),
     }),
   );
 
@@ -116,11 +118,11 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
     server,
     "browser_select_option",
     "Select option(s) of a <select> by value or visible label.",
-    { ...base, target, values: z.array(z.string().max(200)).min(1).max(20) },
+    { ...base, target, values: z.array(z.string().max(200)).min(1).max(20), input: InputKindSchema.optional() },
     async (a) =>
       action("browser_select_option", a, `select ${a.values.length} option(s) in ${describeTarget(a.target)}`, async (loc) => {
         await loc!.selectOption(a.values, { timeout: actionMs() });
-      }, { intentArgs: { values: a.values } }),
+      }, { intentArgs: { values: a.values }, ...(a.input ? { input: a.input } : {}) }),
   );
 
   defineTool(server, "browser_hover", "Hover over one element (menus, tooltips).", { ...base, target }, async (a) =>

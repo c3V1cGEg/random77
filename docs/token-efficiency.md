@@ -43,7 +43,7 @@ Scripted workflow after the changes (`token-usage.test.ts`): 22 calls, 1.9 KB of
 Budgets enforced by the test:
 - every result under 1 KB, except an event read, which must stay under 3.2 KB;
 - the whole workflow under 6.5 KB;
-- `tools/list` under 39 KB, and no single tool schema over 2.6 KB. (The limit was 34 KB until `browser_focus` was added, which costs about 0.5 KB, and 35 KB until container-scoped targets (`target.within`) were added, which cost about 0.3 KB in each of the 11 tools that take a target, 3.2 KB in all.)
+- `tools/list` under 42.5 KB, and no single tool schema over 2.6 KB. History of the first limit: 34 KB; 35 KB with `browser_focus` (about 0.5 KB). The replay recording annotations then added about 6 KB: container-scoped targets (`target.within`, about 0.3 KB in each of the 11 tools that take a target), the `input` annotation of `browser_fill` and `browser_select_option`, and `browser_capture`. Measured after them: 41.3 KB (≈ 11.5k tokens) for 32 tools; the largest is `browser_assert` with 2.57 KB.
 - server instructions under 2.6 KB.
 
 ## Considered and not changed

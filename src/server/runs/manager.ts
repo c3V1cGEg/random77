@@ -13,6 +13,7 @@ import { redact } from "../security/index.js";
 /** Maps one tool call to its timeline event type. */
 export function toolEventType(rec: ToolRecord): EventType {
   if (rec.tool === "browser_assert" || rec.tool === "browser_wait_for") return "assertion";
+  if (rec.tool === "browser_capture") return "capture";
   if (rec.tool === "browser_screenshot") return "screenshot";
   if (rec.tool === "browser_handle_dialog") return "dialog.resolved";
   if (rec.tool === "browser_open" && rec.status === "OK") return "session.opened";
@@ -40,7 +41,7 @@ export function toolEvent(rec: ToolRecord, caseId?: string): NewRunEvent {
     ...(rec.expected !== undefined ? { expected: rec.expected } : {}),
     ...(rec.actual !== undefined ? { actual: rec.actual } : rec.status === "ERROR" && rec.error ? { actual: rec.error } : {}),
     ...(rec.evidence && rec.evidence.length ? { evidence: rec.evidence } : {}),
-    ...(rec.intent ? { data: { intent: rec.intent } } : {}),
+    ...(rec.intent || rec.data ? { data: { ...(rec.data ?? {}), ...(rec.intent ? { intent: rec.intent } : {}) } } : {}),
   };
 }
 
@@ -565,6 +566,16 @@ export class RunManager implements RunBinding {
       lastSeq: r.lastSeq,
       attached: this.attachedClient(runId) !== undefined,
     };
+  }
+
+  /** Variables captured so far in a run (latest capture of each name wins). */
+  variables(runId: string): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const e of this.store.events(runId, { types: ["capture"] })) {
+      const c = e.data?.capture as { name?: unknown; value?: unknown } | undefined;
+      if (e.status === "OK" && typeof c?.name === "string" && typeof c.value === "string") out[c.name] = c.value;
+    }
+    return out;
   }
 
   event(runId: string, ev: NewRunEvent): RunEvent {

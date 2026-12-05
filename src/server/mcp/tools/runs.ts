@@ -7,7 +7,7 @@ import { EVENT_TYPES, type RunEvent } from "../../../shared/events.js";
 import { CaseResultSchema, RunModeSchema } from "../../../shared/status.js";
 import { countResults } from "../../../shared/run.js";
 import type { ToolResult } from "../../../shared/tools.js";
-import { confinePath, isUrlAllowed, safeUrlForLog, truncate } from "../../security/index.js";
+import { confinePath, isUrlAllowed, redact, safeUrlForLog, truncate } from "../../security/index.js";
 import { AttachError, CaseResultError } from "../../runs/index.js";
 import { defineTool, ToolError, type ToolDeps } from "./runtime.js";
 
@@ -262,10 +262,10 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "test_run_event",
-    "Record a run timeline event: plan (Markdown revision), case_start, case_result (PASS/FAIL/BLOCKED/SKIPPED/NOT_RUN), step, defect (expected vs actual), observation, note, cleanup, acknowledge (delivered human instructions + your response) or reconcile (state re-checked after UNCERTAIN results, interruption or intervention). Browser calls are recorded automatically.",
+    "Record a timeline event: plan (Markdown revision), case_start, case_result (PASS/FAIL/BLOCKED/SKIPPED/NOT_RUN), step, defect (expected vs actual), observation, note, cleanup, acknowledge (delivered instructions + your response), reconcile (after UNCERTAIN, interruption or intervention), checkpoint (human-only step, e.g. sign-in; expected = state to continue). Browser calls are auto-recorded.",
     {
       run: RunIdSchema,
-      type: z.enum(["plan", "case_start", "case_result", "step", "defect", "observation", "note", "cleanup", "reconcile", "acknowledge"]),
+      type: z.enum(["plan", "case_start", "case_result", "step", "defect", "observation", "note", "cleanup", "reconcile", "acknowledge", "checkpoint"]),
       cleanupStatus: z.enum(["done", "partial", "failed", "skipped"]).optional().describe("Outcome of a cleanup event (default done)."),
       instructionIds: z.array(z.string().max(32)).max(20).optional().describe("Delivered human instruction IDs being acknowledged (type acknowledge); summary = how you will follow them."),
       operationIds: z.array(z.string().max(32)).max(20).optional().describe("Uncertain operation IDs this reconcile event resolves (default: all)."),
@@ -340,6 +340,20 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
           const st = runs.store.get(a.run);
           return { status: "OK", seq: ev.seq, reconcileRequired: st.reconcileRequired, ...(st.uncertain.length ? { uncertain: st.uncertain.map((u) => u.operationId) } : {}) };
         }
+        case "checkpoint": {
+          const caseId = a.caseId ?? runs.store.get(a.run).currentCaseId;
+          const instruction = need(a.summary, "summary");
+          const expectedState = need(a.expected, "expected");
+          const ev = runs.event(a.run, {
+            type: "checkpoint",
+            actor: "agent",
+            summary: instruction,
+            ...(caseId ? { caseId } : {}),
+            ...common,
+            data: { checkpoint: { instruction: redact(instruction), expectedState: redact(expectedState), ...(a.sessionId ? { sessionId: a.sessionId } : {}) } },
+          });
+          return { status: "OK", seq: ev.seq };
+        }
         default: {
           const type = a.type === "step" ? "action" : a.type;
           const caseId = a.caseId ?? runs.store.get(a.run).currentCaseId;
@@ -353,10 +367,10 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "test_run_read",
-    "Scoped, paginated read of persisted run state: plan, cases, instructions, events (afterSeq/limit, optional types/caseId), or a run-relative text file (offset/limit chars).",
+    "Scoped, paginated read of persisted run state: plan, cases, instructions, captured variables, events (afterSeq/limit, optional types/caseId), or a run-relative text file (offset/limit chars).",
     {
       run: RunIdSchema,
-      what: z.enum(["plan", "cases", "instructions", "events", "file"]),
+      what: z.enum(["plan", "cases", "instructions", "events", "file", "variables"]),
       afterSeq: z.number().int().min(0).optional(),
       limit: z.number().int().min(1).max(MAX_PAGE).optional(),
       types: z.array(z.enum(EVENT_TYPES)).max(EVENT_TYPES.length).optional(),
@@ -389,6 +403,8 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
         case "instructions":
           runs.deliverPending(a.run);
           return { status: "OK", instructions: runs.store.get(a.run).instructions.map((i) => ({ id: i.id, state: i.state, text: i.text, author: i.author, at: i.createdAt })) };
+        case "variables":
+          return { status: "OK", variables: runs.variables(a.run) };
         case "events": {
           const limit = a.limit ?? 50;
           const evs = runs.store.events(a.run, { afterSeq: a.afterSeq ?? 0, limit: limit + 1, ...(a.types ? { types: a.types } : {}), ...(a.caseId ? { caseId: a.caseId } : {}) });
