@@ -4,15 +4,7 @@ import { api } from "../api.js";
 import { countsText, fmtTime } from "../format.js";
 import { Link } from "../router.js";
 
-const STATE_TONE: Record<string, string> = {
-  ready: "ok",
-  empty: "neutral",
-  unavailable: "neutral",
-  "not-a-clone": "bad",
-  "no-default-branch": "warn",
-  "fetch-failed": "warn",
-  invalid: "bad",
-};
+const STATE_TONE: Record<string, string> = { ready: "ok", empty: "neutral", unavailable: "neutral", "not-a-clone": "bad", "no-default-branch": "warn", "fetch-failed": "warn", invalid: "bad" };
 
 /**
  * Knowledge base (plan 003 §12): the configured clone and approved revision, the checked-out branch
@@ -35,14 +27,7 @@ export function KnowledgePage() {
     if (!view?.selected.next) return;
     try {
       const p = await api.knowledgeSelected(view.selected.next);
-      setView({
-        ...view,
-        selected: {
-          total: p.total,
-          runs: [...view.selected.runs, ...p.runs],
-          ...(p.next !== undefined ? { next: p.next } : {}),
-        },
-      });
+      setView({ ...view, selected: { total: p.total, runs: [...view.selected.runs, ...p.runs], ...(p.next !== undefined ? { next: p.next } : {}) } });
     } catch (e) {
       setError((e as Error).message);
     }
@@ -72,43 +57,26 @@ export function KnowledgePage() {
         <div className="col">
           <Repository view={view} onRefresh={load} />
           {view.rules !== undefined && <Search />}
-          {view.branch && (
-            <Branch branch={view.branch} approvedRef={view.approvedRef} />
-          )}
-          <Selection
-            selected={view.selected}
-            onRemove={unselect}
-            onMore={more}
-          />
+          {view.branch && <Branch branch={view.branch} approvedRef={view.approvedRef} />}
+          <Selection selected={view.selected} onRemove={unselect} onMore={more} />
         </div>
       )}
     </section>
   );
 }
 
-function Repository({
-  view,
-  onRefresh,
-}: {
-  view: KnowledgeView;
-  onRefresh: () => void;
-}) {
+function Repository({ view, onRefresh }: { view: KnowledgeView; onRefresh: () => void }) {
   return (
     <div className="panel" aria-label="Knowledge repository">
       <h2>
-        Repository{" "}
-        <span className={`badge ${STATE_TONE[view.state] ?? "neutral"}`}>
-          {view.state}
-        </span>{" "}
+        Repository <span className={`badge ${STATE_TONE[view.state] ?? "neutral"}`}>{view.state}</span>{" "}
         <button type="button" onClick={onRefresh}>
           Refresh
         </button>
       </h2>
       <dl className="facts">
         <dt>Path</dt>
-        <dd className="mono">
-          {view.repoPath ?? "not configured (knowledge.repoPath)"}
-        </dd>
+        <dd className="mono">{view.repoPath ?? "not configured (knowledge.repoPath)"}</dd>
         {view.approvedRef && (
           <>
             <dt>Approved</dt>
@@ -144,37 +112,22 @@ function Repository({
   );
 }
 
-function Branch({
-  branch: b,
-  approvedRef,
-}: {
-  branch: NonNullable<KnowledgeView["branch"]>;
-  approvedRef?: string;
-}) {
+function Branch({ branch: b, approvedRef }: { branch: NonNullable<KnowledgeView["branch"]>; approvedRef?: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
-    void navigator.clipboard
-      ?.writeText(b.prDescription)
-      .then(() => setCopied(true));
+    void navigator.clipboard?.writeText(b.prDescription).then(() => setCopied(true));
   };
   return (
     <div className="panel" aria-label="Knowledge branch">
       <h2>
         Branch <span className="mono">{b.name ?? "detached HEAD"}</span>{" "}
-        {b.writable ? (
-          <span className="badge ok">writable</span>
-        ) : (
-          <span className="badge warn">read only</span>
-        )}
+        {b.writable ? <span className="badge ok">writable</span> : <span className="badge warn">read only</span>}
       </h2>
       {b.writeRefused && <p className="notice warn">{b.writeRefused}</p>}
       {b.upstream && (
         <p className="notice warn" role="status">
-          {b.upstream.hint ??
-            `${approvedRef ?? "The approved branch"} has ${b.upstream.behind} new commit(s).`}
-          {b.upstream.overlapping.length > 0 && (
-            <> Overlapping files: {b.upstream.overlapping.join(", ")}.</>
-          )}
+          {b.upstream.hint ?? `${approvedRef ?? "The approved branch"} has ${b.upstream.behind} new commit(s).`}
+          {b.upstream.overlapping.length > 0 && <> Overlapping files: {b.upstream.overlapping.join(", ")}.</>}
         </p>
       )}
       {!b.validation.ok && (
@@ -200,9 +153,7 @@ function Branch({
                   <td>
                     <span className="badge neutral">{r.change}</span>
                   </td>
-                  <td className="mono small">
-                    {r.from ? `${r.from} → ${r.path}` : r.path}
-                  </td>
+                  <td className="mono small">{r.from ? `${r.from} → ${r.path}` : r.path}</td>
                 </tr>
               ))}
             </tbody>
@@ -214,8 +165,7 @@ function Branch({
           <ul>
             {b.affected.map((a) => (
               <li key={a.id}>
-                <span className="mono">{a.id}</span>{" "}
-                {a.links.map((l) => `${l.type} ${l.to}`).join(", ")}
+                <span className="mono">{a.id}</span> {a.links.map((l) => `${l.type} ${l.to}`).join(", ")}
               </li>
             ))}
           </ul>
@@ -244,9 +194,7 @@ function Branch({
       <pre className="draft" aria-label="Pull request description draft">
         {b.prDescription}
       </pre>
-      <p className="muted small">
-        You review the working tree, commit, push and open the pull request.
-      </p>
+      <p className="muted small">You review the working tree, commit, push and open the pull request.</p>
     </div>
   );
 }
@@ -266,29 +214,19 @@ function Search() {
     <div className="panel" aria-label="Rule search">
       <h2>Rules</h2>
       <form onSubmit={submit} className="toggle">
-        <input
-          aria-label="Search rules"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="words, ID or term"
-        />
+        <input aria-label="Search rules" value={q} onChange={(e) => setQ(e.target.value)} placeholder="words, ID or term" />
         <button type="submit">Search</button>
       </form>
       {error && <p className="error">{error}</p>}
       {result && (
         <>
           <p className="muted small">
-            {result.total} approved rule(s) found
-            {result.allWords !== undefined
-              ? `, ${result.allWords} with all words`
-              : ""}
-            .
+            {result.total} approved rule(s) found{result.allWords !== undefined ? `, ${result.allWords} with all words` : ""}.
           </p>
           <ul>
             {result.rules.map((r) => (
               <li key={r.id}>
-                <span className="mono">{r.id}</span> <strong>{r.title}</strong>{" "}
-                <span className="badge neutral">{r.kind}</span>
+                <span className="mono">{r.id}</span> <strong>{r.title}</strong> <span className="badge neutral">{r.kind}</span>
                 <span className="muted small"> {r.scope}</span>
                 <div className="small">{r.summary}</div>
               </li>
@@ -300,40 +238,21 @@ function Search() {
   );
 }
 
-function Selection({
-  selected,
-  onRemove,
-  onMore,
-}: {
-  selected: KnowledgeView["selected"];
-  onRemove: (id: string) => void;
-  onMore: () => void;
-}) {
+function Selection({ selected, onRemove, onMore }: { selected: KnowledgeView["selected"]; onRemove: (id: string) => void; onMore: () => void }) {
   return (
     <div className="panel" aria-label="Evidence selection">
       <h2>
-        Runs selected for knowledge extraction{" "}
-        {selected.total > 0 && (
-          <span className="muted small">
-            {selected.runs.length < selected.total
-              ? `${selected.runs.length} of ${selected.total}`
-              : selected.total}
-          </span>
-        )}
+        Runs selected for knowledge extraction {selected.total > 0 && <span className="muted small">{selected.runs.length < selected.total ? `${selected.runs.length} of ${selected.total}` : selected.total}</span>}
       </h2>
       {selected.total === 0 ? (
-        <p className="muted">
-          No runs are selected. Select a run with “Include in knowledge
-          extraction” on its page.
-        </p>
+        <p className="muted">No runs are selected. Select a run with “Include in knowledge extraction” on its page.</p>
       ) : (
         <table className="list compact">
           <tbody>
             {selected.runs.map((r) => (
               <tr key={r.id}>
                 <td>
-                  <Link to={`/runs/${encodeURIComponent(r.id)}`}>{r.name}</Link>{" "}
-                  <span className="muted small">{r.suite}</span>
+                  <Link to={`/runs/${encodeURIComponent(r.id)}`}>{r.name}</Link> <span className="muted small">{r.suite}</span>
                 </td>
                 <td>{r.outcome ?? countsText(r.counts)}</td>
                 <td className="small">{fmtTime(r.selectedAt)}</td>
@@ -352,24 +271,13 @@ function Selection({
           Show more
         </button>
       )}
-      <p className="muted small">
-        Ask the agent to run the knowledge extraction skill on the selected
-        runs. Selecting a run starts nothing.
-      </p>
+      <p className="muted small">Ask the agent to run the knowledge extraction skill on the selected runs. Selecting a run starts nothing.</p>
     </div>
   );
 }
 
 /** A titled list with its size; long lists start closed so the page stays short. */
-function Fold({
-  title,
-  count,
-  children,
-}: {
-  title: string;
-  count: number;
-  children: ReactNode;
-}) {
+function Fold({ title, count, children }: { title: string; count: number; children: ReactNode }) {
   return (
     <details className="fold" open={count <= 10}>
       <summary>
