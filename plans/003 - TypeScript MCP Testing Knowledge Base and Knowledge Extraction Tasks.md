@@ -48,7 +48,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## M0 — Decisions (§16)
 
-- [ ] **T01** Record the open decisions in `docs/knowledge-decisions.md`:
+- [x] **T01** Record the open decisions in `docs/knowledge-decisions.md`:
   - the configuration fields (`knowledge.repoPath`, `remote`, `defaultBranch`, `application`);
   - the frontmatter schema and the ID allocation approach;
   - the index: generated locally and not committed (proposal);
@@ -102,8 +102,8 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
   Done when: the bundle and install tests pass for both skills.
 - [ ] **T17** Working-tree guard: report the checked-out branch, refuse to write on the default branch or a detached HEAD, and show what the working tree already contains (uncommitted changes from the user or from earlier extractions).
   Done when: tests on fake repositories cover each refusal and show that the server runs no Git command that changes branches or history.
-- [ ] **T18** Change tools: write or move files with path checks, validate, show the diff against the approved revision, and list the affected rules through reverse references. Each write needs the user's approval in the session. The agent does the evaluation (rules, glossary, reconciliation, §7); the tools enforce the boundaries. Retired IDs are not reused.
-  Done when: tests show that a write needs approval, that an invalid change is refused, that user edits in the working tree are kept, and that the impact list is correct.
+- [ ] **T18** Change tools: write or move files with path checks, validate, show the diff against the approved revision, and list the affected rules through reverse references. The agent writes only after the user agrees in the session; the server keeps the user's own uncommitted edits (KD7). The agent does the evaluation (rules, glossary, reconciliation, §7); the tools enforce the boundaries. Retired IDs are not reused.
+  Done when: tests show that a write over unread user edits is refused, that an invalid change is refused, that user edits in the working tree are kept, and that the impact list is correct.
 
 ## M5 — Submission, UI, CI (§8, §12, §13, §14.5)
 
