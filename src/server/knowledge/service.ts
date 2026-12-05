@@ -127,6 +127,7 @@ export class KnowledgeService {
       if (fs.existsSync(file)) return;
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(file, serializeIndex(index));
+      pruneIndexes(dir, 3);
     } catch (e) {
       this.log(`knowledge index not written: ${(e as Error).message}`);
     }
@@ -218,4 +219,14 @@ function stripFrontmatter(text: string): string {
 
 function clip(s: string): string {
   return s.length > MAX_BODY ? `${s.slice(0, MAX_BODY)}\n[... truncated]` : s;
+}
+
+/** Deletes all but the `keep` newest index files in `dir`; one file is written for each approved revision. */
+export function pruneIndexes(dir: string, keep: number): void {
+  const files = fs
+    .readdirSync(dir)
+    .filter((n) => /^index-[0-9a-f]{7,64}\.json$/.test(n))
+    .map((n) => ({ n, t: fs.statSync(path.join(dir, n)).mtimeMs }))
+    .sort((a, b) => b.t - a.t || (a.n < b.n ? -1 : 1));
+  for (const f of files.slice(keep)) fs.rmSync(path.join(dir, f.n), { force: true });
 }
