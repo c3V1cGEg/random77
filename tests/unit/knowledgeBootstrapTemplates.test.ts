@@ -34,6 +34,7 @@ describe("knowledge bootstrap templates", () => {
       "schemas/retired-ids.schema.json",
       "schemas/rule-frontmatter.schema.json",
       "tooling/README.md",
+      "tooling/validate.sh",
     ]);
   });
 

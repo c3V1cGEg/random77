@@ -47,7 +47,8 @@
     "README.md"
   ],
   "bin": {
-    "browser-testing-mcp": "dist/server/main.js"
+    "browser-testing-mcp": "dist/server/main.js",
+    "browser-testing": "dist/server/cli.js"
   },
   "optionalDependencies": {
     "koffi": "^3.4.0"
