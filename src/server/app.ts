@@ -86,6 +86,7 @@ export class App {
     if (sc.skipped.length) this.log(`scenarios skipped (unreadable scenario.json): ${sc.skipped.join(", ")}`);
     this.runBinding = this.runs;
     this.replays = new ReplayEngine(this);
+    this.replays.recover();
     this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
     this.dialogs = new DialogManager(this.log);
     this.pageHooks.push((session, tracked) => this.dialogs.attach(session.sessionId, tracked.pageId, tracked.page));

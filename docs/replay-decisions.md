@@ -83,6 +83,21 @@ The result also lists the source run, origins, the role-to-profile mapping, para
 
 Waiting for the human (pause, checkpoint, reconciliation) happens outside the browser queue, so the browser, HTTP and the UI stay available.
 
+**Interruption and recovery.** The run record keeps the position of the next step, the captured variables (values read from the page and validated, never secrets) and the test data (seed, clock, generated values). After a crash or restart, a replay that was executing is interrupted:
+
+- **Where it stopped:** the position is recorded.
+- **Uncertain step:** a step that changes data with no settled result becomes an uncertain operation.
+- **Checkpoint:** a pending checkpoint wait ends.
+- **Reconciliation:** required, because live browser state did not survive.
+
+A graceful shutdown leaves the run the same way. A human inspects the state and records a reconciliation. Only then can the replay be resumed. Resuming:
+
+- keeps the finished cases, which are not run again;
+- marks the interrupted case BLOCKED and never retries its steps;
+- continues with the next case, using the same variables, seed and clock. Values generated before the interruption are kept and not generated again.
+
+A cleanup that was interrupted is not repeated. Nothing resumes automatically.
+
 - the role's session must still be open with its profile;
 - a fresh snapshot replaces the refs taken before;
 - every postcondition must hold, or the case is BLOCKED;

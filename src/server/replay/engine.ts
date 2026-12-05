@@ -1,5 +1,5 @@
 import type { App } from "../app.js";
-import type { RunRecord } from "../../shared/run.js";
+import type { ReplayVar, RunRecord } from "../../shared/run.js";
 import type { NewRunEvent } from "../../shared/events.js";
 import type { Scenario, ScenarioTarget, Step, Value } from "../../shared/scenario.js";
 import type { CaseResult } from "../../shared/status.js";
@@ -27,7 +27,18 @@ const PREFLIGHT_CODES: Partial<Record<PreflightCheckId, ReplayErrorCode>> = {
 };
 import { VariableStore, type VarSite } from "./variables.js";
 
-export type ReplayErrorCode = "NOT_APPROVED" | "MISSING_PARAMS" | "REPLAY_BUSY" | "SUITE_NOT_FOUND" | "SCENARIO_NOT_FOUND" | "INVALID_DATA" | "PREFLIGHT_FAILED";
+export type ReplayErrorCode =
+  | "NOT_APPROVED"
+  | "MISSING_PARAMS"
+  | "REPLAY_BUSY"
+  | "SUITE_NOT_FOUND"
+  | "SCENARIO_NOT_FOUND"
+  | "INVALID_DATA"
+  | "PREFLIGHT_FAILED"
+  | "RUN_NOT_FOUND"
+  | "NOT_RESUMABLE"
+  | "RECONCILE_REQUIRED"
+  | "SCENARIO_CHANGED";
 
 export class ReplayError extends Error {
   constructor(
@@ -68,6 +79,20 @@ type StepOutcome =
 class StepBlocked extends Error {}
 
 const ELEMENT_ACTIONS = new Set<Step["op"]>(["click", "fill", "select", "press", "capture"]);
+
+/** Steps that may change data in the application under test; one interrupted in flight has an unknown outcome. */
+const MUTATING_OPS = new Set<Step["op"]>(["navigate", "click", "fill", "select", "press", "dialog"]);
+
+/** What a resumed replay continues with. */
+interface ResumeState {
+  vars: Record<string, ReplayVar>;
+  /** The interrupted case: its case-scoped variables are not restored. */
+  dropCase: string;
+  /** Cases with a result: not run again. */
+  done: Set<string>;
+  /** The cleanup step an application restart interrupted; the cleanup is not repeated. */
+  cleanupInterrupted?: string;
+}
 
 /**
  * Deterministic replay of an approved scenario revision, without an LLM (RD6, RD10). A replay is a
@@ -117,12 +142,110 @@ export class ReplayEngine {
     app.scenarios.copyToRun(ref, app.runs.store.runDir(runId));
     await app.runs.attach(runId, `${REPLAY_CLIENT_PREFIX}${runId}`);
     app.runs.submitPlan(runId, planMarkdown(scenario, revision), scenario.cases.map((c) => ({ id: c.id, title: c.title })), `plan from scenario ${scenario.id} revision ${revision} (${scenario.cases.length} cases)`);
+    return { runId, done: this.launch(runId, scenario, data) };
+  }
+
+  private launch(runId: string, scenario: Scenario, data: TestDataProvider, resume?: ResumeState): Promise<RunRecord> {
     const ac = new AbortController();
     this.running.set(runId, ac);
-    const done = this.execute(runId, scenario, data, ac.signal)
-      .catch((e: unknown) => this.abortRun(runId, `replay engine error: ${(e as Error).message}`))
+    return this.execute(runId, scenario, data, ac.signal, resume)
+      .catch((e: unknown) => (ac.signal.aborted ? this.app.runs.store.get(runId) : this.abortRun(runId, `replay engine error: ${(e as Error).message}`)))
       .finally(() => this.running.delete(runId));
-    return { runId, done };
+  }
+
+  /**
+   * After an application restart: each replay that was executing records where it stopped. A step
+   * that changes data and has no settled result becomes an uncertain operation; a pending checkpoint
+   * wait ends. The run stays interrupted (the run manager requires reconciliation because live
+   * browser state did not survive) until a human reconciles and resumes it. Nothing is retried.
+   */
+  recover(): void {
+    const { runs } = this.app;
+    for (const r of runs.store.listRuns()) {
+      const pos = r.replay?.position;
+      if (r.mode !== "replay" || r.lifecycle !== "interrupted" || !pos || r.replay?.interrupted) continue;
+      const step = this.stepAt(r.replay!.scenarioId, r.replay!.scenarioRevision, pos);
+      const settled = runs.store.events(r.id).some((e) => e.tool && e.stepId === pos.stepId && e.caseId === (pos.caseId === "cleanup" ? undefined : pos.caseId) && e.status === "OK");
+      const uncertain = !!step && MUTATING_OPS.has(step.op) && !settled;
+      const at = new Date().toISOString();
+      const pending = r.replay!.checkpoint;
+      runs.store.update(r.id, (x) => {
+        x.replay!.interrupted = { caseId: pos.caseId, stepId: pos.stepId, at, uncertain };
+        delete x.replay!.checkpoint;
+        if (uncertain)
+          x.uncertain.push({ operationId: `replay:${pos.caseId}:${pos.stepId}`, tool: `replay ${step!.op}`, sessionId: step!.role ?? x.sessions[0]?.sessionId ?? "", reason: "in flight when the application stopped; its outcome is unknown", at });
+        x.reconcileRequired = true;
+      });
+      if (pending) runs.event(r.id, { type: "checkpoint", actor: "server", status: "interrupted", stepId: pending.stepId, caseId: pending.caseId, summary: `the wait at checkpoint ${pending.stepId} ended with the application restart` });
+      if (uncertain)
+        runs.event(r.id, { type: "uncertain", actor: "server", stepId: pos.stepId, summary: `step ${pos.stepId} (${step!.op}) was in flight when the application stopped; its outcome is unknown and it is never retried automatically` });
+      runs.event(r.id, {
+        type: "run.interrupted",
+        actor: "server",
+        status: "interrupted",
+        summary: `replay interrupted at ${pos.caseId === "cleanup" ? "cleanup" : `case ${pos.caseId}`}, step ${pos.stepId}; reconcile the browser state, then resume the replay`,
+      });
+    }
+  }
+
+  /**
+   * Continues a replay an application restart interrupted, after a human recorded the
+   * reconciliation. Finished cases keep their results and are not repeated; the interrupted case is
+   * BLOCKED and its steps are not retried; the replay continues with the next case, with the
+   * variables captured so far and the same test data (seed, clock, generated values).
+   */
+  async resume(runId: string): Promise<ReplayHandle> {
+    const { app } = this;
+    if (!app.runs.store.has(runId)) throw new ReplayError(`run ${runId} not found`, "RUN_NOT_FOUND");
+    const rec = app.runs.store.get(runId);
+    const info = rec.replay;
+    if (rec.mode !== "replay" || !info) throw new ReplayError(`run ${runId} is not a replay`, "NOT_RESUMABLE");
+    if (rec.lifecycle !== "interrupted" || !info.interrupted || this.running.has(runId)) throw new ReplayError(`replay ${runId} is ${rec.lifecycle} and was not interrupted by a restart`, "NOT_RESUMABLE");
+    if (rec.reconcileRequired)
+      throw new ReplayError(`reconcile the browser state of replay ${runId} first: inspect the pages${rec.uncertain.length ? ` and the result of ${rec.uncertain.map((u) => u.operationId).join(", ")}` : ""}, then record a reconciliation`, "RECONCILE_REQUIRED");
+    if (this.running.size) throw new ReplayError(`replay ${[...this.running.keys()][0]} is executing`, "REPLAY_BUSY");
+    let scenario: Scenario;
+    try {
+      const ref = app.scenarios.refFor(info.scenarioId, info.scenarioRevision);
+      if (ref.sha256 !== info.sha256) throw new ReplayError(`scenario ${info.scenarioId} revision ${info.scenarioRevision} changed since the replay started`, "SCENARIO_CHANGED");
+      scenario = app.scenarios.read(info.scenarioId, info.scenarioRevision).scenario;
+    } catch (e) {
+      if (e instanceof ReplayError) throw e;
+      throw new ReplayError(`scenario ${info.scenarioId} revision ${info.scenarioRevision} cannot be read: ${(e as Error).message}`, "SCENARIO_NOT_FOUND");
+    }
+    const { interrupted } = info;
+    const data = new TestDataProvider({
+      params: info.params,
+      secretEnv: app.config.replay.secretEnv,
+      emailDomain: app.config.replay.emailDomain,
+      ...(info.data ? { seed: info.data.seed, clock: new Date(info.data.clock), previous: info.data.values } : {}),
+    });
+    await app.runs.attach(runId, `${REPLAY_CLIENT_PREFIX}${runId}`);
+    const note = `interrupted by an application restart at step ${interrupted.stepId}${interrupted.uncertain ? " with an unknown outcome" : ""}; the case is not retried`;
+    if (interrupted.caseId !== "cleanup" && app.runs.store.get(runId).cases.find((c) => c.id === interrupted.caseId)?.result === "NOT_RUN") app.runs.setCaseResult(runId, interrupted.caseId, "BLOCKED", note);
+    app.runs.store.update(runId, (r) => {
+      delete r.replay!.interrupted;
+      delete r.replay!.position;
+    });
+    app.runs.event(runId, {
+      type: "run.resumed",
+      actor: "replay",
+      status: "resumed",
+      summary: `replay resumed after reconciliation; ${interrupted.caseId === "cleanup" ? "the interrupted cleanup is not repeated" : `case ${interrupted.caseId} is BLOCKED (${note}), finished cases are kept`}`,
+    });
+    const done = new Set(app.runs.store.get(runId).cases.filter((c) => c.result !== "NOT_RUN").map((c) => c.id));
+    const resume: ResumeState = { vars: info.vars ?? {}, dropCase: interrupted.caseId, done, ...(interrupted.caseId === "cleanup" ? { cleanupInterrupted: interrupted.stepId } : {}) };
+    return { runId, done: this.launch(runId, scenario, data, resume) };
+  }
+
+  private stepAt(scenarioId: string, revision: number, pos: { caseId: string; stepId: string }): Step | undefined {
+    try {
+      const sc = this.app.scenarios.read(scenarioId, revision).scenario;
+      const steps = pos.caseId === "cleanup" ? sc.cleanup.steps : (sc.cases.find((c) => c.id === pos.caseId)?.steps ?? []);
+      return steps.find((x) => x.id === pos.stepId);
+    } catch {
+      return undefined;
+    }
   }
 
   /** Continues a replay waiting at a checkpoint; refused when the confirmation is incomplete or invalid. */
@@ -141,7 +264,7 @@ export class ReplayEngine {
 
   // Execution -----------------------------------------------------------------------------------
 
-  private async execute(runId: string, scenario: Scenario, data: TestDataProvider, signal: AbortSignal): Promise<RunRecord> {
+  private async execute(runId: string, scenario: Scenario, data: TestDataProvider, signal: AbortSignal, resume?: ResumeState): Promise<RunRecord> {
     const { app } = this;
     const tools = new ToolInvoker(app, `${REPLAY_CLIENT_PREFIX}${runId}`);
     const ctx: RunCtx = { runId, scenario, data, vars: new VariableStore(scenario.variables), tools, signal, pendingDialog: undefined, stepId: "", caseId: undefined, role: scenario.roles[0]!.id };
@@ -150,15 +273,25 @@ export class ReplayEngine {
         if (r.replay) r.replay.data = d;
       }),
     );
+    ctx.vars.onChange((v) =>
+      app.runs.store.update(runId, (r) => {
+        if (r.replay) r.replay.vars = v;
+      }),
+    );
+    if (resume) ctx.vars.restore(resume.vars, resume.dropCase);
+    // Application shutdown: the run is left as it is (executing, with its position) and becomes interrupted at the next start.
+    const suspended = () => app.runs.store.get(runId);
 
     for (const role of scenario.roles) {
       const r = await this.call(ctx, "browser_open", { sessionId: role.id, profileId: role.profileId, role: role.id });
+      if (signal.aborted) return suspended();
       if (r === "stopped") return this.end(runId, "stopped by the human");
       if (r.status !== "OK") return this.end(runId, `session ${role.id} could not be opened: ${r.error ?? r.status}`, "BLOCKED");
     }
 
     let stopped = false;
     for (const c of scenario.cases) {
+      if (resume?.done.has(c.id)) continue;
       app.runs.startCase(runId, c.id, c.title);
       ctx.caseId = c.id;
       let result: CaseResult = "PASS";
@@ -178,6 +311,7 @@ export class ReplayEngine {
         } catch (e) {
           out = e instanceof StepBlocked ? { kind: "blocked", note: e.message } : { kind: "blocked", note: `engine error: ${(e as Error).message}` };
         }
+        if (signal.aborted) return suspended();
         // A dialog the scenario does not answer in its next step: never guess an answer.
         if (out.kind === "ok" && ctx.pendingDialog && c.steps[i + 1]?.op !== "dialog")
           out = { kind: "blocked", note: `a ${ctx.pendingDialog.type} dialog opened ("${truncate(ctx.pendingDialog.message, 120)}") and the scenario does not answer it` };
@@ -199,6 +333,7 @@ export class ReplayEngine {
       if (stopped) break;
       if (uncertain) {
         const w = await this.waitForReconcile(ctx, note!);
+        if (signal.aborted) return suspended();
         if (w !== "continue") {
           if (w === "timeout") ctx.halt = `no reconciliation within ${Math.round(app.config.timeouts.humanWaitMs / 1000)} s after an operation with an unknown outcome`;
           break;
@@ -210,8 +345,11 @@ export class ReplayEngine {
       }
       if (ctx.halt) break;
     }
+    if (signal.aborted) return suspended();
     const humanStop = stopped || app.runs.gate(runId).state === "STOPPED";
-    const cleanup = await this.cleanup(ctx, humanStop ? "the human stopped the replay" : ctx.halt);
+    const skipCleanup = humanStop ? "the human stopped the replay" : (ctx.halt ?? (resume?.cleanupInterrupted ? `the cleanup was interrupted by an application restart at step ${resume.cleanupInterrupted} and is not repeated` : undefined));
+    const cleanup = await this.cleanup(ctx, skipCleanup);
+    if (signal.aborted) return suspended();
     app.runs.store.update(runId, (r) => {
       if (r.replay) delete r.replay.position;
     });
@@ -277,6 +415,7 @@ export class ReplayEngine {
       } catch (e) {
         out = e instanceof StepBlocked ? { kind: "blocked", note: e.message } : { kind: "blocked", note: `engine error: ${(e as Error).message}` };
       }
+      if (ctx.signal.aborted) return undefined;
       if (out.kind === "ok" && ctx.pendingDialog && steps[i + 1]?.op !== "dialog")
         out = { kind: "blocked", note: `a ${ctx.pendingDialog.type} dialog opened ("${truncate(ctx.pendingDialog.message, 120)}") and the cleanup does not answer it` };
       app.runs.setStep(ctx.runId, undefined);
@@ -388,12 +527,15 @@ export class ReplayEngine {
       clearTimeout(timer);
       ctx.signal.removeEventListener("abort", onAbort);
       ac.abort();
-      runs.store.update(ctx.runId, (r) => {
-        if (r.replay) delete r.replay.checkpoint;
-      });
+      // At application shutdown the pending checkpoint stays recorded; the next start ends it (recover).
+      if (!ctx.signal.aborted)
+        runs.store.update(ctx.runId, (r) => {
+          if (r.replay) delete r.replay.checkpoint;
+        });
     }
+    if (ctx.signal.aborted) return { kind: "stopped" };
     if (!c) {
-      if (ctx.signal.aborted || gate.state === "STOPPED") {
+      if (gate.state === "STOPPED") {
         record("stopped", `checkpoint ${step.id} ended: the run was stopped`);
         return { kind: "stopped" };
       }

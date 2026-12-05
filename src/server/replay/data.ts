@@ -30,6 +30,8 @@ export interface DataProviderOptions {
   emailDomain?: string;
   /** Values earlier replays of the scenario generated; a new value never repeats one. */
   avoid?: Iterable<string>;
+  /** Values this replay generated before it was interrupted: kept, and never generated again. */
+  previous?: readonly RealizedValue[];
 }
 
 export interface Resolved {
@@ -67,6 +69,10 @@ export class TestDataProvider {
     this.env = opts.env ?? process.env;
     this.emailDomain = opts.emailDomain ?? "example.test";
     for (const v of opts.avoid ?? []) this.used.add(v);
+    for (const v of opts.previous ?? []) {
+      this.used.add(v.value);
+      this.realized.push(v);
+    }
   }
 
   /** Called whenever a generated value is added, so it can be persisted with the run. */

@@ -59,6 +59,12 @@ export const ReplayDataSchema = z
   .strict();
 export type ReplayData = z.infer<typeof ReplayDataSchema>;
 
+/** A captured replay variable as persisted with the run. */
+export const ReplayVarSchema = z
+  .object({ value: z.string().max(500).optional(), reason: z.string().max(500).optional(), role: z.string(), caseId: z.string().optional(), stepId: z.string() })
+  .strict();
+export type ReplayVar = z.infer<typeof ReplayVarSchema>;
+
 export const ReplayInfoSchema = z
   .object({
     scenarioId: z.string(),
@@ -86,6 +92,13 @@ export const ReplayInfoSchema = z
       .optional(),
     /** Test data of the replay: what reproduces its generated values, and the values it generated. */
     data: ReplayDataSchema.optional(),
+    /** Variables captured so far (values read from the page and validated; never secrets), so a resumed replay keeps them. */
+    vars: z.record(z.string(), ReplayVarSchema).optional(),
+    /** Where an application restart interrupted the replay; set at startup, cleared when the replay resumes. */
+    interrupted: z
+      .object({ caseId: z.string(), stepId: z.string(), at: z.string(), /** The step changes data and its outcome is unknown. */ uncertain: z.boolean() })
+      .strict()
+      .optional(),
   })
   .strict();
 export type ReplayInfo = z.infer<typeof ReplayInfoSchema>;

@@ -94,7 +94,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
   Done when: tests cover a checkpoint passed, a failed postcondition, and a new variable supplied at a checkpoint.
 - [x] **T18** Run control during replay: Pause, Step and Stop with queued and in-flight operations, reusing the gate; waiting for the human happens outside the browser queue.
   Done when: race tests like `run-control-races.test.ts` pass for a replay.
-- [ ] **T19** Interruption and recovery: the replay position is persisted; after a crash or restart the replay is interrupted and continues only after reconciliation; uncertain mutations are never retried automatically.
+- [x] **T19** Interruption and recovery: the replay position is persisted; after a crash or restart the replay is interrupted and continues only after reconciliation; uncertain mutations are never retried automatically.
   Done when: tests cover a restart mid-replay and a crash during a mutation.
 
 ## M5 — UI, comparison, reports, security, documentation (§8, §9, §10, §11.5, §12)

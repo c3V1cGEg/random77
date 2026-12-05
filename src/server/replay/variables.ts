@@ -1,3 +1,4 @@
+import type { ReplayVar } from "../../shared/run.js";
 import type { ScenarioVariable } from "../../shared/scenario.js";
 import { isCaptureType } from "../mcp/tools/capture.js";
 import { redact } from "../security/index.js";
@@ -25,8 +26,38 @@ export class VariableStore {
   private readonly decls: Map<string, ScenarioVariable>;
   private readonly entries = new Map<string, Entry>();
 
+  private listener: ((vars: Record<string, ReplayVar>) => void) | undefined;
+
   constructor(decls: readonly ScenarioVariable[]) {
     this.decls = new Map(decls.map((d) => [d.name, d]));
+  }
+
+  /** Called on every change, so the variables can be persisted with the run. */
+  onChange(fn: (vars: Record<string, ReplayVar>) => void): void {
+    this.listener = fn;
+  }
+
+  /** The variables as persisted with the run. */
+  export(): Record<string, ReplayVar> {
+    const out: Record<string, ReplayVar> = {};
+    for (const [n, e] of this.entries)
+      out[n] = { ...(e.state === "valid" ? { value: e.value } : { reason: e.reason }), role: e.role, ...(e.caseId ? { caseId: e.caseId } : {}), stepId: e.stepId };
+    return out;
+  }
+
+  /**
+   * Restores variables a replay captured before it was interrupted. Each value is validated again;
+   * variables scoped to an unfinished case (`dropCase`) are not restored.
+   */
+  restore(vars: Record<string, ReplayVar>, dropCase?: string): void {
+    for (const [name, v] of Object.entries(vars)) {
+      const d = this.decls.get(name);
+      if (!d || (d.scope === "case" && v.caseId !== undefined && v.caseId === dropCase)) continue;
+      const at = { caseId: v.caseId, role: v.role, stepId: v.stepId };
+      if (v.value === undefined) this.reject(name, v.reason ?? "capture failed", at);
+      else this.set(name, v.value, at);
+    }
+    this.listener?.(this.export());
   }
 
   /** Records a value a capture step read. Returns the reason when the value is rejected. */
@@ -36,6 +67,7 @@ export class VariableStore {
     if (!isCaptureType(d.type, value)) return this.reject(name, `captured value is not a valid ${d.type}`, at);
     if (redact(value) !== value) return this.reject(name, "captured value looks like a credential", at);
     this.entries.set(name, { state: "valid", value, role: at.role, caseId: at.caseId, stepId: at.stepId });
+    this.listener?.(this.export());
     return undefined;
   }
 
@@ -46,6 +78,7 @@ export class VariableStore {
 
   private reject(name: string, reason: string, at: VarSite): string {
     this.entries.set(name, { state: "invalid", reason, role: at.role, caseId: at.caseId, stepId: at.stepId });
+    this.listener?.(this.export());
     return reason;
   }
 
@@ -61,7 +94,9 @@ export class VariableStore {
 
   /** Forgets case-scoped variables when a case ends. */
   endCase(): void {
-    for (const [name, d] of this.decls) if (d.scope === "case") this.entries.delete(name);
+    let changed = false;
+    for (const [name, d] of this.decls) if (d.scope === "case") changed = this.entries.delete(name) || changed;
+    if (changed) this.listener?.(this.export());
   }
 
   /** Valid values by name (for diagnostics and the run record). */
