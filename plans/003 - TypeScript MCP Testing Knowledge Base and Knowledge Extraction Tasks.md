@@ -61,7 +61,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## M1 — Protocol, schema, bootstrap (§4, §5, §6, §14.1)
 
-- [ ] **T02** The `knowledge` configuration section and a status check: `unavailable` (no path or no folder), `not-a-clone`, `no-default-branch` (the remote has no initial commit), `empty` (initialized, zero rules), `ready`, `invalid`. Print the knowledge path and status at startup.
+- [x] **T02** The `knowledge` configuration section and a status check: `unavailable` (no path or no folder), `not-a-clone`, `no-default-branch` (the remote has no initial commit), `empty` (initialized, zero rules), `ready`, `fetch-failed`; `invalid` comes with the validator (T06). Print the knowledge path and status at startup.
   Done when: unit tests cover each status with fake repositories.
 - [ ] **T03** The rule schema in `src/shared/knowledge.ts`: frontmatter (`id`, `title`, `application`, `kind`, `scope`, `tags`, `related` with `relates_to | depends_on | refines | exception_to`), a parser for Markdown with YAML frontmatter, and the glossary entry format (preferred term, definition, aliases, scope).
   Done when: unit tests cover valid documents and each rejection.

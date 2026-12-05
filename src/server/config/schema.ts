@@ -86,6 +86,18 @@ export const ConfigSchema = z
       })
       .strict()
       .prefault({}),
+    knowledge: z
+      .object({
+        /** The user's clone of the knowledge repository (docs/knowledge-decisions.md KD1). Never created by the server. */
+        repoPath: z.string().min(1).optional(),
+        remote: z.string().regex(/^[A-Za-z0-9._-]{1,64}$/, "expected a remote name").default("origin"),
+        /** The protected default branch; detected from <remote>/HEAD when not set. */
+        defaultBranch: z.string().regex(/^[A-Za-z0-9._/-]{1,100}$/, "expected a branch name").optional(),
+        /** The application ID under applications/ in the knowledge repository. */
+        application: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "expected a lower-case application ID").optional(),
+      })
+      .strict()
+      .prefault({}),
     snapshot: z
       .object({ maxChars: z.number().int().min(500).max(200_000).default(6_000) })
       .strict()

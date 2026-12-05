@@ -77,7 +77,7 @@ Approval: the agent shows the draft and the diff in the session and writes only 
 
 ## KD8 — Git boundaries
 
-The server runs Git with `execFile("git", argv)`, without a shell, with a timeout, and only these subcommands: `rev-parse`, `symbolic-ref`, `fetch`, `ls-tree`, `cat-file`, `status`, `diff`, `log`, `merge-base`. Branch, checkout, commit, push and merge are not possible through the server. `fetch` is the only command that contacts the remote.
+The server runs Git with `execFile("git", argv)`, without a shell, with a timeout, and only these subcommands: `rev-parse`, `symbolic-ref` (read only), `config --get`, `fetch`, `ls-tree`, `cat-file`, `status`, `diff`, `log`, `merge-base`. Branch, checkout, commit, push and merge are not possible through the server. `fetch` is the only command that contacts the remote.
 
 ## KD9 — Shareable content
 

@@ -45,6 +45,7 @@ export function parseConfig(input: unknown, baseDir: string, configPath?: string
     ...(configPath ? { configPath } : {}),
     dataDir,
     artifactRoot: abs(raw.artifactRoot),
+    knowledge: { ...raw.knowledge, ...(raw.knowledge.repoPath ? { repoPath: abs(raw.knowledge.repoPath) } : {}) },
     profilesRoot,
     browser: { ...raw.browser, ...(raw.browser.executablePath ? { executablePath: abs(raw.browser.executablePath) } : {}) },
     policy: {
