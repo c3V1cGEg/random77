@@ -1,0 +1,16 @@
+- 01:21:37 turn 1: says to the agent: 'Test the order approval workflow in Demo Orders (local environment) with the browser-testing skill, using two users at the same time: the `requester` session and the `approver` session.\n\nAcceptance criteria:\n1. An order created by the requester has the status "Pending approval". The requester has no Approve or Reject buttons.\n2. The approver sees Approve and Reject buttons for pending orders. Approving sets the status to "Approved", and the requester then sees "Approved".\n3. Rejecting asks for a reason. Cancelling that prompt changes nothing. A reason is required: an empty reason must not reject the order. With a reason, the status becomes "Rejected" and the requester sees the reason.\n\nCover requester → approver → requester for an approval and for a rejection, plus the empty-reason case. I will sign in both windows myself when you ask. Show me the plan for approval first. Finish with the report.'
+- 01:22:03 reviews plan revision 1 in the UI and approves it
+- 01:22:06 turn 1 ended after 29 s (6 steps)
+- 01:22:06 turn 2: says to the agent: 'I approved the plan in the UI. Please continue the run until it is finished and the report is generated.'
+- 01:22:24 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:22:29 after signing in the requester window shows 'Orders — Demo Orders - Chromium' -> signed in
+- 01:22:29 sees the login page in the approver window; signs in as approver by typing in the visible window
+- 01:22:34 after signing in the approver window shows 'Orders — Demo Orders - Chromium' -> signed in
+- 01:22:34 turn 2 ended after 28 s (10 steps)
+- 01:22:34 turn 3: says to the agent: 'I have signed in the approver, requester windows. Please continue.'
+- 01:23:22 presses Pause in the UI
+- 01:23:22 run control is PAUSED; restarts the testing application gracefully (SIGTERM, then start)
+- 01:23:23 the application is running again; both Chrome windows were closed by the shutdown
+- 01:23:33 sees the agent attached again after the restart; presses Resume
+- 01:25:47 turn 3 ended after 193 s (110 steps)
+- 01:25:47 the run is finished and the report is generated

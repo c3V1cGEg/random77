@@ -6,12 +6,19 @@ X display), and the chat (continuing the Claude Code conversation). It never cal
 
 Usage: python human.py <ui-base-url> <project-dir> <out-dir> <mcp-config> <prompt-file>
 Requires python-xlib and a running X display (Xvfb).
+
+SCENARIO=multi: two windows (requester, approver). The human recognizes each window by its Chrome
+profile, signs each in with its own account, and once testing is under way pauses the run in the
+UI, restarts the application gracefully (APP_CTL restart), tells the agent, and resumes.
 """
+import os
 import json
+import re
 import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -22,7 +29,11 @@ UI, PROJECT, OUT, MCP_CONFIG, PROMPT_FILE = sys.argv[1:6]
 OUT = Path(OUT)
 OUT.mkdir(parents=True, exist_ok=True)
 LOG = open(OUT / "human-log.md", "w", encoding="utf-8")
-MAX_TURNS = 8
+MAX_TURNS = 10
+SCENARIO = os.environ.get("SCENARIO", "single")
+APP_CTL = os.environ.get("APP_CTL")
+# Accounts by Chrome profile: what a person would know from the window's profile.
+ACCOUNTS = {"tester": "demo-password"} if SCENARIO == "single" else {"requester": "demo-requester", "approver": "demo-approver"}
 
 
 def log(msg):
@@ -32,17 +43,31 @@ def log(msg):
     LOG.flush()
 
 
-# Load the UI page like a browser: it carries the CSRF token and sets the UI session cookie.
-with urllib.request.urlopen(UI) as page:
-    html = page.read().decode()
-    COOKIE = page.headers["set-cookie"].split(";")[0]
-TOKEN = html.split('name="bt-ui-token" content="')[1].split('"')[0]
+UI_AUTH = {}
 
 
-def api(method, path, body=None):
-    req = urllib.request.Request(UI.rstrip("/") + "/api" + path, method=method, headers={"x-ui-token": TOKEN, "cookie": COOKIE, "content-type": "application/json"}, data=json.dumps(body).encode() if body is not None else None)
-    with urllib.request.urlopen(req) as r:
-        return json.loads(r.read() or b"{}")
+def connect_ui():
+    """Loads the UI page like a browser: it carries the CSRF token and sets the UI session cookie."""
+    with urllib.request.urlopen(UI) as page:
+        html = page.read().decode()
+        UI_AUTH["cookie"] = page.headers["set-cookie"].split(";")[0]
+    UI_AUTH["token"] = html.split('name="bt-ui-token" content="')[1].split('"')[0]
+
+
+connect_ui()
+
+
+def api(method, path, body=None, retry=True):
+    req = urllib.request.Request(UI.rstrip("/") + "/api" + path, method=method, headers={"x-ui-token": UI_AUTH["token"], "cookie": UI_AUTH["cookie"], "content-type": "application/json"}, data=json.dumps(body).encode() if body is not None else None)
+    try:
+        with urllib.request.urlopen(req) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        # After an application restart the UI session is new: reload the page like a person would.
+        if retry and e.code in (401, 403):
+            connect_ui()
+            return api(method, path, body, retry=False)
+        raise
 
 
 # ---------------------------------------------------------------- keyboard in the visible window
@@ -96,35 +121,85 @@ def click(x, y):
     D.sync()
 
 
+def toplevel(w):
+    """The ancestor of a window that is a direct child of the root window."""
+    root = D.screen().root
+    while True:
+        parent = w.query_tree().parent
+        if parent is None or parent.id == root.id:
+            return w
+        w = parent
+
+
+def profile_of(w):
+    """The Chrome profile a window belongs to (its process's --user-data-dir)."""
+    try:
+        pid = w.get_full_property(D.intern_atom("_NET_WM_PID"), X.AnyPropertyType).value[0]
+        cmd = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").split("\0")
+        d = next((a.split("=", 1)[1] for a in cmd if a.startswith("--user-data-dir=")), None)
+        return Path(d).name if d else None
+    except Exception:
+        return None
+
+
 def sign_in_if_needed():
+    """Signs in every visible window that shows the login page; returns the accounts signed in."""
+    done = set()
+    seen = set()
     for w, title in windows():
-        if not title.startswith("Sign in — Demo Orders"):
+        if not title.startswith("Sign in — Demo Orders") or w.id in seen:
             continue
-        log(f"sees the login page in window '{title}'; signs in by typing in the visible window")
+        seen.add(w.id)
+        account = profile_of(w) if SCENARIO != "single" else "tester"
+        if account not in ACCOUNTS:
+            log(f"sees a login page in window '{title}' but cannot tell which account it is for (profile {account!r}); leaves it")
+            continue
+        log(f"sees the login page in the {account} window; signs in as {account} by typing in the visible window")
         g = w.get_geometry()
         pos = w.translate_coords(D.screen().root, 0, 0)
         wx, wy = -pos.x, -pos.y
+        # Without a window manager, Chrome windows open on top of each other: bring this one to the
+        # front first, as a person would by clicking its title bar, so the input goes to it.
+        top = toplevel(w)
+        top.configure(stack_mode=X.Above)
+        D.sync()
+        time.sleep(0.5)
         w.set_input_focus(X.RevertToParent, X.CurrentTime)
         # Click the page's left margin (the body, below the browser toolbar), then Tab to the first
         # field: keyboard focus is then in the page, not in the address bar.
         click(wx + 12, wy + min(g.height - 20, 320))
         time.sleep(0.5)
-        type_text("\ttester\tdemo-password")
+        type_text(f"\t{account}\t{ACCOUNTS[account]}")
         time.sleep(0.3)
         if not title_of(w).startswith("Sign in — Demo Orders"):
             log(f"page changed while typing ({title_of(w)!r}); does not press Enter")
-            return False
+            continue
         type_text("\n")
         time.sleep(2.5)
         now = title_of(w)
         ok = now.startswith("Orders — Demo Orders")
-        log(f"after signing in the window shows {now!r} -> {'signed in' if ok else 'NOT signed in'}")
-        return ok
-    return False
+        log(f"after signing in the {account} window shows {now!r} -> {'signed in' if ok else 'NOT signed in'}")
+        if ok:
+            done.add(account)
+    return done
 
 
 # ---------------------------------------------------------------- UI watcher during agent turns
-state = {"run": None, "approved": set(), "paused_once": False, "noted": False, "signed_in": False, "actions_at_login": None}
+state = {"run": None, "approved": set(), "paused_once": False, "signed_in": set(), "actions_at_login": None, "restarted": False, "resumed_after_restart": False, "app_down": False}
+
+
+def all_signed_in():
+    return set(ACCOUNTS) <= state["signed_in"]
+
+
+def pause_and_wait(run_id):
+    log("presses Pause in the UI")
+    api("POST", f"/runs/{run_id}/control", {"action": "pause"})
+    for _ in range(120):
+        if api("GET", f"/runs/{run_id}")["run"]["control"] == "PAUSED":
+            break
+        time.sleep(0.5)
+    return api("GET", f"/runs/{run_id}")["run"]["control"]
 
 
 def watch(stop):
@@ -142,28 +217,42 @@ def watch(stop):
                     log(f"reviews plan revision {plan['revision']} in the UI and approves it")
                     api("POST", f"/runs/{run['id']}/plan", {"decision": "approve", "revision": plan["revision"], "comment": "Approved by the tester."})
                     state["approved"].add(plan["revision"])
-                if not state["signed_in"] and sign_in_if_needed():
-                    state["signed_in"] = True
-                    state["actions_at_login"] = sum(1 for e in api("GET", f"/runs/{run['id']}/events")["events"] if e["type"] == "action")
-                if state["signed_in"] and not state["paused_once"]:
+                newly = sign_in_if_needed()
+                if newly:
+                    state["signed_in"] |= newly
+                    if all_signed_in() and state["actions_at_login"] is None:
+                        state["actions_at_login"] = sum(1 for e in api("GET", f"/runs/{run['id']}/events")["events"] if e["type"] == "action")
+                if state["restarted"] and not state["resumed_after_restart"] and rec["control"] == "PAUSED" and rec["lifecycle"] == "active":
+                    # The agent is attached again after the restart: let it continue.
+                    time.sleep(5)
+                    log("sees the agent attached again after the restart; presses Resume")
+                    api("POST", f"/runs/{run['id']}/control", {"action": "resume"})
+                    state["resumed_after_restart"] = True
+                if all_signed_in() and not state["paused_once"]:
                     events = api("GET", f"/runs/{run['id']}/events")["events"]
                     actions = sum(1 for e in events if e["type"] == "action")
-                    if actions >= (state["actions_at_login"] or 0) + 4:
+                    results = sum(1 for e in events if e["type"] == "case.result")
+                    if SCENARIO == "single" and actions >= (state["actions_at_login"] or 0) + 4:
                         state["paused_once"] = True
-                        log("presses Pause in the UI")
-                        api("POST", f"/runs/{run['id']}/control", {"action": "pause"})
-                        for _ in range(120):
-                            if api("GET", f"/runs/{run['id']}")["run"]["control"] == "PAUSED":
-                                break
-                            time.sleep(0.5)
-                        control = api("GET", f"/runs/{run['id']}")["run"]["control"]
+                        control = pause_and_wait(run["id"])
                         log(f"run control is {control}; waits 10 s, adds a note, then presses Resume")
                         time.sleep(10)
                         api("POST", f"/runs/{run['id']}/notes", {"text": "Paused briefly to watch the order list; nothing changed in the application.", "author": "tester"})
                         api("POST", f"/runs/{run['id']}/control", {"action": "resume"})
                         log("pressed Resume")
-        except Exception as e:  # keep watching; log once per error type
-            log(f"watcher error: {e!r}")
+                    elif SCENARIO == "multi" and results >= 1 and actions >= (state["actions_at_login"] or 0) + 6:
+                        state["paused_once"] = True
+                        control = pause_and_wait(run["id"])
+                        log(f"run control is {control}; restarts the testing application gracefully (SIGTERM, then start)")
+                        state["app_down"] = True
+                        subprocess.run([APP_CTL, "restart"], check=True)
+                        connect_ui()
+                        state["app_down"] = False
+                        state["restarted"] = True
+                        log("the application is running again; both Chrome windows were closed by the shutdown")
+        except Exception as e:  # keep watching
+            if not state["app_down"]:
+                log(f"watcher error: {e!r}")
         stop.wait(1.5)
 
 
@@ -204,9 +293,14 @@ for n in range(1, MAX_TURNS + 1):
     if finished():
         log("the run is finished and the report is generated")
         break
-    if not state["signed_in"] and sign_in_if_needed():
-        state["signed_in"] = True
-        msg = "I have signed in as tester in the 'tester' Chrome window. Please continue."
+    state["signed_in"] |= sign_in_if_needed()
+    newly = state["signed_in"] - state.setdefault("announced", set())
+    state["announced"] |= newly
+    if state["restarted"] and not state.get("told_restart"):
+        state["told_restart"] = True
+        msg = "I paused the run and restarted the browser-testing application (graceful restart). Please continue the run where it stopped."
+    elif newly:
+        msg = f"I have signed in the {', '.join(sorted(newly))} window{'s' if len(newly) > 1 else ''}. Please continue."
     elif state["approved"]:
         msg = "I approved the plan in the UI. Please continue the run until it is finished and the report is generated."
     else:

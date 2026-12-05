@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # End-to-end validation with a real Claude Code client. Run from a built checkout:
 #   npm run build && xvfb-run -a examples/e2e/run.sh <work-dir>
+# SCENARIO=multi runs the two-user approval workflow (examples/e2e/multi/) with a graceful restart
+# of the application in the middle of the run.
 # Needs: claude (logged in), python3 with python-xlib (PYTHON=...), an X display, a Chromium/Chrome.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../.." && pwd)"
 WORK="${1:?work dir}"
 PYTHON="${PYTHON:-python3}"
+SCENARIO="${SCENARIO:-single}"
+case "$SCENARIO" in
+  single) SC="$HERE"; PROFILES='[{ "id": "tester", "role": "Order clerk" }]'; MAX=1 ;;
+  multi) SC="$HERE/multi"; PROFILES='[{ "id": "requester", "role": "Requester", "reopenAfterRestart": true }, { "id": "approver", "role": "Approver" }]'; MAX=2 ;;
+  *) echo "unknown SCENARIO $SCENARIO" >&2; exit 2 ;;
+esac
 APP_PORT=47901
 DEMO_PORT=47950
 rm -rf "$WORK" && mkdir -p "$WORK/project" "$WORK/out"
@@ -18,19 +26,30 @@ cat > "$P/browser-testing.config.json" <<JSON
   "server": { "port": $APP_PORT },
   "dataDir": "$P/.browser-testing",
   "artifactRoot": "$P/test-runs",
-  "browser": { ${CHROME:+\"executablePath\": \"$CHROME\",} "maxSessions": 1 },
-  "profiles": [{ "id": "tester", "role": "Order clerk" }],
+  "browser": { ${CHROME:+\"executablePath\": \"$CHROME\",} "maxSessions": $MAX },
+  "profiles": $PROFILES,
   "policy": { "allowedDomains": ["127.0.0.1"] }
 }
 JSON
-cp "$HERE/project-CLAUDE.md" "$P/CLAUDE.md"
+cp "$SC/project-CLAUDE.md" "$P/CLAUDE.md"
 
 node "$HERE/demo-app.mjs" $DEMO_PORT > "$WORK/out/demo-app.log" 2>&1 &
 DEMO=$!
-node "$REPO/dist/server/main.js" --config "$P/browser-testing.config.json" > "$WORK/out/app.log" 2>&1 &
-APP=$!
-trap 'kill $APP $DEMO 2>/dev/null || true; wait 2>/dev/null || true' EXIT
-for _ in $(seq 60); do [ -s "$P/.browser-testing/mcp-token" ] && curl -sf "http://127.0.0.1:$APP_PORT/" > /dev/null && break; sleep 0.5; done
+# The application is started (and gracefully restarted by the human) through this script.
+cat > "$WORK/app.sh" <<SH
+#!/usr/bin/env bash
+# app.sh start|restart: (re)starts the browser-testing application; restart stops it with SIGTERM first.
+if [ "\$1" = restart ] && [ -s "$WORK/app.pid" ]; then
+  kill -TERM "\$(cat "$WORK/app.pid")" 2>/dev/null
+  while kill -0 "\$(cat "$WORK/app.pid")" 2>/dev/null; do sleep 0.2; done
+fi
+node "$REPO/dist/server/main.js" --config "$P/browser-testing.config.json" >> "$WORK/out/app.log" 2>&1 &
+echo \$! > "$WORK/app.pid"
+for _ in \$(seq 60); do [ -s "$P/.browser-testing/mcp-token" ] && curl -sf "http://127.0.0.1:$APP_PORT/" > /dev/null && break; sleep 0.5; done
+SH
+chmod +x "$WORK/app.sh"
+"$WORK/app.sh" start
+trap 'kill $(cat "$WORK/app.pid") $DEMO 2>/dev/null || true; wait 2>/dev/null || true' EXIT
 
 # MCP client configuration for this temp project only (contains the per-installation token).
 TOKEN="$(cat "$P/.browser-testing/mcp-token")"
@@ -52,4 +71,4 @@ const msg = JSON.parse(t.startsWith('{') ? t : t.split('\n').find((l) => l.start
 console.log(JSON.stringify(installSkill(msg.result.content[0].text, '$P/.claude/skills/browser-testing')));
 ") | tee "$WORK/out/skill-install.json"
 
-"$PYTHON" "$HERE/human.py" "http://127.0.0.1:$APP_PORT/" "$P" "$WORK/out" "$WORK/mcp.json" "$HERE/prompt.md"
+SCENARIO="$SCENARIO" APP_CTL="$WORK/app.sh" "$PYTHON" "$HERE/human.py" "http://127.0.0.1:$APP_PORT/" "$P" "$WORK/out" "$WORK/mcp.json" "$SC/prompt.md"

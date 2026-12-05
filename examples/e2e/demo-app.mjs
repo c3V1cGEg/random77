@@ -1,16 +1,21 @@
-// Small order-management application used for the end-to-end validation with a real agent.
+// Small order-management application used for the end-to-end validations with a real agent.
 // It has a login form, a confirmation dialog and one deliberate defect: quantity 100 is accepted
 // although the rule is 1–99.
+//
+// Multi-user workflow: orders created by "requester" need approval. "approver" approves them or
+// rejects them with a reason entered in a prompt() dialog; the requester then sees the decision.
+// Deliberate defect: an empty rejection reason is accepted although a reason is required.
 import http from "node:http";
 
 const port = Number(process.argv[2] ?? 47950);
-const USERS = { tester: "demo-password" };
+const USERS = { tester: "demo-password", requester: "demo-requester", approver: "demo-approver" };
 const orders = [
   { id: "ORD-1001", item: "Printer paper", qty: 10, status: "Open" },
   { id: "ORD-1002", item: "Toner cartridge", qty: 2, status: "Open" },
   { id: "ORD-1003", item: "Desk lamp", qty: 1, status: "Shipped" },
 ];
 let next = 1004;
+const canApprove = (u) => u === "approver";
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const page = (title, body) =>
@@ -29,11 +34,18 @@ const body = (req) =>
     req.on("end", () => resolve(new URLSearchParams(b)));
   });
 
+function actions(u, o) {
+  if (o.status === "Pending approval" && canApprove(u))
+    return `<button type="button" data-approve="${o.id}">Approve ${o.id}</button> <button type="button" data-reject="${o.id}">Reject ${o.id}</button>`;
+  if (o.status === "Open" && (u === "tester" || u === o.by)) return `<button type="button" data-cancel="${o.id}">Cancel ${o.id}</button>`;
+  return "";
+}
+
 function ordersPage(u, message = "") {
   const rows = orders
     .map(
-      (o) => `<tr><td>${o.id}</td><td>${esc(o.item)}</td><td>${o.qty}</td><td data-status="${o.id}">${o.status}</td>
-<td>${o.status === "Open" ? `<button type="button" data-cancel="${o.id}">Cancel ${o.id}</button>` : ""}</td></tr>`,
+      (o) => `<tr><td>${o.id}</td><td>${esc(o.item)}</td><td>${o.qty}</td><td data-status="${o.id}">${esc(o.status)}${o.reason !== undefined ? ` <span data-reason="${o.id}">(reason: ${esc(o.reason || "—")})</span>` : ""}</td>
+<td>${actions(u, o)}</td></tr>`,
     )
     .join("");
   return page(
@@ -48,6 +60,16 @@ document.querySelectorAll("[data-cancel]").forEach((b) => b.addEventListener("cl
   if (!confirm("Cancel order " + id + "? This cannot be undone.")) return;
   const r = await fetch("/api/orders/" + id + "/cancel", { method: "POST" });
   if (r.ok) { document.querySelector('[data-status="' + id + '"]').textContent = "Cancelled"; b.remove(); }
+}));
+document.querySelectorAll("[data-approve]").forEach((b) => b.addEventListener("click", async () => {
+  const r = await fetch("/api/orders/" + b.dataset.approve + "/approve", { method: "POST" });
+  if (r.ok) location.reload();
+}));
+document.querySelectorAll("[data-reject]").forEach((b) => b.addEventListener("click", async () => {
+  const reason = prompt("Reason for rejecting " + b.dataset.reject + " (required):");
+  if (reason === null) return;
+  const r = await fetch("/api/orders/" + b.dataset.reject + "/reject", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ reason }) });
+  if (r.ok) location.reload();
 }));
 </script>`,
   );
@@ -99,13 +121,26 @@ http
       // Defect: the upper bound should reject 100.
       if (!/^\d+$/.test(raw) || qty < 1 || qty > 100) return send(res, 422, newOrderPage("Quantity must be a whole number between 1 and 99.", { item, qty: raw }));
       const id = `ORD-${next++}`;
-      orders.push({ id, item, qty, status: "Open" });
+      orders.push({ id, item, qty, status: who === "requester" ? "Pending approval" : "Open", by: who });
       return send(res, 303, "", { location: `/orders?created=${id}` });
+    }
+    const d = /^\/api\/orders\/(ORD-\d+)\/(approve|reject)$/.exec(u.pathname);
+    if (d && req.method === "POST") {
+      const o = orders.find((x) => x.id === d[1]);
+      if (!canApprove(who)) return send(res, 403, "");
+      if (!o || o.status !== "Pending approval") return send(res, 409, "");
+      if (d[2] === "approve") o.status = "Approved";
+      else {
+        // Defect: the reason is required, but an empty one is accepted.
+        o.status = "Rejected";
+        o.reason = ((await body(req)).get("reason") ?? "").trim();
+      }
+      return send(res, 204, "");
     }
     const m = /^\/api\/orders\/(ORD-\d+)\/cancel$/.exec(u.pathname);
     if (m && req.method === "POST") {
       const o = orders.find((x) => x.id === m[1]);
-      if (!o || o.status !== "Open") return send(res, 409, "");
+      if (!o || o.status !== "Open" || (who !== "tester" && who !== o.by)) return send(res, 409, "");
       o.status = "Cancelled";
       return send(res, 204, "");
     }

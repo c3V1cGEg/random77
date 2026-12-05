@@ -129,6 +129,7 @@ export class RunStore {
     this.runs.clear();
     this.suites.clear();
     const repaired: string[] = [];
+    const synced: string[] = [];
     const skipped: string[] = [];
     for (const entry of readdirSync(this.root, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
@@ -153,13 +154,15 @@ export class RunStore {
           repaired.push(rec.id);
         }
         if (last !== rec.lastSeq) {
+          // run.json is not rewritten on every append; the event log is authoritative. Catching up
+          // is routine after any shutdown and is not reported as a repair.
           rec.lastSeq = last;
-          if (!repaired.includes(rec.id)) repaired.push(rec.id);
+          if (!repaired.includes(rec.id)) synced.push(rec.id);
         }
       }
       this.index(rec);
     }
-    for (const id of repaired) this.persist(this.get(id));
+    for (const id of [...repaired, ...synced]) this.persist(this.get(id));
     return { loaded: this.runs.size, repaired, skipped };
   }
 

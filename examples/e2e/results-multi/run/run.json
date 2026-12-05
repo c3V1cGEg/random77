@@ -1,0 +1,84 @@
+{
+  "id": "r_hnncoq8f",
+  "suiteId": "s_5nqfgh28",
+  "suiteName": "Demo Orders — approval workflow",
+  "name": "Order approval workflow — requester/approver",
+  "task": "Test order approval workflow with two simultaneous sessions (requester, approver). AC1: new requester order is \"Pending approval\"; requester has no Approve/Reject. AC2: approver sees Approve/Reject for pending orders; approving sets \"Approved\"; requester then sees \"Approved\". AC3: Reject asks for a reason; cancelling the prompt changes nothing; empty reason must not reject; with a reason the status becomes \"Rejected\" and the requester sees the reason.",
+  "dir": "20261205T012200Z-order-approval-workflow-requester-approv-r_hnncoq8f",
+  "mode": "interactive",
+  "lifecycle": "completed",
+  "control": "RUNNING",
+  "stepMode": false,
+  "plan": {
+    "state": "approved",
+    "revision": 1,
+    "approvedRevision": 1
+  },
+  "strategies": [
+    "happy-path",
+    "multi-user",
+    "negative",
+    "permissions"
+  ],
+  "environment": "local http://127.0.0.1:47950",
+  "sessions": [
+    {
+      "sessionId": "requester",
+      "profileId": "requester",
+      "role": "Requester",
+      "entryUrl": "http://127.0.0.1:47950/"
+    },
+    {
+      "sessionId": "approver",
+      "profileId": "approver",
+      "role": "Approver",
+      "entryUrl": "http://127.0.0.1:47950/orders"
+    }
+  ],
+  "cases": [
+    {
+      "id": "TC-01",
+      "title": "Requester creates QA-approve: Pending approval, no Approve/Reject for requester",
+      "result": "PASS",
+      "note": "Requester created ORD-1004 (QA-approve, qty 1); status Pending approval; no Approve/Reject buttons in requester session."
+    },
+    {
+      "id": "TC-02",
+      "title": "Approver approves ORD-1004 (QA-approve); requester sees Approved",
+      "result": "PASS",
+      "note": "Approver saw Approve/Reject on pending ORD-1004, clicked Approve once; after a human pause + app restart, both sessions show ORD-1004 \"Approved\". Final-state check done after restart (reconciled), not immediately after the click."
+    },
+    {
+      "id": "TC-03",
+      "title": "Requester creates QA-reject; requester has no Approve/Reject, approver has both",
+      "result": "PASS",
+      "note": "Requester created ORD-1005 (QA-reject) → Pending approval, no Approve/Reject for requester; approver sees Approve ORD-1005 and Reject ORD-1005."
+    },
+    {
+      "id": "TC-04",
+      "title": "Reject prompt asks for reason; cancelling changes nothing (ORD-1005)",
+      "result": "PASS",
+      "note": "Reject ORD-1005 opened a prompt \"Reason for rejecting ORD-1005 (required):\"; dismissed (Cancel). After reload ORD-1005 still Pending approval in both sessions; approver still has Approve/Reject."
+    },
+    {
+      "id": "TC-05",
+      "title": "Empty reject reason must not reject ORD-1005",
+      "result": "FAIL",
+      "note": "Empty reason rejected ORD-1005 (defect). Per approved plan, TC-06 uses a fresh order QA-reject-2."
+    },
+    {
+      "id": "TC-06",
+      "title": "Reject with reason (fresh order QA-reject-2); requester sees Rejected and reason",
+      "result": "PASS",
+      "note": "Requester created ORD-1006 (QA-reject-2); approver rejected with reason \"QA reason: rejected by test run\"; both sessions show Rejected and requester sees the reason."
+    }
+  ],
+  "instructions": [],
+  "uncertain": [],
+  "reconcileRequired": false,
+  "lastSeq": 123,
+  "createdAt": "2026-12-05T01:22:00.003Z",
+  "startedAt": "2026-12-05T01:22:00.003Z",
+  "endedAt": "2026-12-05T01:25:35.979Z",
+  "outcome": "5 PASS, 1 FAIL. Defect: an empty rejection reason rejects the order (TC-05, ORD-1005 → \"Rejected (reason: —)\"), which breaks the non-empty-reason rule. Approval flow, role buttons, prompt cancel and reject-with-reason all work. A human pause plus app restart after the TC-02 approve click was reconciled without repeating the click."
+}

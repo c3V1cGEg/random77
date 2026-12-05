@@ -55,9 +55,15 @@ describe("RunStore", () => {
     // Simulate the process dying mid-write: a partial JSON line, and run.json never updated with lastSeq.
     appendFileSync(path.join(s.runDir(r.id), "steps.jsonl"), '{"seq":6,"ts":"2026');
 
+    // A clean log whose run.json only lags behind (the normal state after a shutdown) is not a repair.
+    const clean = s.createRun({ name: "clean", plan: "plan v1" });
+    s.append(clean.id, { type: "action", actor: "agent", summary: "step" });
+
     const after = new RunStore(root);
     const res = after.load();
     expect(res.repaired).toContain(r.id);
+    expect(res.repaired).not.toContain(clean.id);
+    expect(after.get(clean.id).lastSeq).toBe(1);
     const rec = after.get(r.id);
     expect(rec.lastSeq).toBe(5);
     expect(after.events(r.id).map((e) => e.summary)).toEqual(["step 0", "step 1", "step 2", "step 3", "step 4"]);

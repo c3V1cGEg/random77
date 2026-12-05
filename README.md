@@ -76,3 +76,9 @@ npm run typecheck
 npm test               # unit + integration (integration needs a display; use npm run test:browser on headless Linux)
 npm run dev
 ```
+
+End-to-end validation with a real Claude Code client (scripts in `examples/e2e/`):
+
+- `docs/e2e-validation.md` — one session, one user.
+- `docs/e2e-multi-user.md` — two users in two windows (requester and approver), with a restart of the testing application during the run.
+- `docs/token-efficiency.md` — context cost per call and per run.

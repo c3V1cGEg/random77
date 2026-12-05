@@ -1,0 +1,61 @@
+- 01:18:04 turn 1: says to the agent: 'Test the order approval workflow in Demo Orders (local environment) with the browser-testing skill, using two users at the same time: the `requester` session and the `approver` session.\n\nAcceptance criteria:\n1. An order created by the requester has the status "Pending approval". The requester has no Approve or Reject buttons.\n2. The approver sees Approve and Reject buttons for pending orders. Approving sets the status to "Approved", and the requester then sees "Approved".\n3. Rejecting asks for a reason. Cancelling that prompt changes nothing. A reason is required: an empty reason must not reject the order. With a reason, the status becomes "Rejected" and the requester sees the reason.\n\nCover requester → approver → requester for an approval and for a rejection, plus the empty-reason case. I will sign in both windows myself when you ask. Show me the plan for approval first. Finish with the report.'
+- 01:18:30 reviews plan revision 1 in the UI and approves it
+- 01:18:43 reviews plan revision 2 in the UI and approves it
+- 01:18:47 turn 1 ended after 42 s (8 steps)
+- 01:18:47 turn 2: says to the agent: 'I approved the plan in the UI. Please continue the run until it is finished and the report is generated.'
+- 01:19:05 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:19:09 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:19:09 sees the login page in the approver window; signs in as approver by typing in the visible window
+- 01:19:11 page changed while typing ('Orders — Demo Orders - Chromium'); does not press Enter
+- 01:19:11 turn 2 ended after 24 s (10 steps)
+- 01:19:11 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:19:15 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:19:15 turn 3: says to the agent: 'I approved the plan in the UI. Please continue the run until it is finished and the report is generated.'
+- 01:19:15 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:19:20 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:19:21 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:19:25 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:19:27 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:19:31 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:19:33 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:19:37 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:19:37 turn 3 ended after 22 s (8 steps)
+- 01:19:37 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:19:42 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:19:42 turn 4: says to the agent: 'I approved the plan in the UI. Please continue the run until it is finished and the report is generated.'
+- 01:19:42 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:19:46 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:19:48 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:19:52 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:19:53 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:19:58 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:19:59 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:20:04 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:20:04 turn 4 ended after 22 s (4 steps)
+- 01:20:04 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:20:08 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:20:08 turn 5: says to the agent: 'I approved the plan in the UI. Please continue the run until it is finished and the report is generated.'
+- 01:20:08 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:20:13 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:20:14 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:20:18 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:20:20 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:20:24 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:20:24 turn 5 ended after 16 s (4 steps)
+- 01:20:24 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:20:29 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:20:29 turn 6: says to the agent: 'I approved the plan in the UI. Please continue the run until it is finished and the report is generated.'
+- 01:20:29 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:20:33 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:20:35 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:20:39 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:20:41 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:20:45 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:20:46 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:20:51 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:20:52 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:20:57 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:20:58 sees the login page in the requester window; signs in as requester by typing in the visible window
+- 01:21:03 after signing in the requester window shows 'Sign in — Demo Orders - Chromium' -> NOT signed in
+- 01:21:03 turn 6 ended after 34 s (14 steps)
+- 01:21:03 the run is finished and the report is generated
