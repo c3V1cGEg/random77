@@ -1,14 +1,14 @@
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { App } from "../../src/server/app.js";
+import { App, type AppOptions } from "../../src/server/app.js";
 import type { AppConfig } from "../../src/server/config/index.js";
 import { testConfig } from "./config.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 
-export async function startTestApp(config: AppConfig = testConfig()): Promise<App> {
-  const app = new App({ config, uiDir: path.join(ROOT, "dist/ui"), resourcesDir: path.join(ROOT, "resources"), log: () => {} });
+export async function startTestApp(config: AppConfig = testConfig(), extra: Partial<AppOptions> = {}): Promise<App> {
+  const app = new App({ config, uiDir: path.join(ROOT, "dist/ui"), resourcesDir: path.join(ROOT, "resources"), log: () => {}, ...extra });
   await app.start();
   return app;
 }

@@ -41,10 +41,17 @@ The provisional names become final: `test_run_start`, `test_run_list`, `test_run
 ## D9 — Skill source and versioning
 - The canonical skill tree lives in `resources/skills/browser-testing/`, extracted verbatim from §14 of the plan (LF line endings, one trailing newline per file); only tool names and tool-specific hints were reconciled with the implemented schemas.
 - The skill version is the `metadata.version` field in `SKILL.md`, semantic versioning: patch for wording fixes, minor for new guidance or tools, major for changed workflows or incompatible tool usage. Every change to a file in the tree that is shipped to users bumps the version; the first release is `1.0.0`.
-- Tools that the skill names but that belong to later milestones (`browser_switch`, `browser_focus`) are tracked in `tests/integration/skill-source.test.ts` and removed from that list when implemented.
+- Tools that the skill names but that belong to later milestones are tracked in `tests/integration/skill-source.test.ts` and removed from that list when implemented. The list is empty now that `browser_switch` and `browser_focus` exist.
 
 ## Session-scoped element refs
 
 Playwright numbers snapshot refs per page (`e12`, `f1e3`), so two sessions on similar pages produce the same ref text, and a ref copied from one session would hit an unrelated element in the other. The server therefore prefixes every ref it returns with a scope tag that is unique per session/page for the server's lifetime (`s2e12`) and strips it before calling Playwright. A tagged ref used on another session or page fails with `CROSS_SESSION_REF`, and the error names the session it came from. Untagged refs are rejected by the input schema.
 
 `browser_switch` only moves the logical target (the `active` marker in `browser_list` and a timeline event with the session's role). It does not raise a window, and every browser tool still requires an explicit `sessionId`, so a switch can never redirect a state-changing call.
+
+## Window focus
+
+- **Logical target and window focus are separate.** Every browser tool takes an explicit `sessionId`, so automation never depends on which window is in front. `browser_switch` only marks the active session. `browser_focus` marks it too, brings the primary page to the front inside Chrome (`page.bringToFront()`), and then asks the native adapter to raise the OS window, for the human who watches the run.
+- **Native activation is best effort and bounded.** `WindowFocusManager` (`src/server/browser/focus.ts`) gets the session ID, its profile directory and the page title. Its answer is `focused`, `requested`, `ambiguous`, `not_found`, `unsupported` or `failed`. An adapter that throws or takes longer than 3 s is reported as `failed`. `browser_focus` still returns `OK`, with the window state and a note: an unraised window is not a test failure.
+- **Default adapter:** none. Without a platform adapter the result is `window: "unsupported"`. The Windows and macOS adapters identify the window through the profile directory (each open session has its own `--user-data-dir`), never through the process ID alone, and do not activate a window they cannot tell apart from another.
+- **Auto-focus on switch (`browser.autoFocusOnSwitch`, default off):** `browser_switch` starts the focus request and returns at once with `focus: "requested"`. It does not wait for the window, and it does not hold up calls for other sessions.

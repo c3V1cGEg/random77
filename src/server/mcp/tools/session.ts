@@ -83,10 +83,40 @@ export function registerSessionTools(server: McpServer, deps: ToolDeps): void {
         run: async () => {
           const previous = app.sessions.activeSession;
           app.sessions.setActive(sessionId);
-          return { previous, info: await app.sessions.info(sessionId) };
+          const info = await app.sessions.info(sessionId);
+          // Optional window activation for the watching human; never awaited, never a failure.
+          const autoFocus = app.config.browser.autoFocusOnSwitch;
+          if (autoFocus) void app.sessions.focus(sessionId).catch(() => undefined);
+          return { previous, info, autoFocus };
         },
-        ok: (v) => ({ ...compactSession(v.info), ...(v.previous && v.previous !== sessionId ? { previous: v.previous } : {}) }),
+        ok: (v) => ({ ...compactSession(v.info), ...(v.previous && v.previous !== sessionId ? { previous: v.previous } : {}), ...(v.autoFocus ? { focus: "requested" } : {}) }),
         summary: (v, st) => `switch to session ${sessionId}${v?.info.role ? ` (${v.info.role})` : ""}${v?.previous && v.previous !== sessionId ? ` from ${v.previous}` : ""}: ${st}`,
+      }),
+  );
+
+  defineTool(
+    server,
+    "browser_focus",
+    "Make a session active and raise its window for the human (best effort; not needed by tools, not a test failure).",
+    { run: runArg, sessionId: sessionArg },
+    async ({ run, sessionId }) =>
+      execute(deps, {
+        tool: "browser_focus",
+        kind: "observation",
+        runId: run,
+        sessionId,
+        run: async () => {
+          app.sessions.setActive(sessionId);
+          const focus = await app.sessions.focus(sessionId);
+          return { focus, info: await app.sessions.info(sessionId) };
+        },
+        ok: (v) => ({
+          ...compactSession(v.info),
+          page: v.focus.page,
+          window: v.focus.native.state,
+          ...(v.focus.native.detail && v.focus.native.state !== "focused" ? { note: v.focus.native.detail } : {}),
+        }),
+        summary: (v, st) => `focus session ${sessionId}${v ? ` (page ${v.focus.page}, window ${v.focus.native.state})` : ""}: ${st}`,
       }),
   );
 

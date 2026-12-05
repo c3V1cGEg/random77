@@ -15,6 +15,7 @@ visible Chrome window; the agent only uses sessions that are already signed in.
 - Cookies and storage persist in the profile between runs, so you usually sign in once and stay
   signed in until the application's session expires.
 - `browser.maxSessions` limits how many sessions can be open at once.
+- `browser.autoFocusOnSwitch` (default `false`): when `true`, `browser_switch` also asks for the session's window to be raised, without waiting for it. `browser_focus` does this on request. Raising the OS window is best effort; see "Window focus" in `docs/decisions.md`.
 
 ## First sign-in
 

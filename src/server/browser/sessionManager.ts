@@ -4,6 +4,7 @@ import fs from "node:fs";
 import type { AppConfig, ResolvedProfile } from "../config/index.js";
 import { PRIMARY_PAGE_ID } from "../../shared/ids.js";
 import { ProfileLocks, ProfileLockError } from "./profileLock.js";
+import { focusNative, NoNativeFocus, type NativeFocusResult, type WindowFocusManager } from "./focus.js";
 
 export type SessionStatus = "opening" | "open" | "page_closed" | "closed";
 
@@ -55,6 +56,14 @@ export interface SessionManagerHooks {
   onSessionClosed?: (sessionId: string, reason: "closed" | "browser_closed") => void;
   onPageClosed?: (sessionId: string, pageId: string, primary: boolean) => void;
   log?: (msg: string) => void;
+  /** Native window activation; defaults to none (page-level activation only). */
+  focus?: WindowFocusManager;
+}
+
+export interface FocusOutcome {
+  /** The primary page was made the selected tab of its window (`page.bringToFront()`). */
+  page: "front" | "failed";
+  native: NativeFocusResult;
 }
 
 /**
@@ -220,6 +229,22 @@ export class BrowserSessionManager {
   setActive(sessionId: string): void {
     this.get(sessionId);
     this.activeSessionId = sessionId;
+  }
+
+  /**
+   * Brings the session's primary page to the front inside Chrome, then asks the native adapter
+   * to raise its OS window. Best effort and bounded; never throws for a failed activation.
+   */
+  async focus(sessionId: string, timeoutMs = 3000): Promise<FocusOutcome> {
+    const s = this.get(sessionId);
+    const tracked = this.page(sessionId);
+    const page = await tracked.page.bringToFront().then(
+      () => "front" as const,
+      () => "failed" as const,
+    );
+    const title = await tracked.page.title().catch(() => undefined);
+    const native = await focusNative(this.hooks.focus ?? new NoNativeFocus(), { sessionId, profileDir: s.profile.dir, ...(title ? { pageTitle: title } : {}) }, timeoutMs);
+    return { page, native };
   }
 
   async info(sessionId: string): Promise<SessionInfo> {

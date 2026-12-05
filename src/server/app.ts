@@ -1,7 +1,7 @@
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AppConfig } from "./config/index.js";
-import { BrowserSessionManager, DialogManager, EvidenceRegistry, RefRegistry, type BrowserSession, type TrackedPage } from "./browser/index.js";
+import { BrowserSessionManager, DialogManager, EvidenceRegistry, RefRegistry, type BrowserSession, type TrackedPage, type WindowFocusManager } from "./browser/index.js";
 import { OperationScheduler } from "./execution/index.js";
 import { createApiRouter, startHttpServer, loadOrCreateMcpToken, randomToken, type RunningHttpServer } from "./http/index.js";
 import { createMcpEndpoint, type McpEndpoint } from "./mcp/endpoint.js";
@@ -22,6 +22,8 @@ export interface AppOptions {
   /** How long an MCP client may be without its event stream before it counts as disconnected. */
   mcpDisconnectGraceMs?: number;
   log?: (msg: string) => void;
+  /** Native window focus adapter (default: none, page-level activation only). */
+  focus?: WindowFocusManager;
 }
 
 /**
@@ -80,6 +82,7 @@ export class App {
     });
     this.sessions = new BrowserSessionManager(this.config, {
       log: this.log,
+      ...(opts.focus ? { focus: opts.focus } : {}),
       onPage: (session, tracked) => {
         for (const h of this.pageHooks) h(session, tracked);
       },
