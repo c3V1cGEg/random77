@@ -4,7 +4,7 @@ import fs from "node:fs";
 import type { AppConfig, ResolvedProfile } from "../config/index.js";
 import { PRIMARY_PAGE_ID } from "../../shared/ids.js";
 import { ProfileLocks, ProfileLockError } from "./profileLock.js";
-import { focusNative, NoNativeFocus, type NativeFocusResult, type WindowFocusManager } from "./focus.js";
+import { focusNative, NoNativeFocus, platformFocusManager, type NativeFocusResult, type WindowFocusManager } from "./focus.js";
 
 export type SessionStatus = "opening" | "open" | "page_closed" | "closed";
 
@@ -74,6 +74,7 @@ export interface FocusOutcome {
 export class BrowserSessionManager {
   private sessions = new Map<string, BrowserSession>();
   private activeSessionId: string | undefined;
+  private focusAdapter: Promise<WindowFocusManager> | undefined;
   readonly locks = new ProfileLocks();
 
   constructor(
@@ -243,7 +244,12 @@ export class BrowserSessionManager {
       () => "failed" as const,
     );
     const title = await tracked.page.title().catch(() => undefined);
-    const native = await focusNative(this.hooks.focus ?? new NoNativeFocus(), { sessionId, profileDir: s.profile.dir, ...(title ? { pageTitle: title } : {}) }, timeoutMs);
+    this.focusAdapter ??= this.hooks.focus
+      ? Promise.resolve(this.hooks.focus)
+      : this.config.browser.nativeWindowFocus
+        ? platformFocusManager().catch(() => new NoNativeFocus())
+        : Promise.resolve(new NoNativeFocus("this configuration (browser.nativeWindowFocus is false)"));
+    const native = await focusNative(await this.focusAdapter, { sessionId, profileDir: s.profile.dir, ...(title ? { pageTitle: title } : {}) }, timeoutMs);
     return { page, native };
   }
 

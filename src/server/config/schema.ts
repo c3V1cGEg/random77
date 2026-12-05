@@ -37,6 +37,8 @@ export const ConfigSchema = z
         maxSessions: z.number().int().min(1).max(16).default(4),
         profilesRoot: z.string().min(1).optional(),
         autoFocusOnSwitch: z.boolean().default(false),
+        /** Use the platform's native window activation (Windows, macOS) in browser_focus. */
+        nativeWindowFocus: z.boolean().default(true),
       })
       .strict()
       .prefault({}),

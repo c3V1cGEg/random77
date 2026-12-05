@@ -47,5 +47,8 @@
   ],
   "bin": {
     "browser-testing-mcp": "dist/server/main.js"
+  },
+  "optionalDependencies": {
+    "koffi": "^3.4.0"
   }
 }

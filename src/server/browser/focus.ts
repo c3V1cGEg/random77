@@ -65,3 +65,9 @@ export async function focusNative(adapter: WindowFocusManager, target: FocusTarg
     clearTimeout(timer);
   }
 }
+
+/** The native adapter for a platform, loaded lazily; NoNativeFocus where there is none. */
+export async function platformFocusManager(platform: string = process.platform): Promise<WindowFocusManager> {
+  if (platform === "win32") return new (await import("./focusWindows.js")).WindowsFocus();
+  return new NoNativeFocus(platform);
+}
