@@ -42,7 +42,10 @@ export function isUrlAllowed(raw: string, allowedDomains: readonly string[]): bo
 }
 
 export function assertUrlAllowed(raw: string, allowedDomains: readonly string[]): void {
-  if (!isUrlAllowed(raw, allowedDomains)) throw new PolicyError(`URL not allowed by policy.allowedDomains: ${safeUrlForLog(raw)}`);
+  if (isUrlAllowed(raw, allowedDomains)) return;
+  const u = parseHttpUrl(raw);
+  const host = u ? ` (host "${u.hostname}" matches no entry; entries match exactly, "*.example.com" matches subdomains)` : "";
+  throw new PolicyError(`URL not allowed by policy.allowedDomains: ${safeUrlForLog(raw)}${host}`);
 }
 
 export function isProductionUrl(raw: string, productionDomains: readonly string[]): boolean {
