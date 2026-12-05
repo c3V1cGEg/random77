@@ -6,6 +6,8 @@ import { connectClient, startTestApp, type TestClient } from "../helpers/app.js"
 
 const ROOT = path.resolve("resources/skills/browser-testing");
 const PLAN = path.resolve("plans/001 - TypeScript MCP Playwright Browser Testing Implementation Plan.md");
+/** Files that later plans add to the plan 001 manifest. */
+const ADDED_LATER = ["references/workflows/knowledge.md"]; // plan 003
 /** Tools the skill names that are scheduled for later milestones. */
 const NOT_YET_IMPLEMENTED = new Set<string>([]);
 
@@ -16,10 +18,10 @@ function walk(dir: string): string[] {
 /** Expands shorthand like `test_run_start/list/attach` into full tool names. */
 function toolNames(text: string): string[] {
   const out: string[] = [];
-  for (const m of text.matchAll(/\b((?:browser|test_run|get)_[a-z_]+)((?:\/[a-z_]+)*)/g)) {
+  for (const m of text.matchAll(/\b((?:browser|test_run|get|knowledge)_[a-z_]+)((?:\/[a-z_]+)*)/g)) {
     const first = m[1]!;
     out.push(first);
-    const prefix = first.startsWith("test_run_") ? "test_run_" : first.startsWith("browser_") ? "browser_" : "";
+    const prefix = first.startsWith("test_run_") ? "test_run_" : first.startsWith("browser_") ? "browser_" : first.startsWith("knowledge_") ? "knowledge_" : "";
     for (const rest of (m[2] ?? "").split("/").filter(Boolean)) out.push(prefix + rest);
   }
   return out;
@@ -43,7 +45,7 @@ describe("skill source tree", () => {
     const manifest = [...section.matchAll(/^- `([^`]+)`$/gm)].map((m) => m[1]!);
     expect(manifest).toHaveLength(20);
     const files = walk(ROOT).map((f) => path.relative(ROOT, f).split(path.sep).join("/"));
-    expect(files.sort()).toEqual([...manifest].sort());
+    expect(files.sort()).toEqual([...manifest, ...ADDED_LATER].sort());
     for (const f of files) {
       const body = fs.readFileSync(path.join(ROOT, f), "utf8");
       expect(body.endsWith("\n") && !body.endsWith("\n\n"), f).toBe(true);

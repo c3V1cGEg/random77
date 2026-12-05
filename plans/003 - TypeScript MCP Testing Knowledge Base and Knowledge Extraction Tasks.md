@@ -87,7 +87,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
   Done when: integration tests cover search, read with cycles, and the empty and unavailable states; the toolset budget test passes.
 - [x] **T11** Rule links in runs: optional `rules: [ids]` on plan cases, assertions and defects; the knowledge revision in the run record; the UI shows the IDs. Old runs stay valid.
   Done when: tests show the fields are stored, shown and optional.
-- [ ] **T12** Skill update (`browser-testing`): consult the knowledge base before planning, use approved rules as oracles, report deviations only against approved rules, keep the run in scope, and compare equivalent components (§11). Raise the skill version.
+- [x] **T12** Skill update (`browser-testing`): consult the knowledge base before planning, use approved rules as oracles, report deviations only against approved rules, keep the run in scope, and compare equivalent components (§11). Raise the skill version.
   Done when: the skill bundle tests pass with the new version.
 - [ ] **T13** The report: a "Recommended Follow-up Tests" section at the end, with rule IDs, the proposed test and the reason. It never starts a test.
   Done when: report tests cover the section with and without recommendations.

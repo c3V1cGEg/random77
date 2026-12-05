@@ -2,7 +2,7 @@
 name: browser-testing
 description: Plan, execute and document authorized browser tests using the local TypeScript MCP server, including multi-user workflows, interactive run control, and evidence-based assertions.
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Browser testing
@@ -27,19 +27,21 @@ Use this skill when asked to test a web application, verify a development task, 
 
 - Never turn a failed assertion into a pass after a workaround. Record a retest separately. Distinguish observed events from user-reported actions.
 
+- Report a deviation only against an approved knowledge rule. When equivalent components differ and no approved rule exists, report an inconsistency, not a defect. Keep the run in the agreed scope; related rules give follow-up recommendations, not more tests.
+
 ## Workflow
 
 1. Read the task and available acceptance criteria. Identify missing material requirements, authorized environment, roles and risks. Ask only questions that block safe or meaningful testing.
 
 2. Reuse the appropriate suite or create one using the supported run contract. For a new task, start a distinct run; for a continuation request, list existing runs, explicitly attach to the requested unfinished run ID and retrieve compact saved progress and relevant context on demand. Never create a new run for a requested continuation. Obtain the actual local UI URL and artifact path. If the server is unavailable, report the blocker instead of claiming browser coverage.
 
-3. Analyze the task and recommend only relevant strategies with a short rationale; do not automatically apply all strategies. Explain material exclusions and let the user adjust the selection. Read only relevant local strategy and component files. For a new run, create a plan with case IDs, preconditions, data, expected outcomes, coverage boundaries, cleanup and risks. Publish it to the run UI. Show a brief decision summary and URL in the terminal. Interactive is the default: wait for approved scope/revision before execution. Autonomous mode requires explicit authorization and never waives safety controls.
+3. Consult the knowledge base before choosing strategies (references/workflows/knowledge.md): check its state, search and read only the relevant approved rules, and use them as additional oracles. An empty or unavailable knowledge base is not a blocker; say so in the plan. Analyze the task and recommend only relevant strategies with a short rationale; do not automatically apply all strategies. Explain material exclusions and let the user adjust the selection. Read only relevant local strategy and component files. For a new run, create a plan with case IDs, the rule IDs each case checks, preconditions, data, expected outcomes, coverage boundaries, cleanup and risks. Publish it to the run UI. Show a brief decision summary and URL in the terminal. Interactive is the default: wait for approved scope/revision before execution. Autonomous mode requires explicit authorization and never waives safety controls.
 
 4. For a resumed run, reuse the approved plan and reconcile persisted progress with actual application state; seek approval for material changes. Never blindly repeat an uncertain action. Confirm required sessions and roles; request manual login when necessary. Execute each case with bounded waits and fresh observations. Record intent, action, observed result and evidence incrementally. Annotate inputs, captures and manual checkpoints as described in `references/mcp-usage.md` (Recording for replay), so the run can be replayed.
 
 5. On failure, capture relevant evidence, classify the result and assess whether remaining cases are independent. Continue safe independent cases; pause for human intervention when a prerequisite fails or intent is unclear. Apply the run-control workflow below.
 
-6. Finish with counts of passed, failed, blocked, skipped and not-run cases, and the run URL. Preserve artifacts even if stopped. Offer a Markdown report unless a reporting preference was already given. Generate from stored events, not imagined or rerun steps.
+6. Finish with counts of passed, failed, blocked, skipped and not-run cases, and the run URL. Compare results with the related approved rules and add "Recommended Follow-up Tests" at the end of the report; never start them. Preserve artifacts even if stopped. Offer a Markdown report unless a reporting preference was already given. Generate from stored events, not imagined or rerun steps.
 
 ## Select strategies on demand
 
@@ -63,7 +65,7 @@ Use this skill when asked to test a web application, verify a development task, 
 
 - Interactions among inputs, features and states: references/strategies/combinatorial.md
 
-When tables or forms are relevant, load references/components/tables.md or references/components/forms.md respectively; apply only applicable checks and record exclusions. Use references/mcp-usage.md for tool contracts; references/workflows/run-control.md for approvals, pause, step, stop and manual intervention; references/workflows/evidence-reporting.md for artifacts and result semantics; references/workflows/test-data.md for data and cleanup. Use references/templates/plan.md and references/templates/report.md when creating those artifacts.
+When tables or forms are relevant, load references/components/tables.md or references/components/forms.md respectively; apply only applicable checks and record exclusions. Use references/mcp-usage.md for tool contracts; references/workflows/run-control.md for approvals, pause, step, stop and manual intervention; references/workflows/evidence-reporting.md for artifacts and result semantics; references/workflows/test-data.md for data and cleanup; references/workflows/knowledge.md for approved rules, deviations and component comparison. Use references/templates/plan.md and references/templates/report.md when creating those artifacts.
 
 ## Install or update
 

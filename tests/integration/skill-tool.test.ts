@@ -22,8 +22,8 @@ describe("get_testing_skill", () => {
 
   it("version mode is a cheap check", async () => {
     const v = await c.call("get_testing_skill", { mode: "version" });
-    expect(v).toMatchObject({ status: "OK", skill: "browser-testing", version: "1.2.0", files: 20 });
-    expect(v.bundleId).toMatch(/^browser-testing@1\.2\.0\+[0-9a-f]{12}$/);
+    expect(v).toMatchObject({ status: "OK", skill: "browser-testing", version: "1.3.0", files: 21 });
+    expect(v.bundleId).toMatch(/^browser-testing@1\.3\.0\+[0-9a-f]{12}$/);
   });
 
   it("bundle mode returns raw Markdown that round-trips byte-exact over MCP", async () => {
