@@ -114,7 +114,7 @@ describe("knowledge view", () => {
         upstream: { behind: 2, commits: ["abc Teammate change"], overlapping: ["applications/shop/business-rules/orders/BR-010.md"], hint: "origin/main has 2 new commit(s) since your branch started. Rebase your branch onto origin/main." },
         prDescription: `## Changed rules\n- BR-010 Discount: modified ${XSS}\n`,
       }),
-      selected: { total: 1, runs: [{ id: "r_1", suite: "Checkout", name: "Discounts", selectedAt: "2026-01-01T00:00:00Z", outcome: "FAIL" }] },
+      selected: { total: 1, runs: [{ id: "r_1", suite: "Checkout", name: "Discounts", selectedAt: "2026-01-01T00:00:00Z", outcome: "FAIL", counts: { FAIL: 1 } }] },
     });
     const b = within(screen.getByLabelText("Knowledge branch"));
     expect(b.getByText("knowledge/discounts")).toBeTruthy();
@@ -152,6 +152,19 @@ describe("knowledge view", () => {
     expect(repo().getByText(note)).toBeTruthy();
     if (state === "invalid") expect(repo().getByText(/DUPLICATE_TERM/)).toBeTruthy();
     expect(screen.getByLabelText("Rule search")).toBeTruthy();
+  });
+
+  it("pages a long selection and shows case counts when a run has no outcome", async () => {
+    const run = (i: number) => ({ id: `r_${i}`, suite: "S", name: `Run ${i}`, selectedAt: "2026-01-01T00:00:00Z", counts: { PASS: 2, FAIL: 1 } });
+    routes["GET /api/knowledge/selected?cursor=2"] = { total: 3, runs: [run(3)] };
+    await show({ state: "unavailable", selected: { total: 3, runs: [run(1), run(2)], next: 2 } });
+    const sel = within(screen.getByLabelText("Evidence selection"));
+    expect(sel.getByText("2 of 3")).toBeTruthy();
+    expect(sel.getAllByText("2 pass, 1 fail")).toHaveLength(2);
+    fireEvent.click(sel.getByText("Show more"));
+    expect(await sel.findByText("Run 3")).toBeTruthy();
+    expect(sel.queryByText("Show more")).toBeNull();
+    expect(sel.queryByText("2 of 3")).toBeNull();
   });
 
   it("shows API errors", async () => {

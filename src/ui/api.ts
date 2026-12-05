@@ -1,5 +1,5 @@
 import type { RepairView } from "../shared/repair.js";
-import type { ControlAction, KnowledgeSearchResult, KnowledgeView, RunDetail, RunSummary, SuiteSummary } from "../shared/api.js";
+import type { ControlAction, KnowledgeSearchResult, KnowledgeView, SelectedRuns, RunDetail, RunSummary, SuiteSummary } from "../shared/api.js";
 import type { RunEvent } from "../shared/events.js";
 import type { Instruction } from "../shared/run.js";
 import type { RunComparison } from "../shared/comparison.js";
@@ -49,6 +49,7 @@ export const api = {
     request<{ event: RunEvent }>(`runs/${enc(id)}/intervention`, { description, ...(sessionId ? { sessionId } : {}) }),
   extraction: (id: string, include: boolean) => request<{ extraction: { selectedAt: string; by: string } | null }>(`runs/${enc(id)}/knowledge-extraction`, { include }),
   knowledge: () => request<KnowledgeView>("knowledge"),
+  knowledgeSelected: (cursor: number) => request<SelectedRuns>(`knowledge/selected?cursor=${cursor}`),
   knowledgeSearch: (q: string) => request<KnowledgeSearchResult>(`knowledge/search?q=${enc(q)}`),
   reconcile: (id: string, summary: string) => request<{ run: RunSummary }>(`runs/${enc(id)}/reconcile`, { summary }),
   scenarios: (suiteId?: string) => request<{ scenarios: ScenarioMeta[] }>(`scenarios${suiteId ? `?suiteId=${enc(suiteId)}` : ""}`),

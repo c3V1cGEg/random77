@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { KnowledgeSearchResult, KnowledgeView } from "../../shared/api.js";
 import { api } from "../api.js";
-import { fmtTime } from "../format.js";
+import { countsText, fmtTime } from "../format.js";
 import { Link } from "../router.js";
 
 const STATE_TONE: Record<string, string> = { ready: "ok", empty: "neutral", unavailable: "neutral", "not-a-clone": "bad", "no-default-branch": "warn", "fetch-failed": "warn", invalid: "bad" };
@@ -22,6 +22,16 @@ export function KnowledgePage() {
   useEffect(() => {
     void load();
   }, []);
+
+  const more = async () => {
+    if (!view?.selected.next) return;
+    try {
+      const p = await api.knowledgeSelected(view.selected.next);
+      setView({ ...view, selected: { total: p.total, runs: [...view.selected.runs, ...p.runs], ...(p.next !== undefined ? { next: p.next } : {}) } });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
 
   const unselect = async (id: string) => {
     try {
@@ -48,7 +58,7 @@ export function KnowledgePage() {
           <Repository view={view} onRefresh={load} />
           {view.branch && <Branch branch={view.branch} approvedRef={view.approvedRef} />}
           {view.rules !== undefined && <Search />}
-          <Selection selected={view.selected} onRemove={unselect} />
+          <Selection selected={view.selected} onRemove={unselect} onMore={more} />
         </div>
       )}
     </section>
@@ -219,10 +229,12 @@ function Search() {
   );
 }
 
-function Selection({ selected, onRemove }: { selected: KnowledgeView["selected"]; onRemove: (id: string) => void }) {
+function Selection({ selected, onRemove, onMore }: { selected: KnowledgeView["selected"]; onRemove: (id: string) => void; onMore: () => void }) {
   return (
     <div className="panel" aria-label="Evidence selection">
-      <h2>Runs selected for knowledge extraction</h2>
+      <h2>
+        Runs selected for knowledge extraction {selected.total > 0 && <span className="muted small">{selected.runs.length < selected.total ? `${selected.runs.length} of ${selected.total}` : selected.total}</span>}
+      </h2>
       {selected.total === 0 ? (
         <p className="muted">No runs are selected. Select a run with “Include in knowledge extraction” on its page.</p>
       ) : (
@@ -233,7 +245,7 @@ function Selection({ selected, onRemove }: { selected: KnowledgeView["selected"]
                 <td>
                   <Link to={`/runs/${encodeURIComponent(r.id)}`}>{r.name}</Link> <span className="muted small">{r.suite}</span>
                 </td>
-                <td>{r.outcome ?? ""}</td>
+                <td>{r.outcome ?? countsText(r.counts)}</td>
                 <td className="small">{fmtTime(r.selectedAt)}</td>
                 <td>
                   <button type="button" onClick={() => onRemove(r.id)}>
@@ -244,6 +256,11 @@ function Selection({ selected, onRemove }: { selected: KnowledgeView["selected"]
             ))}
           </tbody>
         </table>
+      )}
+      {selected.next !== undefined && (
+        <button type="button" onClick={onMore}>
+          Show more
+        </button>
       )}
       <p className="muted small">Ask the agent to run the knowledge extraction skill on the selected runs. Selecting a run starts nothing.</p>
     </div>

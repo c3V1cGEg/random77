@@ -12,6 +12,7 @@ import {
   PlanDecisionSchema,
   type KnowledgeSearchResult,
   type KnowledgeView,
+  type SelectedRuns,
   type RunDetail,
   type RunSummary,
   type SseMessage,
@@ -407,11 +408,19 @@ export function createApiRouter(deps: ApiDeps): Router {
 
   // --- Knowledge (plan 003 §12): read-only view; changes stay with the agent and the user ------
 
+  const selectedPage = (cursor: number): SelectedRuns => {
+    const p = listSelected(runs.store, cursor, 50);
+    return {
+      total: p.total,
+      runs: p.runs.map((r) => ({ id: r.id, suite: r.suite, name: r.name, selectedAt: r.selectedAt, ...(r.outcome ? { outcome: r.outcome } : {}), counts: r.counts })),
+      ...(p.next !== undefined ? { next: p.next } : {}),
+    };
+  };
+
   router.get(
     "/knowledge",
     h(async () => {
-      const selected = listSelected(runs.store, 0, 50);
-      const view: KnowledgeView = { state: "unavailable", selected: { total: selected.total, runs: selected.runs.map((r) => ({ id: r.id, suite: r.suite, name: r.name, selectedAt: r.selectedAt, ...(r.outcome ? { outcome: r.outcome } : {}) })) } };
+      const view: KnowledgeView = { state: "unavailable", selected: selectedPage(0) };
       const k = deps.knowledge;
       if (!k) return view;
       const s = await k.load({ fetch: true, fresh: true });
@@ -444,6 +453,14 @@ export function createApiRouter(deps: ApiDeps): Router {
             }
           : {}),
       } satisfies KnowledgeView;
+    }),
+  );
+
+  router.get(
+    "/knowledge/selected",
+    h((req) => {
+      const cursor = Number(req.query.cursor ?? 0);
+      return selectedPage(Number.isInteger(cursor) && cursor >= 0 ? cursor : 0);
     }),
   );
 

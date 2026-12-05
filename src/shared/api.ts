@@ -52,6 +52,13 @@ export const SseEventSchema = z.discriminatedUnion("kind", [
 ]);
 export type SseMessage = z.infer<typeof SseEventSchema>;
 
+/** One page of the runs selected for knowledge extraction; `next` is the cursor of the next page. */
+export interface SelectedRuns {
+  total: number;
+  runs: { id: string; suite: string; name: string; selectedAt: string; outcome?: string; counts: Record<string, number> }[];
+  next?: number;
+}
+
 /** The knowledge view of the UI (plan 003 §12): repository, branch, and the runs selected as evidence. */
 export interface KnowledgeView {
   state: string;
@@ -75,7 +82,7 @@ export interface KnowledgeView {
     upstream?: { behind: number; commits: string[]; overlapping: string[]; hint?: string };
     prDescription: string;
   };
-  selected: { total: number; runs: { id: string; suite: string; name: string; selectedAt: string; outcome?: string }[] };
+  selected: SelectedRuns;
 }
 
 export interface KnowledgeSearchResult {

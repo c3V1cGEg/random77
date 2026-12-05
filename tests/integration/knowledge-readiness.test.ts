@@ -94,6 +94,9 @@ describe("branch readiness", () => {
     expect(v.branch.upstream.behind).toBe(1);
     expect(v.branch.prDescription).toContain("## Changed rules");
     expect(v.selected.runs.map((r: { id: string }) => r.id)).toEqual([c.run]);
+    expect(v.selected.runs[0].counts).toEqual(expect.any(Object));
+    expect(await (await fetch(`${app.url}api/knowledge/selected?cursor=0`)).json()).toMatchObject({ total: 1, runs: [{ id: c.run }] });
+    expect(await (await fetch(`${app.url}api/knowledge/selected?cursor=5`)).json()).toEqual({ total: 1, runs: [] });
     const s = await (await fetch(`${app.url}api/knowledge/search?q=refund`)).json();
     expect(s.rules.map((r: { id: string }) => r.id)).toEqual(["BR-011"]);
   });
