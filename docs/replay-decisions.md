@@ -75,6 +75,14 @@ The result also lists the source run, origins, the role-to-profile mapping, para
 
 **Checkpoints.** A `checkpoint` step has an `instruction` and an `expectedState`. It can also have `postconditions` (checks like `assert`) and `provides` (declared variables the human supplies). The replay records the original instruction as a `checkpoint` event (`waiting`), sets `replay.checkpoint`, and waits with the browsers open. The wait happens outside the browser queue and is bounded by `timeouts.humanWaitMs`. A confirmation needs a note. It is refused immediately, and the replay keeps waiting, when the note is missing or the supplied values are missing, undeclared, of the wrong type or look like credentials. A confirmation is recorded as an `intervention` by the human, with the note and the supplied values. Before the next step:
 
+**Run control.** A replay uses the gate of an ordinary run, through the same HTTP control:
+
+- **Pause:** an operation already in flight completes. The next step is refused by the gate, recorded as `BLOCKED:PAUSED`, never reaches the page, and is retried after Resume.
+- **Step:** lets exactly one operation through, then the run is paused again.
+- **Stop:** an operation in flight settles. The next step is recorded as `BLOCKED:STOPPED`, the remaining cases become NOT_RUN, and cleanup does not run.
+
+Waiting for the human (pause, checkpoint, reconciliation) happens outside the browser queue, so the browser, HTTP and the UI stay available.
+
 - the role's session must still be open with its profile;
 - a fresh snapshot replaces the refs taken before;
 - every postcondition must hold, or the case is BLOCKED;
