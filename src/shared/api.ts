@@ -88,5 +88,7 @@ export interface KnowledgeView {
 export interface KnowledgeSearchResult {
   state: string;
   total: number;
+  /** Rules that contain every word of a query with two or more words. */
+  allWords?: number;
   rules: { id: string; title: string; kind: string; scope: string; tags: string[]; summary: string }[];
 }

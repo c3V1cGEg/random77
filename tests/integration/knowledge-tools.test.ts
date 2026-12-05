@@ -49,7 +49,9 @@ describe("knowledge tools", () => {
       expect(fs.readdirSync(path.join(app.config.dataDir, "knowledge"))).toEqual([expect.stringMatching(/^index-[0-9a-f]{40}\.json$/)]);
 
       const s = await c.call("knowledge_search", { query: "discount code" });
-      expect(s).toMatchObject({ status: "OK", state: "ready" });
+      // Any word matches; only BR-010 has both words ("A discount code applies once").
+      expect(s).toMatchObject({ status: "OK", state: "ready", total: 3, allWords: 1 });
+      expect((await c.call("knowledge_search", { query: "discount" })).allWords).toBeUndefined();
       expect(s.results[0].id).toBe("BR-010");
       expect(s.results.map((r: { id: string }) => r.id).sort()).toEqual(["BR-010", "BR-011", "BR-012"]);
       expect((await c.call("knowledge_search", { prefix: "UX-" })).results.map((r: { id: string }) => r.id)).toEqual(["UX-TABLE-003"]);

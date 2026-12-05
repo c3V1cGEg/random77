@@ -213,7 +213,9 @@ function Search() {
       {error && <p className="error">{error}</p>}
       {result && (
         <>
-          <p className="muted small">{result.total} approved rule(s) found.</p>
+          <p className="muted small">
+            {result.total} approved rule(s) found{result.allWords !== undefined ? `, ${result.allWords} with all words` : ""}.
+          </p>
           <ul>
             {result.rules.map((r) => (
               <li key={r.id}>

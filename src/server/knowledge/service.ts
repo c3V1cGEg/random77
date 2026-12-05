@@ -133,12 +133,17 @@ export class KnowledgeService {
     }
   }
 
-  /** Search by ID, ID prefix, text, application, scope, tags and kind. Sorted by relevance, then ID. */
-  search(s: Snapshot, q: SearchQuery): { total: number; rules: SearchHit[]; glossary: { term: string; definition: string; aliases: string[]; scope: string }[] } {
+  /**
+   * Search by ID, ID prefix, text, application, scope, tags and kind. Sorted by relevance, then ID.
+   * A rule matches when it contains any word of the query; `allWords` counts the rules that contain
+   * every word (only for a query of two or more words).
+   */
+  search(s: Snapshot, q: SearchQuery): { total: number; allWords?: number; rules: SearchHit[]; glossary: { term: string; definition: string; aliases: string[]; scope: string }[] } {
     const idx = s.index;
     if (!idx) return { total: 0, rules: [], glossary: [] };
     const words = q.query ? tokens(q.query) : [];
     const hits: { id: string; r: IndexedRule; score: number }[] = [];
+    let allWords = 0;
     for (const [id, r] of Object.entries(idx.rules)) {
       if (q.id && id !== q.id) continue;
       if (q.prefix && !id.startsWith(q.prefix)) continue;
@@ -159,6 +164,7 @@ export class KnowledgeService {
           score += t;
         }
         if (!matched) continue;
+        if (matched === words.length) allWords++;
         score += matched * 20;
       }
       hits.push({ id, r, score });
@@ -171,7 +177,7 @@ export class KnowledgeService {
           .slice(0, 10)
           .map((g) => ({ term: g.term, definition: g.definition, aliases: g.aliases, scope: g.scope }))
       : [];
-    return { total: hits.length, rules: hits.slice(0, limit).map(({ id, r }) => ({ id, title: r.title, kind: r.kind, scope: r.scope, tags: r.tags, summary: r.summary })), glossary };
+    return { total: hits.length, ...(words.length > 1 ? { allWords } : {}), rules: hits.slice(0, limit).map(({ id, r }) => ({ id, title: r.title, kind: r.kind, scope: r.scope, tags: r.tags, summary: r.summary })), glossary };
   }
 
   /**

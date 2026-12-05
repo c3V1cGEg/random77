@@ -483,7 +483,7 @@ export function createApiRouter(deps: ApiDeps): Router {
       if (!k) return { state: "unavailable", total: 0, rules: [] } satisfies KnowledgeSearchResult;
       const s = await k.load();
       const r = k.search(s, { ...(q ? { query: q } : {}), ...(k.application ? { application: k.application } : {}), limit: 20 });
-      return { state: s.status.state, total: r.total, rules: r.rules } satisfies KnowledgeSearchResult;
+      return { state: s.status.state, total: r.total, ...(r.allWords !== undefined ? { allWords: r.allWords } : {}), rules: r.rules } satisfies KnowledgeSearchResult;
     }),
   );
 

@@ -132,6 +132,10 @@ describe("knowledge view", () => {
     fireEvent.click(screen.getByText("Search"));
     expect(await screen.findByText(`Discount ${XSS}`)).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
+    routes["GET /api/knowledge/search?q=discount%20code"] = { state: "ready", total: 7, allWords: 1, rules: [] };
+    fireEvent.change(screen.getByLabelText("Search rules"), { target: { value: "discount code" } });
+    fireEvent.click(screen.getByText("Search"));
+    expect(await screen.findByText("7 approved rule(s) found, 1 with all words.")).toBeTruthy();
 
     const sel = within(screen.getByLabelText("Evidence selection"));
     expect(sel.getByText("Discounts").getAttribute("href")).toBe("/runs/r_1");

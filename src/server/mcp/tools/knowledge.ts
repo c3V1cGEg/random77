@@ -89,7 +89,7 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
         ...(a.kind ? { kind: a.kind } : {}),
         limit: a.limit,
       });
-      return { status: "OK", ...head(s), total: r.total, results: r.rules, ...(r.glossary.length ? { glossary: r.glossary } : {}) };
+      return { status: "OK", ...head(s), total: r.total, ...(r.allWords !== undefined ? { allWords: r.allWords } : {}), results: r.rules, ...(r.glossary.length ? { glossary: r.glossary } : {}) };
     },
   );
 
