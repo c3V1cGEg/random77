@@ -40,7 +40,7 @@ The knowledge base holds the team's approved testing knowledge: business rules, 
 - The approved knowledge is only `<remote>/<defaultBranch>`. Uncommitted files and other branches are never used as approved knowledge.
 - The server runs only read-only Git commands and `git fetch` (KD8). It fetches at most once a minute.
 - A write refuses: paths outside the allowed layout, symlinks, invalid rules, retired IDs, and a file with your uncommitted edits that the agent did not read first.
-- A write also refuses content that must not leave your computer: secrets, run IDs, local paths, paths of the run or data folders, images outside `applications/<app>/assets/`, and copies of run screenshots. Run data stays local. Extraction and pull requests delete no local results.
+- A write also refuses content that must not leave your computer: secrets, run IDs, paths in your home folder, Windows drive paths and `~/` paths, paths of the run or data folders, images outside `applications/<app>/assets/`, and copies of run screenshots. Run data stays local. Extraction and pull requests delete no local results. Application routes and API paths (for example `/api/v2/customers/{id}/orders`) are allowed.
 - When the default branch changed since your branch started, the review shows the commits and the overlapping files. Rebase or merge before you open the pull request.
 - The server cannot check that you agreed to a draft. Your review of the working tree is the binding review.
 

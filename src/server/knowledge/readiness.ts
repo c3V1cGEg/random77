@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { redact } from "../security/index.js";
 import { readRevisionTree } from "./approved.js";
@@ -19,12 +20,17 @@ import { git } from "./git.js";
 
 const IMAGE = /\.(png|jpe?g|gif|svg|webp)$/i;
 const RUN_ID = /\br_[a-z0-9]{6,16}\b/;
-/** An absolute local path with at least two parts; URLs do not match. */
-const LOCAL_PATH = /(?<![\w:/.~-])(?:[A-Za-z]:[\\/]|~[\\/]|\/)(?:[^\s"'<>|()\\/]+[\\/])+[^\s"'<>|()]*/;
+/**
+ * A path that can only be on a computer: a Windows drive path or a path below `~`. Paths that start
+ * with `/` are allowed: application routes and API paths of any length are knowledge content.
+ */
+const LOCAL_PATH = /(?<![\w:/.~-])(?:[A-Za-z]:[\\/]|~[\\/])[^\s"'<>|()]*/;
 
 export interface ShareableContext {
   /** Local folders whose paths must not appear (the artifact root and the data folder). */
   roots: string[];
+  /** The user's home folder (default: the home folder of the server's user). */
+  home?: string;
   /** Hashes of the images in the run folders (computed on demand). */
   runImageHashes: () => Set<string>;
 }
@@ -32,6 +38,12 @@ export interface ShareableContext {
 const variants = (p: string) => {
   const abs = path.resolve(p);
   return [...new Set([abs, abs.split(path.sep).join("/"), abs.split(path.sep).join("\\")])].filter((x) => x.length > 3);
+};
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** The home folder and every path below it, in both separator styles. */
+const homePath = (home: string) => {
+  const v = variants(home);
+  return v.length ? new RegExp(`(?:${v.map(escape).join("|")})(?![\\w.-])[^\\s"'<>|()]*`, "g") : undefined;
 };
 
 /** Throws UNSHAREABLE when a file may not be written into the knowledge repository. */
@@ -50,6 +62,8 @@ export function checkShareable(rel: string, content: string | Buffer, ctx: Share
   const run = RUN_ID.exec(text);
   if (run) refuse(`the content contains the run ID ${run[0]}`);
   for (const root of ctx.roots) for (const v of variants(root)) if (text.includes(v)) refuse("the content contains a path of the local run or data folder");
+  const home = homePath(ctx.home ?? os.homedir());
+  if (home?.test(text)) refuse("the content contains a path in the user's home folder");
   const local = LOCAL_PATH.exec(text);
   if (local) refuse(`the content contains the local path ${local[0]}`);
 }
@@ -109,7 +123,11 @@ export interface DraftInput {
 }
 
 /** Removes secrets, run IDs and local paths from text the agent gives for the draft. */
-const clean = (s: string) => redact(s).replace(new RegExp(RUN_ID.source, "g"), "[run]").replace(new RegExp(LOCAL_PATH.source, "g"), "[path]").slice(0, 500);
+const clean = (s: string) => {
+  const home = homePath(os.homedir());
+  const t = redact(s).replace(new RegExp(RUN_ID.source, "g"), "[run]");
+  return (home ? t.replace(home, "[path]") : t).replace(new RegExp(LOCAL_PATH.source, "g"), "[path]").slice(0, 500);
+};
 const list = (xs: string[] | undefined, empty: string) => (xs?.length ? xs.map((x) => `- ${clean(x)}`).join("\n") : `- ${empty}`);
 
 /** A pull request description draft for the branch (resources/skills/knowledge-extraction/references/pr-description.md). */

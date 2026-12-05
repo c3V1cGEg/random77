@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { App } from "../../src/server/app.js";
@@ -37,7 +38,8 @@ describe("branch readiness", () => {
       [`${DIR}/BR-020.md`, rule("BR-020", "Secret", "Use password=hunter22 to log in.")],
       [`${DIR}/BR-020.md`, rule("BR-020", "Run", `Seen in run ${c.run}.`)],
       [`${DIR}/BR-020.md`, rule("BR-020", "Path", `See ${runDir}/report.md for details.`)],
-      [`${DIR}/BR-020.md`, rule("BR-020", "Local", "Copied from /home/tester/notes.md.")],
+      [`${DIR}/BR-020.md`, rule("BR-020", "Local", `Copied from ${os.homedir()}/notes.md.`)],
+      [`${DIR}/BR-020.md`, rule("BR-020", "Drive", "Copied from C:\\Users\\tester\\notes.md.")],
     ];
     for (const [p, content] of cases) expect(await write(p, content), content).toMatchObject({ status: "ERROR", code: "UNSHAREABLE" });
     // An image outside the assets folder (the path check refuses it first).
