@@ -19,7 +19,8 @@ export type ScenarioIssueCode =
   | "LITERAL_SECRET"
   | "UNSAFE_URL"
   | "BAD_PATTERN"
-  | "BAD_KEY";
+  | "BAD_KEY"
+  | "BAD_DIALOG";
 
 export interface ScenarioIssue {
   path: string;
@@ -202,6 +203,13 @@ export function validateScenario(raw: unknown): ValidationResult {
       case "checkpoint":
         secretText(`${path}.instruction`, s.instruction);
         secretText(`${path}.expectedState`, s.expectedState);
+        break;
+      case "dialog":
+        if (s.promptText) {
+          if (s.action !== "accept") add(`${path}.promptText`, "BAD_DIALOG", "promptText is only used when accepting");
+          checkValue(`${path}.promptText`, s.promptText);
+        }
+        if (s.expectMessage) checkValue(`${path}.expectMessage`, s.expectMessage);
         break;
       case "screenshot":
         break;

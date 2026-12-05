@@ -82,7 +82,7 @@ export type ScenarioTarget = z.infer<typeof ScenarioTargetSchema>;
 
 // Steps -----------------------------------------------------------------------------------------
 
-export const SCENARIO_OPS = ["navigate", "click", "fill", "select", "press", "wait", "assert", "capture", "switch_session", "screenshot", "checkpoint"] as const;
+export const SCENARIO_OPS = ["navigate", "click", "fill", "select", "press", "wait", "assert", "capture", "switch_session", "screenshot", "checkpoint", "dialog"] as const;
 export type ScenarioOp = (typeof SCENARIO_OPS)[number];
 
 export const CHECKS = ["visible", "hidden", "enabled", "disabled", "checked", "unchecked", "text", "exactText", "value", "count", "url", "title"] as const;
@@ -119,6 +119,13 @@ export const StepSchema = z.discriminatedUnion("op", [
   step("switch_session", {}),
   step("screenshot", { name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, "expected a plain file name without path") }),
   step("checkpoint", { instruction: Text(500), expectedState: Text(500) }),
+  /** Answers the JavaScript dialog the previous step opened. */
+  step("dialog", {
+    action: z.enum(["accept", "dismiss"]),
+    promptText: ValueSchema.optional(),
+    expectType: z.enum(["alert", "confirm", "prompt", "beforeunload"]).optional(),
+    expectMessage: ValueSchema.optional(),
+  }),
 ]);
 export type Step = z.infer<typeof StepSchema>;
 

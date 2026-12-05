@@ -199,7 +199,9 @@ export class ScenarioRepository {
     if (!v.scenario || blocking.length) {
       throw new ScenarioRepoError(`scenario refused: ${(blocking[0] ?? issues[0])?.message ?? "invalid"}`, "INVALID_SCENARIO", blocking.length ? blocking : issues);
     }
-    const gaps: ScenarioGap[] = [...recorderGaps, ...issues.map((i) => ({ code: i.code, message: i.message, path: i.path.slice(0, 200) }))];
+    const known = new Set(recorderGaps.map((g) => `${g.code} ${g.path ?? ""}`));
+    const fresh = issues.filter((i) => !known.has(`${i.code} ${i.path.slice(0, 200)}`));
+    const gaps: ScenarioGap[] = [...recorderGaps, ...fresh.map((i) => ({ code: i.code, message: i.message, path: i.path.slice(0, 200) }))];
     return { scenario: v.scenario, gaps, text: JSON.stringify(v.scenario, null, 2) + "\n" };
   }
 

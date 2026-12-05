@@ -37,6 +37,7 @@ const base = (): ScenarioInput => ({
         { id: "s13", op: "wait", check: "count", target: { role: "row" }, expected: 3 },
         { id: "s14", op: "press", key: "Escape" },
         { id: "s15", op: "screenshot", name: "approved" },
+        { id: "s16", op: "dialog", action: "accept", promptText: { param: "customer" }, expectType: "prompt", expectMessage: { literal: "Reason" } },
       ],
     },
   ],
@@ -60,7 +61,7 @@ describe("scenario validation", () => {
     const r = validateScenario(base());
     expect(r.ok ? [] : r.issues).toEqual([]);
     if (!r.ok) return;
-    expect(r.scenario.cases[0]!.steps).toHaveLength(15);
+    expect(r.scenario.cases[0]!.steps).toHaveLength(16);
     const min = base();
     delete min.params;
     delete min.variables;
@@ -128,6 +129,7 @@ describe("scenario validation", () => {
     expect(codes(withStep({ id: "x1", op: "assert", check: "visible" }))).toEqual(["MISSING_FIELD"]);
     expect(codes(withStep({ id: "x1", op: "assert", check: "text", target: { testId: "x" } }))).toEqual(["MISSING_FIELD"]);
     expect(codes(withStep({ id: "x1", op: "press", key: "Ctrl+<script>" }))).toEqual(["BAD_KEY"]);
+    expect(codes(withStep({ id: "x1", op: "dialog", action: "dismiss", promptText: { literal: "x" } }))).toEqual(["BAD_DIALOG"]);
     const d = base();
     d.cases.push({ ...d.cases[0]!, steps: [{ id: "y1", op: "press", key: "Tab" }] });
     expect(codes(d)).toEqual(["DUPLICATE_ID"]);

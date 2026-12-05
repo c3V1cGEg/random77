@@ -5,6 +5,7 @@ import type { ToolResult } from "../../../shared/tools.js";
 import type { DialogRecord } from "../../browser/index.js";
 import { defineTool, execute, ToolError, type ToolDeps } from "./runtime.js";
 import { runArg } from "./common.js";
+import { newIntent, protectValue } from "./intent.js";
 
 type Settled = { kind: "trigger"; result: ToolResult } | { kind: "dialog"; rec: DialogRecord } | { kind: "timeout" };
 
@@ -23,9 +24,12 @@ export function registerDialogTools(server: McpServer, deps: ToolDeps): void {
     },
     async (a) => {
       const rec0 = app.dialogs.get(a.dialogId);
+      const intent = a.run ? newIntent("browser_handle_dialog", { action: a.action, promptText: a.promptText, dialogType: rec0?.type, message: rec0?.message.slice(0, 300) }) : undefined;
+      if (intent && a.promptText !== undefined) await protectValue(intent, "promptText", a.promptText, undefined);
       return execute(deps, {
         tool: "browser_handle_dialog",
         kind: "dialog",
+        ...(intent ? { intent } : {}),
         ...(a.run ? { runId: a.run } : {}),
         ...(rec0 ? { sessionId: rec0.sessionId, pageId: rec0.pageId } : {}),
         timeoutMs: app.config.timeouts.actionMs * 2 + 5_000,
