@@ -191,6 +191,7 @@ export class App {
         scenarios: this.scenarios,
         executing: (runId) => this.scheduler.activeOperation?.runId === runId || this.runs.gate(runId).snapshot().inFlight > 0,
         pendingDialog: (runId) => this.pendingDialog(runId),
+        preflight: (input) => this.replays.preflight(input),
       }),
       log: this.log,
     });

@@ -81,7 +81,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
   Done when: unit tests cover each kind, fixed boundary values stay unchanged, and redaction holds in events and reports.
 - [x] **T13** `VariableStore` and captures: a capture comes from a verified source and is validated before use; variables are scoped to the run or a case and shared across sessions only when declared; a missing or invalid capture blocks the steps that depend on it; old run values are never used.
   Done when: tests cover a valid capture, an invalid one blocking dependents, and cross-session sharing.
-- [ ] **T14** Preflight: required parameters, allowed environment (`policy.allowedDomains`, production rules), role-to-profile mapping and profile availability, data creation and cleanup policy, open gaps. One preflight result used by MCP, API and UI.
+- [x] **T14** Preflight: required parameters, allowed environment (`policy.allowedDomains`, production rules), role-to-profile mapping and profile availability, data creation and cleanup policy, open gaps. One preflight result used by MCP, API and UI.
   Done when: tests cover each refusal and a clean pass.
 - [ ] **T15** Safe cleanup and collisions: only data created by the current run and marked as owned is cleaned up, as recorded `cleanup` events; generated values that collide are regenerated with bounded retries.
   Done when: tests show cleanup touches only the run's own data and collisions are retried within the bound.

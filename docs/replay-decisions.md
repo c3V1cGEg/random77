@@ -55,6 +55,22 @@ Plan 002 §7 lists its own states. They map onto the Phase 1 run model, with one
 | WAITING_FOR_MANUAL_CHECKPOINT | `control: PAUSED` plus `replay.checkpoint` on the run record: the checkpoint waiting for the human. |
 | COMPLETED, FAILED | `lifecycle: completed`; the case results say whether anything failed. An engine error that ends the replay sets the outcome and marks the remaining cases `NOT_RUN`. |
 
+**Preflight.** One read-only check produces the result that MCP (`scenario_preflight`), the HTTP API (`POST /api/scenarios/:id/preflight`) and the UI all use. `ReplayEngine.start` runs the same check and refuses to start if any check fails.
+
+| Check | Fails when | Warns when |
+|---|---|---|
+| `scenario`, `approval`, `gaps` | the scenario or revision does not exist, the revision is not approved, or it has open gaps (recorded, or found by the current validator) | |
+| `params` | a required parameter has no value, or an unknown parameter is given | |
+| `environment` | an origin is outside `policy.allowedDomains` | |
+| `production` | steps change data on a production origin and `policy.allowProductionMutations` is off | a production origin is used at all |
+| `roles` | a profile is not configured, is mapped to two roles, or is held by another session, or the new sessions would exceed `browser.maxSessions` | |
+| `secrets` | a secret is not in `replay.secretEnv`, is not set, or is shorter than 4 characters | |
+| `data` | the seed or the reference clock is invalid | |
+| `cleanup` | | the scenario changes data and has no cleanup |
+| `suite`, `busy` | the suite is gone, or another run is executing | |
+
+The result also lists the source run, origins, the role-to-profile mapping, parameter values, generated values and secret names (never their values), checkpoints, the cleanup policy and the number of steps that change data.
+
 The run record gets an optional `replay` object: source run, scenario ID and revision, parameters (non-secret), the position of the next step, and the pending checkpoint. The plan of a replay run is generated from the scenario and approved by the scenario's approval, so `PLAN_NOT_APPROVED` does not apply.
 
 ## RD7 — Secrets

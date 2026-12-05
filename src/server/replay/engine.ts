@@ -6,18 +6,31 @@ import type { ToolResult } from "../../shared/tools.js";
 import type { Container, Target } from "../browser/index.js";
 import { redact, truncate } from "../security/index.js";
 import { REPLAY_CLIENT_PREFIX } from "../runs/manager.js";
-import { ScenarioRepoError } from "./repository.js";
 import { LocatorResolver, type ResolveDiagnostics } from "./locator.js";
 import { ToolInvoker, type ReplayTool } from "./invoker.js";
 import { DataError, TestDataProvider } from "./data.js";
+import { preflight } from "./preflight.js";
+import type { PreflightCheckId, PreflightResult } from "../../shared/preflight.js";
+
+/** Error codes of failed preflight checks; other failures are PREFLIGHT_FAILED. */
+const PREFLIGHT_CODES: Partial<Record<PreflightCheckId, ReplayErrorCode>> = {
+  scenario: "SCENARIO_NOT_FOUND",
+  approval: "NOT_APPROVED",
+  params: "MISSING_PARAMS",
+  data: "INVALID_DATA",
+  suite: "SUITE_NOT_FOUND",
+  busy: "REPLAY_BUSY",
+};
 import { VariableStore, type VarSite } from "./variables.js";
 
-export type ReplayErrorCode = "NOT_APPROVED" | "MISSING_PARAMS" | "REPLAY_BUSY" | "SUITE_NOT_FOUND" | "SCENARIO_NOT_FOUND" | "INVALID_DATA";
+export type ReplayErrorCode = "NOT_APPROVED" | "MISSING_PARAMS" | "REPLAY_BUSY" | "SUITE_NOT_FOUND" | "SCENARIO_NOT_FOUND" | "INVALID_DATA" | "PREFLIGHT_FAILED";
 
 export class ReplayError extends Error {
   constructor(
     message: string,
     readonly code: ReplayErrorCode,
+    /** The failed preflight, when the replay was refused by it. */
+    readonly preflight?: PreflightResult,
   ) {
     super(message);
     this.name = "ReplayError";
@@ -66,30 +79,25 @@ export class ReplayEngine {
   constructor(private readonly app: App) {}
 
   /** Creates the replay run and starts executing it; refuses unapproved revisions and missing parameters. */
+  /** What a replay of the scenario would do and whether it may start (one result for MCP, API and UI). */
+  preflight(input: ReplayStartInput): PreflightResult {
+    return preflight(this.app, input);
+  }
+
+  /** Creates the replay run and starts executing it, only when the preflight passes. */
   async start(input: ReplayStartInput): Promise<ReplayHandle> {
     const { app } = this;
-    let meta;
-    try {
-      meta = app.scenarios.meta(input.scenarioId);
-    } catch (e) {
-      if (e instanceof ScenarioRepoError) throw new ReplayError(e.message, "SCENARIO_NOT_FOUND");
-      throw e;
+    const pf = this.preflight(input);
+    if (!pf.ok) {
+      const failed = pf.checks.filter((c) => c.status === "fail");
+      const first = failed[0]!;
+      throw new ReplayError(failed.map((c) => c.message).join("; "), PREFLIGHT_CODES[first.id] ?? "PREFLIGHT_FAILED", pf);
     }
-    const revision = input.revision ?? app.scenarios.latestApproved(input.scenarioId)?.revision;
-    if (revision === undefined) throw new ReplayError(`scenario ${input.scenarioId} has no approved revision`, "NOT_APPROVED");
-    let ref;
-    try {
-      ref = app.scenarios.refFor(input.scenarioId, revision);
-    } catch (e) {
-      if (e instanceof ScenarioRepoError) throw new ReplayError(e.message, e.code === "NOT_APPROVABLE" ? "NOT_APPROVED" : "SCENARIO_NOT_FOUND");
-      throw e;
-    }
-    const { scenario } = app.scenarios.read(input.scenarioId, revision);
-    const params = this.params(scenario, input.params ?? {});
+    const revision = pf.revision!;
+    const ref = app.scenarios.refFor(input.scenarioId, revision);
+    const { meta, scenario } = app.scenarios.read(input.scenarioId, revision);
+    const params = Object.fromEntries(pf.params.filter((p) => p.value !== undefined).map((p) => [p.name, p.value!]));
     const data = this.dataProvider(params, input.data);
-    const busy = app.runs.executingRun();
-    if (busy) throw new ReplayError(`run ${busy} is executing; only one run executes at a time`, "REPLAY_BUSY");
-    if (!app.runs.store.listSuites().some((s) => s.id === meta.suiteId)) throw new ReplayError(`suite ${meta.suiteId} does not exist`, "SUITE_NOT_FOUND");
 
     const rec = app.runs.create({
       name: `Replay: ${scenario.title}`.slice(0, 120),
@@ -118,22 +126,6 @@ export class ReplayEngine {
 
   isRunning(runId: string): boolean {
     return this.running.has(runId);
-  }
-
-  private params(scenario: Scenario, given: Record<string, string>): Record<string, string> {
-    const known = new Set(scenario.params.map((p) => p.name));
-    const unknown = Object.keys(given).filter((k) => !known.has(k));
-    if (unknown.length) throw new ReplayError(`unknown parameter(s): ${unknown.join(", ")}`, "MISSING_PARAMS");
-    const out: Record<string, string> = {};
-    const missing: string[] = [];
-    for (const p of scenario.params) {
-      const v = given[p.name] ?? p.default;
-      if (v === undefined) {
-        if (p.required !== false) missing.push(p.name);
-      } else out[p.name] = v;
-    }
-    if (missing.length) throw new ReplayError(`missing parameter(s): ${missing.join(", ")}`, "MISSING_PARAMS");
-    return out;
   }
 
   // Execution -----------------------------------------------------------------------------------

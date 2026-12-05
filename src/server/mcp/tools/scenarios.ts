@@ -6,6 +6,7 @@ import type { ToolResult } from "../../../shared/tools.js";
 import { draftFromRun } from "../../replay/drafts.js";
 import { ScenarioRepoError, type ScenarioRevision } from "../../replay/repository.js";
 import { defineTool, ToolError, type ToolDeps } from "./runtime.js";
+import { PreflightRequestSchema } from "../../../shared/preflight.js";
 
 const MAX_LISTED_OMISSIONS = 50;
 const APPROVAL_HINT = "Only a human can approve a revision, in the UI. A revision with open gaps cannot be approved: fix each gap in a new revision or list it in resolve.";
@@ -87,6 +88,18 @@ export function registerScenarioTools(server: McpServer, deps: ToolDeps): void {
           revisions: m.revisions.map((r) => ({ revision: r.revision, state: r.state, gaps: r.gaps.length })),
         })),
       })),
+  );
+
+  defineTool(
+    server,
+    "scenario_preflight",
+    "Check whether a scenario revision (default: latest approved) can be replayed now: approval and gaps, parameters, allowed and production origins, roles and profiles, secrets, data and cleanup settings, and whether another run executes. Read-only; ready=false lists the failed checks.",
+    { scenario: scenarioArg, ...PreflightRequestSchema.shape },
+    async (a) =>
+      guarded(() => {
+        const pf = app.replays.preflight({ scenarioId: a.scenario, ...(a.revision ? { revision: a.revision } : {}), ...(a.params ? { params: a.params } : {}), ...(a.data ? { data: a.data } : {}) });
+        return { status: "OK", ready: pf.ok, preflight: pf };
+      }),
   );
 
   defineTool(

@@ -56,7 +56,7 @@ describe("scenarios over MCP and the HTTP API", () => {
 
     // There is no approval tool: the agent cannot approve its own scenario.
     const tools = (await c.client.listTools()).tools.map((t) => t.name).filter((n) => n.startsWith("scenario_"));
-    expect(tools.sort()).toEqual(["scenario_get", "scenario_list", "scenario_record", "scenario_revise"]);
+    expect(tools.sort()).toEqual(["scenario_get", "scenario_list", "scenario_preflight", "scenario_record", "scenario_revise"]);
     expect((await c.call("scenario_list", {})).scenarios).toEqual([expect.objectContaining({ scenario: rec.scenario, revisions: [{ revision: 1, state: "draft", gaps: 0 }] })]);
   });
 

@@ -21,6 +21,8 @@ import type { RunManager } from "../runs/manager.js";
 import { AttachError } from "../runs/manager.js";
 import { confinePath, PolicyError } from "../security/index.js";
 import { draftFromRun } from "../replay/drafts.js";
+import type { PreflightInput } from "../replay/preflight.js";
+import { PreflightRequestSchema, type PreflightResult } from "../../shared/preflight.js";
 import { ScenarioRepoError, type ScenarioRepoErrorCode, type ScenarioRepository, type ScenarioRevision } from "../replay/repository.js";
 
 export interface ApiDeps {
@@ -28,6 +30,8 @@ export interface ApiDeps {
   scenarios: ScenarioRepository;
   /** True while a browser operation of this run is executing. */
   executing(runId: string): boolean;
+  /** The replay preflight of a scenario revision. */
+  preflight(input: PreflightInput): PreflightResult;
   /** Pending JavaScript dialog payload for the run's sessions, if any. */
   pendingDialog(runId: string): unknown;
   heartbeatMs?: number;
@@ -349,6 +353,16 @@ export function createApiRouter(deps: ApiDeps): Router {
   router.get(
     "/scenarios/:id/revisions/:rev",
     h((req) => revisionOut(scenarios.read(String(req.params.id), revNumber(req)))),
+  );
+
+  /** The replay preflight: read-only, so the UI can show it before the human confirms. */
+  router.post(
+    "/scenarios/:id/preflight",
+    h((req) => {
+      const b = parse(PreflightRequestSchema, req.body ?? {});
+      scenarios.meta(String(req.params.id));
+      return { preflight: deps.preflight({ scenarioId: String(req.params.id), ...b } as PreflightInput) };
+    }),
   );
 
   router.post(
