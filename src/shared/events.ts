@@ -35,6 +35,9 @@ export const EVENT_TYPES = [
   "report.generated",
   "capture",
   "checkpoint",
+  "repair.proposed",
+  "repair.approved",
+  "repair.rejected",
 ] as const;
 export const EventTypeSchema = z.enum(EVENT_TYPES);
 export type EventType = z.infer<typeof EventTypeSchema>;

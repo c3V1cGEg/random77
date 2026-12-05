@@ -58,7 +58,7 @@ export function registerScenarioTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "scenario_record",
-    "Record a draft replay scenario from a finished run (the run is not changed). Returns gaps (steps not reliably replayable) and left-out events. Only when the human asks for one.",
+    "Draft a replay scenario from a finished run (left unchanged). Returns gaps (steps not reliably replayable) and left-out events. Only when the human asks.",
     { run: RunIdSchema },
     async (a) =>
       guarded(() => {
@@ -93,7 +93,7 @@ export function registerScenarioTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "scenario_preflight",
-    "Check whether a scenario revision (default: latest approved) can be replayed now: approval and gaps, parameters, allowed and production origins, roles and profiles, secrets, data and cleanup settings, and whether another run executes. Read-only; ready=false lists the failed checks.",
+    "Whether a scenario revision (default: latest approved) can be replayed now: approval, gaps, parameters, origins, roles, secrets, data, cleanup, other runs. Read-only; ready=false lists failed checks.",
     { scenario: scenarioArg, ...PreflightRequestSchema.shape },
     async (a) =>
       guarded(() => {

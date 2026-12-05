@@ -358,4 +358,51 @@ describe("replay UI", () => {
     await screen.findByRole("button", { name: "Pause" });
     expect(screen.queryByRole("button", { name: "Write report" })).toBeNull();
   });
+
+  it("proposed repairs: before and after targets, rationale, probe and a warning when a check changes; approve, and reject with a note", async () => {
+    const done = replayRun({ id: "r_done", lifecycle: "completed" });
+    routes["GET /api/runs/r_done"] = { run: done, plan: "", executing: false, attached: false };
+    const repair = (id: number, over: Record<string, unknown> = {}) => ({
+      id,
+      state: "proposed",
+      scenarioId: "sc_1",
+      baseRevision: 1,
+      caseId: "TC-01",
+      stepId: `s${id}`,
+      op: "click",
+      failure: { code: "TARGET_MISSING", message: `no element matches button "Send"`, seq: 7 },
+      before: { role: "button", name: "Send" },
+      after: { role: "button", name: "Submit", within: { role: "form", name: "Order", hasText: { var: "orderId" } } },
+      rationale: `the button is labelled Submit ${XSS}`,
+      proposedBy: "Claude Code",
+      proposedAt: "2026-01-01T00:00:00Z",
+      changesCheck: false,
+      probe: { ok: true, matches: 1 },
+      ...over,
+    });
+    routes["GET /api/runs/r_done/repairs"] = { repairs: [repair(4), repair(9, { op: "assert", changesCheck: true, probe: { ok: false, matches: 2, note: "2 elements match" } }), repair(12, { state: "approved", decidedBy: "lead", decidedAt: "2026-01-01T01:00:00Z", revision: 3 })] };
+    routes["POST /api/runs/r_done/repairs/4/approve"] = { repair: repair(4, { state: "approved" }), revision: 2 };
+    routes["POST /api/runs/r_done/repairs/9/reject"] = { repair: repair(9, { state: "rejected" }) };
+    const { container } = go("/runs/r_done");
+    const panel = await screen.findByLabelText("Repairs");
+    expect(container.querySelector("img")).toBeNull();
+    const first = screen.getByLabelText("Repair of step s4").textContent!;
+    for (const s of ['button "Send"', 'button "Submit" in form "Order" with {orderId}', `the button is labelled Submit ${XSS}`, "matched exactly one element", "TARGET_MISSING"]) expect(first).toContain(s);
+    const second = screen.getByLabelText("Repair of step s9").textContent!;
+    expect(second).toContain("changes what is checked");
+    expect(second).toContain("did not match exactly one element (2): 2 elements match");
+    expect(screen.getByLabelText("Repair of step s12").textContent).toContain("saved as r3");
+    expect(panel.querySelectorAll("button").length).toBe(4);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Approve repair" })[0]!);
+    await waitFor(() => expect(posts("/runs/r_done/repairs/4/approve")).toHaveLength(1));
+    // Rejecting needs a note.
+    const reject = screen.getAllByRole("button", { name: "Reject" })[1] as HTMLButtonElement;
+    expect(reject.disabled).toBe(true);
+    fireEvent.change(screen.getAllByLabelText("Note")[1]!, { target: { value: "wrong button" } });
+    expect(reject.disabled).toBe(false);
+    fireEvent.click(reject);
+    await waitFor(() => expect(posts("/runs/r_done/repairs/9/reject")).toHaveLength(1));
+    expect(posts("/runs/r_done/repairs/9/reject")[0]!.body).toEqual({ note: "wrong button" });
+  });
 });

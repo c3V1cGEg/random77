@@ -1,3 +1,4 @@
+import type { RepairView } from "../shared/repair.js";
 import type { ControlAction, RunDetail, RunSummary, SuiteSummary } from "../shared/api.js";
 import type { RunEvent } from "../shared/events.js";
 import type { Instruction } from "../shared/run.js";
@@ -70,6 +71,9 @@ export const api = {
   resumeReplay: (runId: string) => request<{ run: RunSummary }>(`runs/${enc(runId)}/replay/resume`, {}),
   /** Compares a replay with its source run, or with `withRun` (an earlier replay of the same scenario). */
   compare: (runId: string, withRun?: string) => request<{ comparison: RunComparison }>(`runs/${enc(runId)}/compare${withRun ? `?with=${enc(withRun)}` : ""}`),
+  repairs: (runId: string) => request<{ repairs: RepairView[] }>(`runs/${enc(runId)}/repairs`),
+  approveRepair: (runId: string, id: number, note?: string) => request<{ repair: RepairView; revision: number }>(`runs/${enc(runId)}/repairs/${id}/approve`, note ? { note } : {}),
+  rejectRepair: (runId: string, id: number, note: string) => request<{ repair: RepairView }>(`runs/${enc(runId)}/repairs/${id}/reject`, { note }),
   /** Run-scoped evidence URL; `rel` is a path relative to the run folder. */
   fileUrl: (id: string, rel: string) => `/api/runs/${enc(id)}/files/${rel.split("/").map(enc).join("/")}`,
 };

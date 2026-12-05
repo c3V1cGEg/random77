@@ -23,6 +23,7 @@ import { confinePath, PolicyError } from "../security/index.js";
 import { draftFromRun } from "../replay/drafts.js";
 import type { PreflightInput } from "../replay/preflight.js";
 import { PreflightRequestSchema, type PreflightResult } from "../../shared/preflight.js";
+import { RepairError, type RepairErrorCode, type ReplayRepairs } from "../replay/repairs.js";
 import { ScenarioRepoError, type ScenarioRepoErrorCode, type ScenarioRepository, type ScenarioRevision } from "../replay/repository.js";
 import { ReplayError, type ReplayErrorCode, type ReplayHandle, type ReplayStartInput } from "../replay/engine.js";
 import { CheckpointError, type CheckpointConfirmation } from "../replay/checkpoint.js";
@@ -42,6 +43,8 @@ export interface ApiDeps {
     confirmCheckpoint(runId: string, c: CheckpointConfirmation, stepId?: string): { stepId: string };
     isRunning(runId: string): boolean;
   };
+  /** Adaptive replay: repairs Claude Code proposed for a replay's failed targets, decided by a human. */
+  repairs: ReplayRepairs;
   /** Pending JavaScript dialog payload for the run's sessions, if any. */
   pendingDialog(runId: string): unknown;
   heartbeatMs?: number;
@@ -94,6 +97,20 @@ const CheckpointConfirmRequestSchema = zod
     author: AuthorSchema,
   })
   .strict();
+
+const RepairDecisionSchema = zod.object({ note: zod.string().max(1000).optional(), author: AuthorSchema }).strict();
+const RepairRejectSchema = zod.object({ note: zod.string().trim().min(1).max(1000), author: AuthorSchema }).strict();
+const REPAIR_STATUS: Record<RepairErrorCode, number> = {
+  NOT_REPLAY: 409,
+  NOT_FINISHED: 409,
+  STEP_NOT_FOUND: 404,
+  NOT_REPAIRABLE: 409,
+  INVALID_TARGET: 422,
+  PENDING: 409,
+  REPAIR_NOT_FOUND: 404,
+  DECIDED: 409,
+  STALE: 409,
+};
 
 const REPLAY_STATUS: Record<ReplayErrorCode, number> = {
   NOT_APPROVED: 409,
@@ -151,6 +168,12 @@ export function createApiRouter(deps: ApiDeps): Router {
     return runs.store.get(id);
   };
 
+  const repairId = (req: Request): number => {
+    const n = Number(req.params.rid);
+    if (!Number.isInteger(n) || n <= 0) throw new HttpError(404, "repair not found");
+    return n;
+  };
+
   /** Maps domain errors to HTTP status codes; never leaks stack traces. */
   const fail = (res: Response, e: unknown): void => {
     const status =
@@ -160,6 +183,8 @@ export function createApiRouter(deps: ApiDeps): Router {
           ? SCENARIO_STATUS[e.code]
           : e instanceof ReplayError
             ? REPLAY_STATUS[e.code]
+            : e instanceof RepairError
+              ? REPAIR_STATUS[e.code]
             : e instanceof CheckpointError
               ? e.code === "NO_CHECKPOINT"
                 ? 409
@@ -180,7 +205,7 @@ export function createApiRouter(deps: ApiDeps): Router {
       res.status(status).json({
         error: status === 500 ? "internal error" : (e as Error).message,
         ...(e instanceof ScenarioRepoError ? { code: e.code, ...(e.issues.length ? { issues: e.issues.slice(0, 50) } : {}) } : {}),
-        ...(e instanceof ReplayError || e instanceof CheckpointError || e instanceof CompareError ? { code: e.code } : {}),
+        ...(e instanceof ReplayError || e instanceof CheckpointError || e instanceof CompareError || e instanceof RepairError ? { code: e.code } : {}),
         ...(e instanceof ReplayError && e.preflight ? { preflight: e.preflight } : {}),
       });
   };
@@ -481,6 +506,35 @@ export function createApiRouter(deps: ApiDeps): Router {
       if (r.lifecycle !== "completed" && r.lifecycle !== "stopped") throw new HttpError(409, `run ${r.id} is ${r.lifecycle}; a report is written once it has finished`);
       const out = runs.generateReport(r.id, { json: true });
       return { path: out.path, ...(out.jsonPath ? { jsonPath: out.jsonPath } : {}), throughSeq: out.throughSeq, counts: out.data.counts, limitations: out.data.limitations };
+    }),
+  );
+
+  /** Repairs proposed for a replay's failed targets, with their state; not a replay run → 409. */
+  router.get(
+    "/runs/:id/repairs",
+    h((req) => {
+      const r = runOf(req);
+      return { repairs: deps.repairs.list(r.id) };
+    }),
+  );
+
+  /** The human approves a repair: it becomes a new approved revision of the scenario. */
+  router.post(
+    "/runs/:id/repairs/:rid/approve",
+    h((req) => {
+      const r = runOf(req);
+      const b = parse(RepairDecisionSchema, req.body ?? {});
+      const out = deps.repairs.approve(r.id, repairId(req), b.author ?? "human", b.note);
+      return { repair: out.repair, revision: out.revision };
+    }),
+  );
+
+  router.post(
+    "/runs/:id/repairs/:rid/reject",
+    h((req) => {
+      const r = runOf(req);
+      const b = parse(RepairRejectSchema, req.body);
+      return { repair: deps.repairs.reject(r.id, repairId(req), b.author ?? "human", b.note) };
     }),
   );
 

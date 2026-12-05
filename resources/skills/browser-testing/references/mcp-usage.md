@@ -27,4 +27,11 @@ Every action and assertion is recorded with its target and arguments, so a finis
 - **Checkpoints:** whatever only the human can do (sign-in, MFA, a manual approval outside the browser) is recorded with `test_run_event` type `checkpoint`: `summary` = what the human must do, `expected` = the observable state that shows it is done, plus `sessionId`. Never record or type credentials.
 - **Targets:** refs are translated to role and name automatically; a target that cannot be made unique without a position is reported as a gap later. Prefer targets a replay can find again.
 
+## Repairing a replay
+
+Only when the human asks you to look at a replay that could not find a target:
+1. `replay_failures {run}` gives each step whose target did not resolve: the step (its intent), the failure, diagnostics (same-role elements, candidates), evidence and a snapshot of the role's page.
+2. Find the element the step meant. Propose it with `replay_propose_repair {run, step, target, rationale}`, using role and name, label, test ID, text or placeholder, scoped with `within` when needed. No refs and no `nth`. The rationale says why it is the same element (from the snapshot or diagnostics).
+3. Never propose a repair to make a failed assertion pass, and do not change what a check expects: report those as findings. The human approves or rejects in the UI; the approved repair becomes a new scenario revision.
+
 For each case, supply validated run/session/tab identifiers as applicable. Read control status when required and handle blocked responses without side effects. Avoid repeated mutations after timeout: inspect the current state and determine whether the action actually happened. Log evidence references rather than large base64 images or repeated page dumps when available. Do not claim that a foreground request guarantees OS focus.

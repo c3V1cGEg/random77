@@ -187,3 +187,15 @@ A replay holds its run like an agent, under the internal client ID `replay:<runI
 - **Checkpoints.** For each one: the instruction and expected state, its final status (waiting, passed, failed, interrupted or not reached) and the human's note. Checkpoint and intervention events now carry the case ID.
 - **Cleanup.** The policy and the cleanup events.
 - **Unreadable revision.** If the scenario revision cannot be read (missing, or changed on disk), the report says so as a limitation, and lists checkpoints from the events only.
+
+## Adaptive replay (repairs)
+
+§7 lets Claude Code propose a repair after a deterministic failure; a human approves it in the UI.
+
+- **What can be repaired.** Only the `target` of a step whose target did not resolve (`TARGET_MISSING`, `TARGET_AMBIGUOUS`, `TARGET_NOT_VISIBLE`, `CONTAINER_MISSING`, `CONTAINER_AMBIGUOUS`, `REF_TARGET`) in a replay that has finished. A failed assertion is a result, not a locator problem, and is never repaired. Values, URLs, roles, checks and expected values cannot change, so a repair cannot skip a check or reach anything the revision could not.
+- **Which targets.** Semantic ones only. A ref cannot be replayed, and `nth` is refused: a position is what the human must confirm in a reviewed revision. The repaired document must validate with no issue the replayed revision did not already have.
+- **A check whose target changes.** Assert, wait and capture steps read their target, so a new target changes what is checked. These repairs are allowed but flagged (`changesCheck`), and the UI warns.
+- **Where it is recorded.** Proposals and decisions are events of the replay run, not a second store: the repair ID is the sequence number of its proposal. The replay's own step events are never changed. One proposal per step may be pending.
+- **The probe.** The tool resolves the proposed target on the role's open page with the replay's resolver (read only, through the scheduler as an observation). It informs the human; it does not decide.
+- **Approval.** The human's approval applies the target to the latest revision, saves it as a new revision and approves it in one step, since the change was reviewed. The approval is refused when the latest revision is a draft, or when the step differs from the replayed revision. A repair never overwrites someone else's edit, and unrelated edits in later revisions are kept.
+- **No approval over MCP.** As for revisions, only a human approves, over the UI API with the CSRF token.

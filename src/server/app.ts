@@ -12,6 +12,7 @@ import { registerTools } from "./mcp/tools/index.js";
 import type { RunBinding } from "./mcp/tools/runtime.js";
 import { RunManager } from "./runs/index.js";
 import { ScenarioRepository } from "./replay/repository.js";
+import { ReplayRepairs } from "./replay/repairs.js";
 import { ReplayEngine } from "./replay/engine.js";
 import type { PendingDialog, ToolResult } from "../shared/tools.js";
 import { truncate } from "./security/index.js";
@@ -49,6 +50,7 @@ export class App {
   readonly runs: RunManager;
   readonly scenarios: ScenarioRepository;
   readonly replays: ReplayEngine;
+  readonly repairs: ReplayRepairs;
   readonly evidence: EvidenceRegistry;
   readonly dialogs: DialogManager;
   /** Final results of dialog-suspended operations, keyed by operation ID. */
@@ -89,6 +91,7 @@ export class App {
     this.runBinding = this.runs;
     this.replays = new ReplayEngine(this);
     this.replays.recover();
+    this.repairs = new ReplayRepairs(this.runs, this.scenarios);
     this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
     this.dialogs = new DialogManager(this.log);
     this.pageHooks.push((session, tracked) => this.dialogs.attach(session.sessionId, tracked.pageId, tracked.page));
@@ -196,6 +199,7 @@ export class App {
         pendingDialog: (runId) => this.pendingDialog(runId),
         preflight: (input) => this.replays.preflight(input),
         replays: this.replays,
+        repairs: this.repairs,
       }),
       log: this.log,
     });

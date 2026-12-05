@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import type { ControlAction, RunDetail } from "../../shared/api.js";
 import type { CaseVerdict, RunComparison, StepOutcome } from "../../shared/comparison.js";
 import type { RunEvent } from "../../shared/events.js";
+import type { RepairView } from "../../shared/repair.js";
 import type { RunRecord } from "../../shared/run.js";
 import { api } from "../api.js";
 import { Markdown } from "../components/Markdown.js";
@@ -125,6 +126,7 @@ export function RunPage({ runId }: { runId: string }) {
       )}
       {run.replay && <ReplayBlockers run={run} busy={busy} act={act} />}
       {run.replay?.checkpoint && !terminal && <CheckpointPanel run={run} busy={busy} act={act} />}
+      {run.replay && terminal && <RepairsPanel run={run} busy={busy} act={act} />}
       {run.replay && terminal && <ComparisonPanel run={run} />}
 
       <div className="grid">
@@ -336,6 +338,97 @@ const VERDICT: Record<CaseVerdict, { text: string; tone: string }> = {
 const OUTCOME: Record<StepOutcome, string> = { pass: "pass", fail: "fail", not_run: "not run", manual: "manual" };
 
 /** Case and step comparison of a finished replay with its source run, or with another run of the same scenario. */
+/** A target as one line: what the replay looks for. */
+export function targetText(t: RepairView["before"]): string {
+  const own = [t.role && `${t.role}${t.name ? ` "${t.name}"` : ""}`, t.label && `label "${t.label}"`, t.testId && `test ID "${t.testId}"`, t.text && `text "${t.text}"`, t.placeholder && `placeholder "${t.placeholder}"`].filter(Boolean).join(", ");
+  const w = t.within;
+  if (!w) return `${own}${t.exact ? " (exact)" : ""}`;
+  const c = [w.role && `${w.role}${w.name ? ` "${w.name}"` : ""}`, w.label && `label "${w.label}"`, w.testId && `test ID "${w.testId}"`].filter(Boolean).join(", ");
+  const has = w.hasText === undefined ? "" : ` with ${"literal" in w.hasText ? `"${w.hasText.literal}"` : "var" in w.hasText ? `{${w.hasText.var}}` : "param" in w.hasText ? `{param ${w.hasText.param}}` : "a computed value"}`;
+  return `${own}${t.exact ? " (exact)" : ""} in ${c}${has}`;
+}
+
+/**
+ * Adaptive replay: targets Claude Code proposed for steps the replay could not find. Approving one
+ * saves the change as a new approved revision; nothing is applied before that.
+ */
+function RepairsPanel({ run, busy, act }: { run: RunRecord; busy?: string; act: Act }) {
+  const [repairs, setRepairs] = useState<RepairView[]>([]);
+  const [notes, setNotes] = useState<Record<number, string>>({});
+  const [error, setError] = useState<string>();
+  const load = useCallback(
+    () =>
+      api
+        .repairs(run.id)
+        .then((r) => (setRepairs(r.repairs), setError(undefined)))
+        .catch((e: Error) => setError(e.message)),
+    [run.id],
+  );
+  useEffect(() => void load(), [load, run.lastSeq]);
+  // A replay without proposals shows nothing; a listing that failed is retried when the run moves.
+  if (!repairs.length) return null;
+  const decide = (label: string, fn: () => Promise<unknown>, id: number) => void act(label, fn).then((ok) => ok && (setNotes({ ...notes, [id]: "" }), void load()));
+  return (
+    <section className="panel repairs" aria-label="Repairs">
+      <h2>Proposed repairs</h2>
+      <p className="muted small">Claude Code proposed new targets for steps this replay could not find. Approving a repair saves it as a new approved revision of the scenario; replay that revision to check it.</p>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {repairs.map((r) => (
+        <article key={r.id} className="repair" aria-label={`Repair of step ${r.stepId}`}>
+          <h3>
+            Step <span className="mono">{r.stepId}</span> ({r.op}) in {r.caseId} <span className={`badge ${r.state === "approved" ? "pass" : r.state === "rejected" ? "fail" : "warn"}`}>{r.state}</span>
+          </h3>
+          <p className="small">
+            Failure {r.failure.code}: {r.failure.message}
+          </p>
+          <dl className="small">
+            <dt>Before</dt>
+            <dd className="mono">{targetText(r.before)}</dd>
+            <dt>After</dt>
+            <dd className="mono">{targetText(r.after)}</dd>
+            <dt>Why</dt>
+            <dd>{r.rationale}</dd>
+            {r.probe && (
+              <>
+                <dt>Probe</dt>
+                <dd>{r.probe.ok ? "matched exactly one element when proposed" : `did not match exactly one element (${r.probe.matches})${r.probe.note ? `: ${r.probe.note}` : ""}`}</dd>
+              </>
+            )}
+          </dl>
+          {r.changesCheck && (
+            <p className="warn" role="note">
+              This step's target is what a check reads: the repair changes what is checked.
+            </p>
+          )}
+          <p className="muted small">
+            Proposed by {r.proposedBy} at {fmtTime(r.proposedAt)} against r{r.baseRevision}
+            {r.decidedBy && ` · ${r.state} by ${r.decidedBy} at ${fmtTime(r.decidedAt!)}`}
+            {r.revision && ` · saved as r${r.revision}`}
+            {r.note && ` · ${r.note}`}
+          </p>
+          {r.state === "proposed" && (
+            <div className="row">
+              <label>
+                Note <input value={notes[r.id] ?? ""} maxLength={1000} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />
+              </label>{" "}
+              <button type="button" className="primary" disabled={busy !== undefined} onClick={() => decide("Approve repair", () => api.approveRepair(run.id, r.id, notes[r.id]?.trim() || undefined), r.id)}>
+                Approve repair
+              </button>{" "}
+              <button type="button" disabled={busy !== undefined || !notes[r.id]?.trim()} title="A rejection needs a note" onClick={() => decide("Reject repair", () => api.rejectRepair(run.id, r.id, notes[r.id]!.trim()), r.id)}>
+                Reject
+              </button>
+            </div>
+          )}
+        </article>
+      ))}
+    </section>
+  );
+}
+
 function ComparisonPanel({ run }: { run: RunRecord }) {
   const [withRun, setWithRun] = useState("");
   const [cmp, setCmp] = useState<RunComparison>();

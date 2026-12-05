@@ -114,7 +114,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
 
 ## M6 — Later
 
-- [ ] **T26** Adaptive replay (§7): after a deterministic failure, Claude Code gets the step intent, a fresh snapshot and diagnostics over MCP and proposes a repair; the human approves it in the UI; it is saved as a new scenario revision and recorded separately. Never replaces failed assertions, skips checks or broadens permissions. Start only after M0–M5 meet the acceptance criteria.
+- [x] **T26** Adaptive replay (§7): after a deterministic failure, Claude Code gets the step intent, a fresh snapshot and diagnostics over MCP and proposes a repair; the human approves it in the UI; it is saved as a new scenario revision and recorded separately. Never replaces failed assertions, skips checks or broadens permissions. Start only after M0–M5 meet the acceptance criteria.
 - [ ] **T27** Verify replay on Windows and macOS (§12). Same hardware need as Phase 1's cross-platform task.
 
 ---

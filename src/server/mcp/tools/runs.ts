@@ -479,7 +479,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "test_run_report",
-    "Generate report.md (optionally report.json) in the run folder from the saved timeline and evidence, without re-running anything. Allowed for finished runs. Returns the path and counts; do not print the whole report unless asked.",
+    "Write report.md (optionally report.json) of a finished run from its saved timeline; nothing re-runs. Returns path and counts; do not print the report unless asked.",
     { run: RunIdSchema, json: z.boolean().optional().describe("Also write machine-readable report.json.") },
     async (a): Promise<ToolResult> => {
       requireRun(deps, a.run);

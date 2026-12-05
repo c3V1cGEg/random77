@@ -19,7 +19,7 @@ export function registerSkillTools(server: McpServer, deps: ToolDeps): void {
     "get_testing_skill",
     {
       description:
-        'Distribution of the native browser-testing skill. mode="version" (cheap update check) returns version and bundle ID; mode="bundle" returns the complete Markdown installation bundle with bootstrap instructions, manifest (bytes, SHA-256) and file boundaries. Use only to install or update; during testing read the installed local files.',
+        'The native browser-testing skill. mode="version" (cheap update check) returns version and bundle ID; mode="bundle" the Markdown install bundle with manifest. Only to install or update; while testing, read the installed files.',
       inputSchema: { mode: z.enum(["bundle", "version"]).default("bundle") },
       annotations: { readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     },

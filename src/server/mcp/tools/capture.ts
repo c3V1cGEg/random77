@@ -52,7 +52,7 @@ export function registerCaptureTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "browser_capture",
-    "Read one value from the page (element text, input value or the URL), optionally extract it with a regex (one group), validate its type and store it as a run variable, e.g. a created record's ID. Later fills can use it with input {kind:'var', name}.",
+    "Read one value (element text, input value or URL), optionally extract it with a regex (one group), validate its type and store it as a run variable, e.g. a new record's ID. Later fills use it with input {kind:'var', name}.",
     {
       run: runArg,
       sessionId: sessionArg,
