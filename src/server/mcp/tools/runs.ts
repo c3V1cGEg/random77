@@ -7,7 +7,7 @@ import { EVENT_TYPES, type RunEvent } from "../../../shared/events.js";
 import { CaseResultSchema, RunModeSchema } from "../../../shared/status.js";
 import { countResults } from "../../../shared/run.js";
 import type { ToolResult } from "../../../shared/tools.js";
-import { confinePath, truncate } from "../../security/index.js";
+import { confinePath, isUrlAllowed, safeUrlForLog, truncate } from "../../security/index.js";
 import { AttachError, CaseResultError } from "../../runs/index.js";
 import { defineTool, ToolError, type ToolDeps } from "./runtime.js";
 
@@ -42,6 +42,49 @@ function requireAttached(deps: ToolDeps, runId: string) {
     );
   }
   return rec;
+}
+
+/**
+ * Brings back the browser sessions of a run that are no longer open (after an application
+ * restart). Only profiles configured with `reopenAfterRestart` are reopened, at the session's entry
+ * URL when policy still allows it; the others are reported for the agent to reopen with
+ * browser_open. Reopening never restores identity or page state: the run keeps requiring
+ * reconciliation, so the agent verifies who is signed in and where before any mutation.
+ */
+async function reopenRunSessions(deps: ToolDeps, runId: string): Promise<Record<string, unknown>[]> {
+  const { app } = deps;
+  const out: Record<string, unknown>[] = [];
+  for (const s of app.runs.store.get(runId).sessions) {
+    const base = { session: s.sessionId, profile: s.profileId, ...(s.role ? { role: s.role } : {}) };
+    if (app.sessions.has(s.sessionId)) {
+      out.push({ ...base, state: "open" });
+      continue;
+    }
+    const profile = app.config.profiles.find((p) => p.id === s.profileId);
+    if (!profile?.reopenAfterRestart) {
+      out.push({ ...base, state: "closed", reopen: "browser_open with this sessionId, profileId and role" });
+      continue;
+    }
+    const url = s.entryUrl && isUrlAllowed(s.entryUrl, app.config.policy.allowedDomains) ? s.entryUrl : undefined;
+    try {
+      await app.sessions.open(s.sessionId, s.profileId, url, s.role ? { role: s.role } : {});
+      const info = await app.sessions.info(s.sessionId);
+      const at = info.primaryPage.url ? safeUrlForLog(info.primaryPage.url) : "about:blank";
+      app.runs.recordEvent(runId, {
+        type: "session.opened",
+        actor: "server",
+        status: "reopened",
+        sessionId: s.sessionId,
+        summary: `reopened session ${s.sessionId} (profile ${s.profileId}) after restart at ${at}${info.primaryPage.title ? ` "${truncate(info.primaryPage.title, 80)}"` : ""}; identity and page state not yet verified`,
+      });
+      out.push({ ...base, state: "reopened", url: at, ...(info.primaryPage.title ? { title: truncate(info.primaryPage.title, 120) } : {}), verify: true });
+    } catch (e) {
+      const msg = truncate((e as Error).message, 200);
+      app.runs.recordEvent(runId, { type: "session.closed", actor: "server", status: "reopen_failed", sessionId: s.sessionId, summary: `could not reopen session ${s.sessionId}: ${msg}` });
+      out.push({ ...base, state: "reopen_failed", error: msg });
+    }
+  }
+  return out;
 }
 
 async function attachOrThrow(deps: ToolDeps, runId: string, clientId: string, takeover?: boolean) {
@@ -180,12 +223,14 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
       requireOpen(deps, a.run);
       const att = await attachOrThrow(deps, a.run, clientId(), a.takeover);
       runs.deliverPending(a.run);
+      const browsers = await reopenRunSessions(deps, a.run);
       const url = uiUrl(a.run);
       return {
         status: "OK",
         ...(att.interrupted ? { interrupted: att.interrupted } : {}),
         ...(att.replaced ? { replaced: true } : {}),
         ...runs.status(a.run),
+        ...(browsers.length ? { sessions: browsers } : {}),
         dir: path.resolve(runs.store.runDir(a.run)),
         ...(url ? { ui: url } : {}),
         hint: "Verify session identity, authentication and actual page state (browser_snapshot) before continuing; do not repeat completed or uncertain steps blindly.",

@@ -5,6 +5,16 @@ import type { SessionInfo } from "../../browser/index.js";
 import { defineTool, execute, type ToolDeps } from "./runtime.js";
 import { optionalRunArg, runArg, sessionArg } from "./common.js";
 
+/** Navigable URL to reopen a session at: origin and path only, never query or fragment (they may hold tokens). */
+export function entryUrlOf(raw: string): string | undefined {
+  try {
+    const u = new URL(raw);
+    return u.protocol === "http:" || u.protocol === "https:" ? `${u.origin}${u.pathname}` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** Compact, secret-free session view (URLs stripped of query/fragment). */
 export function compactSession(s: SessionInfo): Record<string, unknown> {
   return {
@@ -40,7 +50,7 @@ export function registerSessionTools(server: McpServer, deps: ToolDeps): void {
         run: async () => {
           const { reused, session } = await app.sessions.open(sessionId, profileId, url, role ? { role } : {});
           const info = await app.sessions.info(sessionId);
-          if (run) app.runs.noteSession(run, sessionId, profileId, session.role);
+          if (run) app.runs.noteSession(run, sessionId, profileId, session.role, url ? entryUrlOf(url) : undefined);
           return { reused, info };
         },
         ok: (v) => ({ ...compactSession(v.info), ...(v.reused ? { reused: true } : {}) }),

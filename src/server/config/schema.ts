@@ -12,6 +12,8 @@ export const ProfileConfigSchema = z
     id,
     role: z.string().min(1).max(64).optional(),
     dir: z.string().min(1).optional(),
+    /** Authorizes the server to reopen this profile's sessions when an interrupted run is attached after a restart. */
+    reopenAfterRestart: z.boolean().optional(),
   })
   .strict();
 

@@ -5,8 +5,8 @@ visible Chrome window; the agent only uses sessions that are already signed in.
 
 ## Profiles and sessions
 
-- A **profile** is configured in `browser-testing.config.json` (`profiles[]`: `id`, optional `role`
-  and `dir`). Each profile is a dedicated persistent Chrome user-data directory under
+- A **profile** is configured in `browser-testing.config.json` (`profiles[]`: `id`, optional `role`,
+  `dir` and `reopenAfterRestart`). Each profile is a dedicated persistent Chrome user-data directory under
   `browser.profilesRoot` (default `<dataDir>/profiles/<id>`). Your everyday Chrome profile is never
   used.
 - A **session** is a named, open Chrome window that uses one profile: `browser_open` with
@@ -39,6 +39,24 @@ Use one profile per role (`requester`, `approver`, `admin`). Sign each window in
 account. Switching between sessions does not log anything out; all windows stay open until the run
 or the tester closes them. The agent always passes `sessionId` explicitly and verifies the account
 before acting as a role.
+
+Every timeline event, screenshot and assertion of a session is recorded with the session's role,
+and the report lists for each case the sessions and roles it acted on.
+
+## After an application restart
+
+Open windows do not survive a restart of the application. The run keeps which session used which
+profile and role, and the URL the session was opened at (origin and path only). When the agent
+attaches to the interrupted run:
+
+- profiles configured with `"reopenAfterRestart": true` are reopened by the server at that URL
+  (if the domain is still allowed). The profile directory keeps cookies, so the session is often
+  still signed in;
+- other profiles are listed as closed, and the agent reopens them with `browser_open`.
+
+Either way the run stays blocked for state-changing steps until the agent has checked each window's
+signed-in account and page and recorded a reconcile event. If a login is needed, it pauses for you
+as on the first sign-in.
 
 ## What is never done
 

@@ -50,7 +50,9 @@ export const RunRecordSchema = z
     strategies: z.array(z.string()).default([]),
     skillVersion: z.string().optional(),
     environment: z.string().max(200).optional(),
-    sessions: z.array(z.object({ sessionId: z.string(), profileId: z.string(), role: z.string().optional() }).strict()).default([]),
+    sessions: z
+      .array(z.object({ sessionId: z.string(), profileId: z.string(), role: z.string().optional(), entryUrl: z.string().max(2048).optional() }).strict())
+      .default([]),
     cases: z.array(CaseSchema).default([]),
     currentCaseId: z.string().optional(),
     instructions: z.array(InstructionSchema).default([]),

@@ -9,6 +9,8 @@ export interface ResolvedProfile {
   id: string;
   role?: string;
   dir: string;
+  /** The server may reopen this profile's sessions for an interrupted run after a restart. */
+  reopenAfterRestart?: boolean;
 }
 
 /** Validated configuration with all paths resolved to absolute paths. */
@@ -53,6 +55,7 @@ export function parseConfig(input: unknown, baseDir: string, configPath?: string
     profiles: raw.profiles.map((p) => ({
       id: p.id,
       ...(p.role ? { role: p.role } : {}),
+      ...(p.reopenAfterRestart ? { reopenAfterRestart: true } : {}),
       dir: p.dir ? abs(p.dir) : path.join(profilesRoot, p.id),
     })),
   };

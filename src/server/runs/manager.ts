@@ -349,14 +349,19 @@ export class RunManager implements RunBinding {
     return { path: md, ...(json ? { jsonPath: json } : {}), throughSeq: data.throughSeq, data };
   }
 
-  /** Associates a browser session (and its profile/role) with a run. */
-  noteSession(runId: string, sessionId: string, profileId: string, role?: string): void {
+  /**
+   * Associates a browser session (profile, role and entry URL without query/fragment) with a run.
+   * The association is persisted so the session can be reopened after a restart.
+   */
+  noteSession(runId: string, sessionId: string, profileId: string, role?: string, entryUrl?: string): void {
     if (!this.store.has(runId)) return;
     const r = this.store.get(runId);
-    if (r.sessions.some((s) => s.sessionId === sessionId && s.profileId === profileId && s.role === role)) return;
+    const prev = r.sessions.find((s) => s.sessionId === sessionId);
+    const url = entryUrl ?? (prev?.profileId === profileId ? prev.entryUrl : undefined);
+    if (prev && prev.profileId === profileId && prev.role === role && prev.entryUrl === url) return;
     this.store.update(runId, (x) => {
       x.sessions = x.sessions.filter((s) => s.sessionId !== sessionId);
-      x.sessions.push({ sessionId, profileId, ...(role ? { role } : {}) });
+      x.sessions.push({ sessionId, profileId, ...(role ? { role } : {}), ...(url ? { entryUrl: url } : {}) });
     });
   }
 
@@ -547,7 +552,7 @@ export class RunManager implements RunBinding {
       counts: countResults(r.cases),
       ...(r.currentCaseId ? { currentCase: r.currentCaseId } : {}),
       outstandingCases: r.cases.filter((c) => c.result === "NOT_RUN").map((c) => c.id).slice(0, 50),
-      sessions: r.sessions,
+      sessions: r.sessions.map(({ entryUrl: _e, ...s }) => s),
       ...(pending.length ? { pendingInstructions: pending.map((i) => ({ id: i.id, state: i.state, text: i.text.slice(0, 500) })) } : {}),
       ...(r.uncertain.length ? { uncertain: r.uncertain.map((u) => ({ op: u.operationId, tool: u.tool, reason: u.reason })) } : {}),
       ...(r.reconcileRequired ? { reconcileRequired: true } : {}),
@@ -557,6 +562,10 @@ export class RunManager implements RunBinding {
   }
 
   event(runId: string, ev: NewRunEvent): RunEvent {
+    if (ev.sessionId && !ev.role) {
+      const role = this.store.get(runId).sessions.find((s) => s.sessionId === ev.sessionId)?.role;
+      if (role) ev = { ...ev, role };
+    }
     return this.store.append(runId, ev);
   }
 

@@ -24,6 +24,8 @@ export interface CaseReport {
   expected?: string;
   observed?: string;
   evidence: string[];
+  /** Sessions the case acted on, as "session (role)". */
+  sessions?: string[];
   firstSeq?: number;
   lastSeq?: number;
 }
@@ -110,6 +112,10 @@ export function buildReportData(input: ReportInput): JsonReport {
       ...(decisive?.expected ? { expected: decisive.expected } : {}),
       ...((decisive?.actual ?? (decisive?.type === "defect" ? decisive.summary : undefined)) ? { observed: decisive!.actual ?? decisive!.summary } : {}),
       evidence: unique(evs.flatMap((e) => e.evidence ?? [])),
+      ...(() => {
+        const who = unique(evs.filter((e) => e.sessionId).map((e) => (e.role ? `${e.sessionId} (${e.role})` : e.sessionId!)));
+        return who.length ? { sessions: who } : {};
+      })(),
       ...(evs.length ? { firstSeq: evs[0]!.seq, lastSeq: evs.at(-1)!.seq } : {}),
     };
   });
@@ -220,7 +226,7 @@ export function renderMarkdown(r: JsonReport): string {
     L.push("| Case ID | Title | Expected | Observed | Result | Evidence |", "|---|---|---|---|---|---|");
     for (const k of r.cases)
       L.push(
-        `| ${k.id}${k.retestOf ? ` (retest of ${k.retestOf})` : ""} | ${cell(k.title)}${k.strategy ? ` _(${cell(k.strategy)})_` : ""} | ${cell(k.expected ?? "")} | ${cell(k.observed ?? k.note ?? "")} | ${k.result} | ${k.evidence.map(link).join("<br>")} |`,
+        `| ${k.id}${k.retestOf ? ` (retest of ${k.retestOf})` : ""} | ${cell(k.title)}${k.strategy ? ` _(${cell(k.strategy)})_` : ""} | ${cell(k.expected ?? "")} | ${cell(k.observed ?? k.note ?? "")} | ${k.result}${r.sessions.length > 1 && k.sessions ? `<br>_${cell(k.sessions.join(", "))}_` : ""} | ${k.evidence.map(link).join("<br>")} |`,
       );
     L.push("");
   }
