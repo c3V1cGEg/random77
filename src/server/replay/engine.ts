@@ -481,7 +481,7 @@ export class ReplayEngine {
     const waitMs = config.timeouts.humanWaitMs;
     const since = new Date();
     const record = (status: string, summary: string, extra: Partial<NewRunEvent> = {}) =>
-      runs.event(ctx.runId, { type: "checkpoint", actor: "replay", status, stepId: step.id, sessionId: role, summary: truncate(summary, 500), ...extra });
+      runs.event(ctx.runId, { type: "checkpoint", actor: "replay", status, ...(ctx.caseId ? { caseId: ctx.caseId } : {}), stepId: step.id, sessionId: role, summary: truncate(summary, 500), ...extra });
     runs.store.update(ctx.runId, (r) => {
       if (r.replay)
         r.replay.checkpoint = {
@@ -548,6 +548,7 @@ export class ReplayEngine {
       type: "intervention",
       actor: "human",
       status: "confirmed",
+      ...(ctx.caseId ? { caseId: ctx.caseId } : {}),
       stepId: step.id,
       sessionId: role,
       summary: truncate(`checkpoint ${step.id}: ${redact(c.note)}`, 500),

@@ -79,6 +79,8 @@ export class App {
       invalidateRefs: (ids) => {
         for (const id of ids) this.refs.invalidateSession(id);
       },
+      // Read (and hash-checked) when a replay's report is generated.
+      replayScenario: (id, revision) => this.scenarios.read(id, revision).scenario,
     });
     this.runs.load();
     this.scenarios = new ScenarioRepository(this.config.artifactRoot);

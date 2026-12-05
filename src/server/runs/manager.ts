@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { EventType, NewRunEvent, RunEvent } from "../../shared/events.js";
 import { buildReportData, renderMarkdown, type JsonReport } from "../reporting/report.js";
+import type { Scenario } from "../../shared/scenario.js";
 import { countResults, type Instruction, type RunRecord, type TestCase } from "../../shared/run.js";
 import { ID_PREFIX, newId } from "../../shared/ids.js";
 import type { Admission, OperationKind } from "../execution/index.js";
@@ -65,6 +66,8 @@ export interface RunManagerOptions {
   suspendedInFlight?: (runId: string) => number;
   /** Invalidates element refs of browser sessions a human may have changed. */
   invalidateRefs?: (sessionIds: string[]) => void;
+  /** Reads the scenario revision a replay ran, for its report; throws when it cannot be read. */
+  replayScenario?: (scenarioId: string, revision: number) => Scenario;
 }
 
 export class CaseResultError extends Error {
@@ -357,7 +360,16 @@ export class RunManager implements RunBinding {
    */
   generateReport(runId: string, opts: { json?: boolean } = {}): { path: string; jsonPath?: string; throughSeq: number; data: JsonReport } {
     const run = this.store.get(runId);
-    const data = buildReportData({ run, events: this.store.events(runId), plan: this.store.readPlan(runId) });
+    let scenario: Scenario | undefined;
+    let scenarioUnavailable: string | undefined;
+    if (run.replay)
+      try {
+        scenario = this.opts.replayScenario?.(run.replay.scenarioId, run.replay.scenarioRevision);
+        if (!scenario) scenarioUnavailable = "no scenario repository";
+      } catch (e) {
+        scenarioUnavailable = (e as Error).message;
+      }
+    const data = buildReportData({ run, events: this.store.events(runId), plan: this.store.readPlan(runId), ...(scenario ? { scenario } : {}), ...(scenarioUnavailable ? { scenarioUnavailable } : {}) });
     const md = this.store.writeRunFile(runId, "report.md", renderMarkdown(data));
     const json = opts.json ? this.store.writeRunFile(runId, "report.json", `${JSON.stringify(data, null, 2)}\n`) : undefined;
     const files = ["report.md", ...(json ? ["report.json"] : [])];

@@ -1,5 +1,7 @@
 import type { RunEvent } from "../../shared/events.js";
 import { countResults, type ResultCounts, type RunRecord, type TestCase } from "../../shared/run.js";
+import type { Scenario } from "../../shared/scenario.js";
+import { buildReplayReport, renderReplayMarkdown, type ReplayReport } from "./replayReport.js";
 
 /**
  * Test report built only from the persisted run record and its ordered event stream (§9). Nothing
@@ -11,6 +13,9 @@ export interface ReportInput {
   /** Current plan Markdown (plan.md). */
   plan: string;
   generatedAt?: Date;
+  /** For a replay: the scenario revision it ran, or why it could not be read. */
+  scenario?: Scenario;
+  scenarioUnavailable?: string;
 }
 
 export interface CaseReport {
@@ -82,6 +87,8 @@ export interface JsonReport {
   cleanup: RunEvent[];
   unresolvedUncertain: RunRecord["uncertain"];
   limitations: string[];
+  /** Replays only: scenario, source run, environment, steps as executed, test data, checkpoints, cleanup. */
+  replay?: ReplayReport;
 }
 
 /** Events that carry no information for a reader of the report. */
@@ -151,6 +158,8 @@ export function buildReportData(input: ReportInput): JsonReport {
   if (run.mode === "interactive" && run.plan.revision > 0 && run.plan.approvedRevision !== run.plan.revision)
     limitations.push(`The latest plan revision ${run.plan.revision} was not approved.`);
 
+  const replay = buildReplayReport(run, events, input.scenario, input.scenarioUnavailable);
+  if (replay && !replay.scenario.available) limitations.push(`The scenario revision could not be read (${replay.scenario.unavailableReason}); replay steps are shown from the events only.`);
   const ofType = (...types: string[]) => events.filter((e) => types.includes(e.type));
   return {
     format: "browser-testing-report",
@@ -189,6 +198,7 @@ export function buildReportData(input: ReportInput): JsonReport {
     cleanup: ofType("cleanup", "session.closed"),
     unresolvedUncertain: run.uncertain,
     limitations,
+    ...(replay ? { replay } : {}),
   };
 }
 
@@ -219,6 +229,8 @@ export function renderMarkdown(r: JsonReport): string {
     for (const s of r.sessions) L.push(`- \`${s.sessionId}\`: profile \`${s.profileId}\`${s.role ? `, role ${inline(s.role)}` : ""}`);
     L.push("");
   }
+
+  if (r.replay) L.push(...renderReplayMarkdown(r.replay, { inline, cell, link }));
 
   L.push("## Cases", "");
   if (!r.cases.length) L.push("No cases were recorded.", "");

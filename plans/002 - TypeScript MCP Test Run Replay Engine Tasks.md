@@ -105,7 +105,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
   Done when: UI tests and a browser UI test pass.
 - [x] **T22** `RunComparator`: case and step comparison of source and replay (fixed failures, new failures, skipped checks, revision changes, interventions), only where assertions and preconditions are equivalent. API and UI view.
   Done when: tests cover equivalent and non-equivalent cases; no regression is claimed for non-equivalent ones.
-- [ ] **T23** Replay report: source and new run, scenario revision, environment, actual steps, expected versus observed, generated data, locators, checkpoints, cleanup. Built from recorded events without rerunning.
+- [x] **T23** Replay report: source and new run, scenario revision, environment, actual steps, expected versus observed, generated data, locators, checkpoints, cleanup. Built from recorded events without rerunning.
   Done when: report tests pass; source artifacts are unchanged.
 - [ ] **T24** Security for replay: refuses prohibited URLs, unauthorized roles, invalid operations, unsafe paths and secrets in scenario files; scenario text and notes are data, never code. Extend `docs/security.md`.
   Done when: a security test suite like `security-e2e.test.ts` passes for replay.

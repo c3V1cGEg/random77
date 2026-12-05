@@ -168,3 +168,22 @@ A replay holds its run like an agent, under the internal client ID `replay:<runI
 - **Claims.** `fixed` and `new_failure`, per case and per assertion step, are claimed only for equivalent cases with PASS or FAIL on both sides. Any other result is `inconclusive`. A case with changed checks or preconditions is `not_comparable` and lists the reasons; its results are shown, but no regression or fix is claimed. Cases on one side only are listed as such.
 - **Skipped checks.** These are checks of the source run that the replayed revision removed, or that the replay did not reach in an equivalent case.
 - **Interventions.** Manual interventions are listed per case, for both runs.
+
+## Replay report
+
+`test_run_report` on a replay run adds a "Replay" section to `report.md` (and a `replay` object to `report.json`). It is built from the replay run's record, its events and the scenario revision it ran. That revision is read through the repository, so its hash is checked. Nothing is re-executed. Generating the report writes only into the replay run's own folder: the source run's files are never read for it or changed.
+
+- **Header.** Lists:
+  - the scenario, its revision and hash prefix, and the source run;
+  - the environment origins and notes, and role → profile;
+  - the non-secret parameters;
+  - the names of captured variables (never their values).
+- **Steps as executed.** Every scenario step, including cleanup steps, in order, with:
+  - its role, the operation and the locator it is written with (and what it resolved to, when recorded);
+  - the status it ended with (or "not run");
+  - expected versus observed, and evidence with event numbers.
+  Observed text is shown as recorded in the event.
+- **Generated test data.** Shows the generator version, seed, clock and namespace, which reproduce the values. The values themselves are redacted, as in the UI.
+- **Checkpoints.** For each one: the instruction and expected state, its final status (waiting, passed, failed, interrupted or not reached) and the human's note. Checkpoint and intervention events now carry the case ID.
+- **Cleanup.** The policy and the cleanup events.
+- **Unreadable revision.** If the scenario revision cannot be read (missing, or changed on disk), the report says so as a limitation, and lists checkpoints from the events only.
