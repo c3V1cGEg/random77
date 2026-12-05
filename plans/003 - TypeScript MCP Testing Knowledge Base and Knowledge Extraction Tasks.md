@@ -85,7 +85,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 - [x] **T10** MCP tools in the optional `knowledge` toolset: status (with approved revision), search (by ID, term, scope, tags, kind), and read (a rule with its references, bounded depth, cycle detection). An empty knowledge base returns an explicit zero-rule result.
   Done when: integration tests cover search, read with cycles, and the empty and unavailable states; the toolset budget test passes.
-- [ ] **T11** Rule links in runs: optional `rules: [ids]` on plan cases, assertions and defects; the knowledge revision in the run record; the UI shows the IDs. Old runs stay valid.
+- [x] **T11** Rule links in runs: optional `rules: [ids]` on plan cases, assertions and defects; the knowledge revision in the run record; the UI shows the IDs. Old runs stay valid.
   Done when: tests show the fields are stored, shown and optional.
 - [ ] **T12** Skill update (`browser-testing`): consult the knowledge base before planning, use approved rules as oracles, report deviations only against approved rules, keep the run in scope, and compare equivalent components (§11). Raise the skill version.
   Done when: the skill bundle tests pass with the new version.

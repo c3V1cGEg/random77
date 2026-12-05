@@ -66,6 +66,8 @@ export const RunEventSchema = z
     durationMs: z.number().int().nonnegative().optional(),
     evidence: z.array(z.string()).optional(),
     refSeq: z.number().int().positive().optional(),
+    /** IDs of the knowledge rules an assertion, defect or observation is about. */
+    rules: z.array(z.string().max(64)).max(20).optional(),
     data: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RuleIdSchema } from "./knowledge.js";
 import { CaseResultSchema, ControlStateSchema, InstructionStateSchema, PlanStateSchema, RunLifecycleSchema, RunModeSchema } from "./status.js";
 
 export const CaseSchema = z
@@ -10,6 +11,8 @@ export const CaseSchema = z
     note: z.string().max(1000).optional(),
     /** A retest is its own case; the original result is never changed. */
     retestOf: z.string().optional(),
+    /** IDs of the knowledge rules the case checks. */
+    rules: z.array(RuleIdSchema).max(20).optional(),
   })
   .strict();
 export type TestCase = z.infer<typeof CaseSchema>;
@@ -135,6 +138,8 @@ export const RunRecordSchema = z
     outcome: z.string().max(2000).optional(),
     resumeOf: z.string().optional(),
     replay: ReplayInfoSchema.optional(),
+    /** The approved knowledge revision the run was planned with (full commit ID). */
+    knowledge: z.object({ revision: z.string().regex(/^[0-9a-f]{40,64}$/), state: z.string().max(32) }).strict().optional(),
   })
   .strict();
 export type RunRecord = z.infer<typeof RunRecordSchema>;

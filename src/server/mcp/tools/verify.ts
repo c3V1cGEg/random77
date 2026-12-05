@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { RuleIdSchema } from "../../../shared/knowledge.js";
 import type { Locator, Page } from "playwright";
 import { z } from "zod";
 import { describeTarget, TargetSchema, type Target } from "../../browser/index.js";
@@ -92,6 +93,7 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
     timeoutMs: z.number().int().min(0).max(120_000).optional(),
     dialogType: z.enum(["alert", "confirm", "prompt", "beforeunload"]).optional().describe("With check 'dialog': expected dialog type."),
   };
+  const assertShape = { ...shape, rules: z.array(RuleIdSchema).max(20).optional().describe("knowledge rule IDs") };
   const validate = (a: { check: Check; target?: Target | undefined; expected?: unknown }) => {
     if (needsTarget(a.check) && !a.target) throw new ToolError(`check '${a.check}' needs a target`, "ERROR", "INVALID_ARGS");
     if (["text", "exactText", "value", "count", "url", "title"].includes(a.check) && a.expected === undefined) throw new ToolError(`check '${a.check}' needs expected`, "ERROR", "INVALID_ARGS");
@@ -103,7 +105,7 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
     server,
     "browser_assert",
     "Verify one expected condition with bounded auto-waiting. Returns OK (passed) or FAILED with expected vs actual. Use this — not action success — as evidence for a requirement.",
-    shape,
+    assertShape,
     async (a) => {
       validate(a);
       if (a.check === "dialog")
@@ -112,6 +114,7 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
           kind: "dialog",
           ...(a.run ? { intent: newIntent("browser_assert", { check: a.check, expected: a.expected, dialogType: a.dialogType }) } : {}),
           ...(a.run ? { runId: a.run } : {}),
+          ...(a.rules ? { rules: a.rules } : {}),
           sessionId: a.sessionId,
           run: async () => {
             const d = app.dialogs.current(a.sessionId);
@@ -132,6 +135,7 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
         kind: "observation",
         ...(intent ? { intent } : {}),
         ...(a.run ? { runId: a.run } : {}),
+        ...(a.rules ? { rules: a.rules } : {}),
         sessionId: a.sessionId,
         pageId: a.pageId ?? "p1",
         timeoutMs: timeoutMs + 10_000,

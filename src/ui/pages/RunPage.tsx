@@ -88,6 +88,13 @@ export function RunPage({ runId }: { runId: string }) {
           <span className="mono">{run.id}</span> · started {fmtTime(run.startedAt)}
           {run.endedAt && <> · ended {fmtTime(run.endedAt)}</>} · {countsText(counts)}
           {run.environment && <> · {run.environment}</>}
+          {run.knowledge && (
+            <>
+              {" "}
+              · knowledge <span className="mono" title={run.knowledge.revision}>{run.knowledge.revision.slice(0, 7)}</span>
+              {run.knowledge.state !== "ready" && <> ({run.knowledge.state})</>}
+            </>
+          )}
         </p>
         {run.replay && (
           <p>
@@ -614,6 +621,7 @@ function CasesPanel({ detail }: { detail: RunDetail }) {
               <td>
                 {c.title}
                 {c.strategy && <span className="muted"> · {c.strategy}</span>}
+                <RuleIds ids={c.rules} />
                 {c.note && <div className="muted small">{c.note}</div>}
               </td>
               <td>
@@ -756,6 +764,7 @@ function Timeline({ runId, events, selectedSeq, select }: { runId: string; event
             {e.caseId && <span className="mono small">{e.caseId}</span>}
             {e.sessionId && <span className="muted small">[{e.role ? `${e.role}/` : ""}{e.sessionId}]</span>}
             {e.refSeq && e.type === "note" && <span className="muted small">→ #{e.refSeq}</span>}
+            <RuleIds ids={e.rules} />
             <div className="summary">{e.summary}</div>
             {(e.expected || e.actual) && (
               <div className="small">
@@ -823,5 +832,19 @@ function ImagePreview({ url, name, close }: { url: string; name: string; close: 
         <img src={url} alt={name} />
       </div>
     </div>
+  );
+}
+
+/** Knowledge rule IDs a case, assertion or defect refers to. */
+function RuleIds({ ids }: { ids?: string[] | undefined }) {
+  if (!ids?.length) return null;
+  return (
+    <span className="rules small" title="Knowledge rules">
+      {ids.map((id) => (
+        <span key={id} className="mono rule-id">
+          {id}
+        </span>
+      ))}
+    </span>
   );
 }

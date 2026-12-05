@@ -104,9 +104,10 @@ describe("toolsets", () => {
     const allBytes = bytes((await c.client.listTools()).tools);
     await c.close();
     // Measured: core 15.5 KB (25 tools), all 21.5 KB (40 tools); before toolsets and compact schemas, all 39 tools were 44.9 KB.
+    // With the knowledge toolset and rule IDs on cases, assertions and defects: core 15.9 KB, all 23.2 KB (43 tools).
     expect(coreBytes).toBeLessThan(16_500);
     for (const s of TOOLSET_NAMES) expect(sizes[s], s).toBeLessThan(4_500);
-    expect(allBytes).toBeLessThan(23_000);
+    expect(allBytes).toBeLessThan(25_000);
     if (process.env.TOKEN_REPORT) console.log(JSON.stringify({ coreBytes, coreTools: core.length, sizes, allBytes }));
   });
 });

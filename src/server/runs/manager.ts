@@ -48,6 +48,7 @@ export function toolEvent(rec: ToolRecord, caseId?: string, actor: Actor = "agen
     ...(rec.expected !== undefined ? { expected: rec.expected } : {}),
     ...(rec.actual !== undefined ? { actual: rec.actual } : rec.status === "ERROR" && rec.error ? { actual: rec.error } : {}),
     ...(rec.evidence && rec.evidence.length ? { evidence: rec.evidence } : {}),
+    ...(rec.rules?.length ? { rules: rec.rules } : {}),
     ...(rec.intent || rec.data ? { data: { ...(rec.data ?? {}), ...(rec.intent ? { intent: rec.intent } : {}) } } : {}),
   };
 }
@@ -424,7 +425,7 @@ export class RunManager implements RunBinding {
    * automatically. In interactive mode it awaits human approval; a revision after an approved one
    * is a material change: the run enters REPLAN_REQUIRED (observations only) until it is approved.
    */
-  submitPlan(runId: string, markdown: string, cases?: { id: string; title: string; strategy?: string }[], summary?: string): { rec: RunRecord; event: RunEvent; replan: boolean } {
+  submitPlan(runId: string, markdown: string, cases?: { id: string; title: string; strategy?: string; rules?: string[] }[], summary?: string): { rec: RunRecord; event: RunEvent; replan: boolean } {
     const before = this.store.get(runId);
     const interactive = before.mode === "interactive";
     const replan = interactive && before.plan.approvedRevision !== undefined;
@@ -434,7 +435,13 @@ export class RunManager implements RunBinding {
       if (!interactive) r.plan.approvedRevision = r.plan.revision;
       if (cases) {
         const old = new Map(r.cases.map((c) => [c.id, c]));
-        r.cases = cases.map((c) => old.get(c.id) ?? { id: c.id, title: c.title, ...(c.strategy ? { strategy: c.strategy } : {}), result: "NOT_RUN" });
+        r.cases = cases.map((c) => {
+          const kept = old.get(c.id);
+          const rules = c.rules?.length ? { rules: c.rules } : {};
+          if (!kept) return { id: c.id, title: c.title, ...(c.strategy ? { strategy: c.strategy } : {}), result: "NOT_RUN", ...rules };
+          const { rules: _old, ...rest } = kept;
+          return { ...rest, ...rules };
+        });
       }
     });
     this.store.writePlan(runId, markdown);
@@ -452,6 +459,15 @@ export class RunManager implements RunBinding {
       this.event(runId, { type: "control", actor: "server", status: "REPLAN_REQUIRED", summary: `plan revision ${rec.plan.revision} must be approved before execution continues` });
     }
     return { rec: this.store.get(runId), event, replan };
+  }
+
+  /** Records the approved knowledge revision the run is planned with. */
+  setKnowledge(runId: string, knowledge: { revision: string; state: string }): void {
+    const cur = this.store.get(runId).knowledge;
+    if (cur?.revision === knowledge.revision && cur.state === knowledge.state) return;
+    this.store.update(runId, (r) => {
+      r.knowledge = knowledge;
+    });
   }
 
   gate(runId: string): RunControlGate {

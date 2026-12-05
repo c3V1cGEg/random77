@@ -93,3 +93,6 @@ ul.blockers { padding-left: 0; list-style: none; }
 li.blocker { margin-bottom: 6px; padding-left: 6px; border-left: 3px solid var(--warn); }
 li.blocker.fail { border-left-color: var(--bad); }
 .panel.checkpoint, .panel.blockers { border-left: 4px solid var(--warn); margin: 10px 0; }
+
+.rules { margin-left: 6px; }
+.rule-id { display: inline-block; margin-right: 4px; padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; }

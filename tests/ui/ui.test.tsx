@@ -153,6 +153,29 @@ describe("UI", () => {
     expect(JSON.parse(String(calls.find((c) => c.url === "/api/runs/r_1/notes")!.init!.body))).toEqual({ text: "Looks off", refSeq: 2 });
   });
 
+  it("shows knowledge rule IDs on cases and events, and the knowledge revision", async () => {
+    routes["GET /api/runs/r_1"] = {
+      run: runRecord({ cases: [{ id: "TC-01", title: "Total", result: "PASS", rules: ["BR-001", "UX-TABLE-003"] }], knowledge: { revision: "a".repeat(40), state: "ready" } }),
+      plan: "",
+      executing: false,
+      attached: true,
+    };
+    const { container } = render(<RunPage runId="r_1" />);
+    await screen.findByText("UX-TABLE-003");
+    expect(screen.getByTitle("a".repeat(40)).textContent).toBe("aaaaaaa");
+    act(() => FakeEventSource.last!.emit({ kind: "event", event: ev(1, { type: "defect", rules: ["BR-009"] }) }));
+    await screen.findByText("BR-009");
+    expect([...container.querySelectorAll(".rule-id")].map((e) => e.textContent)).toEqual(["BR-001", "UX-TABLE-003", "BR-009"]);
+  });
+
+  it("shows no rule IDs or knowledge for an old run", async () => {
+    routes["GET /api/runs/r_1"] = { run: runRecord(), plan: "", executing: false, attached: true };
+    const { container } = render(<RunPage runId="r_1" />);
+    await screen.findByText("TC-01");
+    expect(container.querySelectorAll(".rule-id")).toHaveLength(0);
+    expect(screen.queryByText(/knowledge/)).toBeNull();
+  });
+
   it("shows API errors and offers intervention only when paused", async () => {
     routes["GET /api/runs/r_1"] = { run: runRecord({ control: "PAUSED", plan: { state: "approved", revision: 1, approvedRevision: 1 } }), plan: "", executing: false, attached: false };
     render(<RunPage runId="r_1" />);

@@ -6,6 +6,7 @@ import { CaseIdSchema, RunIdSchema, SuiteIdSchema } from "../../../shared/ids.js
 import { EVENT_TYPES, type RunEvent } from "../../../shared/events.js";
 import { CaseResultSchema, RunModeSchema } from "../../../shared/status.js";
 import { countResults } from "../../../shared/run.js";
+import { RuleIdSchema } from "../../../shared/knowledge.js";
 import type { ToolResult } from "../../../shared/tools.js";
 import { confinePath, isUrlAllowed, redact, safeUrlForLog, truncate } from "../../security/index.js";
 import { AttachError, CaseResultError } from "../../runs/index.js";
@@ -132,6 +133,15 @@ function compactEvent<E extends { ts?: string; actor?: string; status?: string; 
 export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   const { app } = deps;
   const runs = app.runs;
+  /** Records the approved knowledge revision a plan was made with. Knowledge problems never fail the call. */
+  const noteKnowledge = async (runId: string) => {
+    try {
+      const st = (await app.knowledge.load()).status;
+      if (st.revision) runs.setKnowledge(runId, { revision: st.revision, state: st.state });
+    } catch (e) {
+      app.log(`knowledge revision not recorded for ${runId}: ${(e as Error).message}`);
+    }
+  };
   const uiUrl = (id: string) => (app.http ? `${app.url}runs/${id}` : undefined);
   const clientId = () => deps.clientSessionId() ?? "unknown";
 
@@ -166,6 +176,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
         ...(a.plan ? { plan: a.plan } : {}),
       });
       const att = await attachOrThrow(deps, rec.id, clientId());
+      if (a.plan) await noteKnowledge(rec.id);
       const url = uiUrl(rec.id);
       return {
         status: "OK",
@@ -278,7 +289,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
       result: CaseResultSchema.optional(),
       plan: z.string().max(100_000).optional().describe("Markdown"),
       cases: z
-        .array(z.object({ id: CaseIdSchema, title: z.string().min(1).max(300), strategy: z.string().max(64).optional() }).strict())
+        .array(z.object({ id: CaseIdSchema, title: z.string().min(1).max(300), strategy: z.string().max(64).optional(), rules: z.array(RuleIdSchema).max(20).optional() }).strict())
         .max(500)
         .optional()
         .describe("plan"),
@@ -287,10 +298,12 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
       evidence: z.array(z.string().max(300)).max(20).optional(),
       sessionId: z.string().max(32).optional(),
       role: z.string().max(64).optional(),
+      rules: z.array(RuleIdSchema).max(20).optional().describe("knowledge rule IDs"),
     },
     async (a): Promise<ToolResult> => {
       requireAttached(deps, a.run);
       const common = {
+        ...(a.rules?.length ? { rules: a.rules } : {}),
         ...(a.sessionId ? { sessionId: a.sessionId } : {}),
         ...(a.role ? { role: a.role } : {}),
         ...(a.expected ? { expected: a.expected } : {}),
@@ -312,6 +325,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
       switch (a.type) {
         case "plan": {
           const { rec, event, replan } = runs.submitPlan(a.run, need(a.plan, "plan"), a.cases, a.summary);
+          await noteKnowledge(a.run);
           const awaiting = rec.plan.state === "awaiting_approval";
           return {
             status: "OK",
