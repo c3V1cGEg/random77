@@ -19,7 +19,7 @@ APP_PORT=47901
 DEMO_PORT=47950
 rm -rf "$WORK" && mkdir -p "$WORK/project" "$WORK/out"
 P="$WORK/project"
-CHROME="${BT_CHROME_EXECUTABLE:-$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux/chrome 2>/dev/null | sort | tail -1)}"
+CHROME="${BT_CHROME_EXECUTABLE:-$(ls -d "$HOME"/.cache/ms-playwright/chromium-*/chrome-linux*/chrome 2>/dev/null | sort | tail -1)}"
 
 cat > "$P/browser-testing.config.json" <<JSON
 {

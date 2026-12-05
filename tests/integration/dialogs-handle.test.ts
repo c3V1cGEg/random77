@@ -58,6 +58,24 @@ describe("browser_handle_dialog", () => {
     expect(await out()).toBe("two dialogs true");
   });
 
+  it("beforeunload: dismiss keeps the page and its state, accept leaves it", async () => {
+    await click("Make dirty");
+    await c.call("browser_fill", { ...s, target: { role: "textbox", name: "Notes" }, value: "draft" });
+    const leave = () => c.call("browser_click", { ...s, target: { role: "link", name: "Leave page" } });
+    const first = await leave();
+    expect(first).toMatchObject({ status: "DIALOG_PENDING", type: "beforeunload" });
+    expect(await c.call("browser_assert", { ...s, check: "dialog", expected: "", dialogType: "beforeunload" })).toMatchObject({ passed: true });
+    expect((await c.call("browser_handle_dialog", { dialogId: first.dialog, action: "dismiss" })).status).toBe("OK");
+    const page = app.sessions.primaryPage("default");
+    expect(page.url()).toContain("dialogs.html");
+    expect(await page.getByLabel("Notes").inputValue()).toBe("draft");
+    const second = await leave();
+    expect(second).toMatchObject({ status: "DIALOG_PENDING", type: "beforeunload" });
+    expect((await c.call("browser_handle_dialog", { dialogId: second.dialog, action: "accept" })).status).toBe("OK");
+    await page.waitForURL(/index\.html/);
+    expect(await c.call("browser_assert", { ...s, check: "url", expected: "index.html" })).toMatchObject({ passed: true });
+  });
+
   it("rejects unknown dialog IDs and prompt text on non-prompts", async () => {
     expect(await c.call("browser_handle_dialog", { dialogId: "d_unknown1", action: "accept" })).toMatchObject({ status: "ERROR", code: "STALE_DIALOG" });
     const a = await click("Alert");

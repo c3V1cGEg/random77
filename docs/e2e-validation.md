@@ -30,6 +30,23 @@ PYTHON=/path/to/python xvfb-run -a -s "-screen 0 1600x1000x24" examples/e2e/run.
 
 Each `claude -p` turn is a new process, so it is also a new MCP session. A Claude Code process that exits drops its connections without sending a session DELETE. Before the fix below, every new turn found the run still attached to the previous process and got `ATTACHED_ELSEWHERE`. The agent then (correctly) asked before taking over.
 
+## Instruction from the tester (second recorded run)
+
+The scripted human was later extended: during the pause it also sends an instruction, "Before you start the next case, take a screenshot of the current order list and name it 'orders-after-pause'." The same scenario was run again with Claude Code 2.1.332. The timeline (`steps.jsonl`) shows:
+
+| seq | Event | Actor |
+|---|---|---|
+| 22 | `control` pause → PAUSED | human |
+| 24 | `note` "Paused briefly to watch the order list…" | human |
+| 25 | `instruction.queued` | human |
+| 26 | `instruction.delivered` | server |
+| 27 | `control` resume → RUNNING | human |
+| 28 | `instruction.acknowledged`: "Will take a screenshot of the current order list named 'orders-after-pause' after resume, before starting TC-02." | agent |
+| 36 | `screenshot` `screenshots/orders-after-pause-tester-p1.png` | agent |
+| 37 | `note` "Instruction … fulfilled: order list screenshot taken before TC-02." | agent |
+
+The result was again 6 passed and 1 failed: the planted quantity defect stayed a failure.
+
 ## Fixes made from this run
 
 - **Disconnect detection (`src/server/mcp/endpoint.ts`):** when a client's last open event stream closes and the client sends nothing for `disconnectGraceMs` (default 15 s), its session is closed. This is logged as "dropped its event stream and went quiet". The run is then marked interrupted with the reason "disconnected", so it can be attached again without a takeover.

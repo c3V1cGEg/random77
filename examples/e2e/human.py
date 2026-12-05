@@ -238,6 +238,8 @@ def watch(stop):
                         log(f"run control is {control}; waits 10 s, adds a note, then presses Resume")
                         time.sleep(10)
                         api("POST", f"/runs/{run['id']}/notes", {"text": "Paused briefly to watch the order list; nothing changed in the application.", "author": "tester"})
+                        log("sends an instruction: take a screenshot of the order list before the next case")
+                        api("POST", f"/runs/{run['id']}/instructions", {"text": "Before you start the next case, take a screenshot of the current order list and name it 'orders-after-pause'.", "author": "tester"})
                         api("POST", f"/runs/{run['id']}/control", {"action": "resume"})
                         log("pressed Resume")
                     elif SCENARIO == "multi" and results >= 1 and actions >= (state["actions_at_login"] or 0) + 6:

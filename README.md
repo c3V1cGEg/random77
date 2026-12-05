@@ -87,6 +87,7 @@ Press Ctrl+C, or send SIGTERM. Shutdown rejects new work and lets in-flight oper
 - `docs/security.md` — security boundaries, how they are enforced, and their tests.
 - `docs/decisions.md` — technical decisions, including recovery, dialogs, traces and video.
 - `docs/deployment.md` — assumptions, open items, dependencies and what a corporate environment has to approve.
+- `docs/acceptance.md` — every acceptance criterion of the plan with its evidence, and what is still open.
 
 ## Development
 
