@@ -487,6 +487,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     { run: RunIdSchema, outcome: z.string().max(2000).optional().describe("Short overall outcome.") },
     async (a) => {
       requireAttached(deps, a.run);
+      await deps.app.saveRecordings(a.run);
       const rec = runs.finish(a.run, a.outcome);
       return { status: "OK", run: rec.id, lifecycle: rec.lifecycle, counts: countResults(rec.cases), hint: "Offer the human a Markdown report; generate it with test_run_report only if they want it (or asked before)." };
     },

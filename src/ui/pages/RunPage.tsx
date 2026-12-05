@@ -371,6 +371,11 @@ function Timeline({ runId, events, selectedSeq, select }: { runId: string; event
                 <a key={rel} href={api.fileUrl(runId, rel)} target="_blank" rel="noopener noreferrer" className="evidence">
                   <img src={api.fileUrl(runId, rel)} alt={rel} loading="lazy" />
                 </a>
+              ) : /\.zip$/i.test(rel) ? (
+                // Traces are not served over HTTP: they hold full page snapshots and network data.
+                <code key={rel} className="evidence" title="Open locally with npx playwright show-trace">
+                  {rel}
+                </code>
               ) : (
                 <a key={rel} href={api.fileUrl(runId, rel)} target="_blank" rel="noopener noreferrer" className="evidence">
                   {rel}

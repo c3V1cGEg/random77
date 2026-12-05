@@ -35,6 +35,7 @@ const SERVED_TYPES: Record<string, string> = {
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
+  ".webm": "video/webm",
   ".md": "text/plain; charset=utf-8",
   ".txt": "text/plain; charset=utf-8",
   ".log": "text/plain; charset=utf-8",
@@ -290,7 +291,7 @@ export function createApiRouter(deps: ApiDeps): Router {
       res.set({
         "Content-Type": type,
         "Cache-Control": "no-store",
-        "Content-Security-Policy": "default-src 'none'; img-src 'self'; sandbox",
+        "Content-Security-Policy": "default-src 'none'; img-src 'self'; media-src 'self'; sandbox",
         "Content-Disposition": `inline; filename="${path.basename(file).replace(/[^\w.-]/g, "_")}"`,
       });
       res.send(fs.readFileSync(file));

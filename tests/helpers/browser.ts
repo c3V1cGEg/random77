@@ -12,8 +12,11 @@ export function testBrowserOptions(): { executablePath?: string; channel?: strin
   const cache = path.join(os.homedir(), ".cache/ms-playwright");
   if (fs.existsSync(cache)) {
     for (const d of fs.readdirSync(cache).filter((n) => /^chromium-\d+$/.test(n)).sort().reverse()) {
-      const exe = path.join(cache, d, "chrome-linux/chrome");
-      if (fs.existsSync(exe)) return { executablePath: exe, headless };
+      // Older builds unpack to chrome-linux/, Chrome for Testing builds to chrome-linux64/.
+      for (const sub of ["chrome-linux64/chrome", "chrome-linux/chrome"]) {
+        const exe = path.join(cache, d, sub);
+        if (fs.existsSync(exe)) return { executablePath: exe, headless };
+      }
     }
   }
   return { channel: "chrome", headless };

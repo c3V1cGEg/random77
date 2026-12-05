@@ -9,7 +9,7 @@ import { redact, truncate } from "../security/index.js";
 
 export const RUN_FILES = { meta: "run.json", plan: "plan.md", steps: "steps.jsonl", report: "report.md" } as const;
 export const RUN_DIRS = ["screenshots", "logs"] as const;
-export type ArtifactKind = "screenshots" | "logs" | "traces";
+export type ArtifactKind = "screenshots" | "logs" | "traces" | "videos";
 
 export class RunStoreError extends Error {
   constructor(
@@ -110,7 +110,7 @@ export function parseEventLines(text: string): { events: RunEvent[]; torn: boole
 
 /**
  * Suites and runs on disk (§9). Each run owns `test-runs/<timestamp>-<slug>-<runId>/` with
- * plan.md, run.json, steps.jsonl, screenshots/, logs/ and optional traces/. Every write is
+ * plan.md, run.json, steps.jsonl, screenshots/, logs/ and optional traces/ and videos/. Every write is
  * durable before the call returns, so an interruption never loses evidence already recorded.
  * The suite/run index is rebuilt from run.json files on load.
  */

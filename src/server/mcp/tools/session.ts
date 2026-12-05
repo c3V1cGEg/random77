@@ -51,9 +51,9 @@ export function registerSessionTools(server: McpServer, deps: ToolDeps): void {
           const { reused, session } = await app.sessions.open(sessionId, profileId, url, role ? { role } : {});
           const info = await app.sessions.info(sessionId);
           if (run) app.runs.noteSession(run, sessionId, profileId, session.role, url ? entryUrlOf(url) : undefined);
-          return { reused, info };
+          return { reused, info, warnings: reused ? undefined : session.warnings };
         },
-        ok: (v) => ({ ...compactSession(v.info), ...(v.reused ? { reused: true } : {}) }),
+        ok: (v) => ({ ...compactSession(v.info), ...(v.reused ? { reused: true } : {}), ...(v.warnings?.length ? { warning: v.warnings.join("; ") } : {}) }),
         summary: (v, st) => `open session ${sessionId} (profile ${profileId})${v?.reused ? " reused" : ""}: ${st}`,
       });
     },

@@ -65,6 +65,15 @@ Playwright numbers snapshot refs per page (`e12`, `f1e3`), so two sessions on si
 - **An operation that never settles** at all is handled by the scheduler: the caller gets `UNCERTAIN` after the operation timeout, and after a grace period the session is closed before the queue continues.
 - **Explicit shutdown** refuses queued and new work (`SHUTTING_DOWN`), lets the operation in flight settle and records it, closes the browsers and marks unfinished runs as interrupted and resumable.
 
+## Traces and video
+
+Both are off by default (`evidence.traces`, `evidence.video`) and are recorded per browser session, because a Chrome profile is a Playwright context.
+
+- **Traces:** tracing starts when a session opens. When a run finishes, the part recorded so far is saved to that run's `traces/` folder and a new part starts for the next run. When a session closes, the rest goes to the unfinished run that uses it (otherwise the last run that used it). Open a trace with `npx playwright show-trace <file>`. A trace of a crashed browser is lost.
+- **Video:** one `.webm` file per page in the run's `videos/` folder. A video is complete only when its page or session closes, so it is delivered to a run at that point, not when the run finishes. Video needs Playwright's ffmpeg build (`npx playwright install ffmpeg`). Without it, the session opens unrecorded and `browser_open` returns a warning.
+- Each saved file is recorded as an `evidence` event.
+- **Privacy:** traces contain DOM snapshots, screenshots and network requests with headers, including cookies and whatever the human typed while signing in. Videos show the screen, including sign-in pages. The UI therefore links to videos but never serves traces over HTTP; they stay in the run folder on disk. Turn these options on only for test accounts and for the time they are needed.
+
 ## Window focus
 
 - **Logical target and window focus are separate.** Every browser tool takes an explicit `sessionId`, so automation never depends on which window is in front. `browser_switch` only marks the active session. `browser_focus` marks it too, brings the primary page to the front inside Chrome (`page.bringToFront()`), and then asks the native adapter to raise the OS window, for the human who watches the run.

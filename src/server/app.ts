@@ -1,8 +1,9 @@
 import type { Page } from "playwright";
+import fs from "node:fs";
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AppConfig } from "./config/index.js";
-import { BrowserSessionManager, DialogManager, EvidenceRegistry, RefRegistry, type BrowserSession, type TrackedPage, type WindowFocusManager } from "./browser/index.js";
+import { BrowserSessionManager, DialogManager, EvidenceRegistry, RefRegistry, type BrowserSession, type RecordingFile, type TrackedPage, type WindowFocusManager } from "./browser/index.js";
 import { OperationScheduler } from "./execution/index.js";
 import { createApiRouter, startHttpServer, loadOrCreateMcpToken, randomToken, type RunningHttpServer } from "./http/index.js";
 import { createMcpEndpoint, type McpEndpoint } from "./mcp/endpoint.js";
@@ -118,6 +119,7 @@ export class App {
       onPage: (session, tracked) => {
         for (const h of this.pageHooks) h(session, tracked);
       },
+      onRecordings: (sessionId, files) => this.storeRecordings(sessionId, files),
       onPageClosed: (sessionId, pageId) => {
         this.refs.invalidate(sessionId, pageId);
         this.dialogs.clear(sessionId, pageId);
@@ -219,6 +221,63 @@ export class App {
 
   private recordSessionEvent(sessionId: string, summary: string): void {
     for (const runId of this.runsUsingSession(sessionId)) this.runs.recordEvent(runId, { type: "session.closed", actor: "server", summary: truncate(summary, 500), sessionId });
+  }
+
+  /**
+   * Moves finished trace and video files of a session into the run that used it: the run given,
+   * else the unfinished run using the session, else the latest run that used it. Records one
+   * evidence event per file.
+   */
+  private storeRecordings(sessionId: string, files: RecordingFile[], runId?: string): void {
+    const using = (r: { sessions: { sessionId: string }[] }) => r.sessions.some((x) => x.sessionId === sessionId);
+    const target =
+      runId ??
+      this.runsUsingSession(sessionId).at(-1) ??
+      this.runs.store
+        .listRuns()
+        .filter(using)
+        .sort((a, b) => (a.endedAt ?? a.startedAt).localeCompare(b.endedAt ?? b.startedAt))
+        .at(-1)?.id;
+    for (const f of files) {
+      if (!target) {
+        fs.rmSync(f.file, { force: true });
+        continue;
+      }
+      try {
+        const ext = path.extname(f.file).slice(1);
+        const { file, rel } = this.runs.store.artifactPath(target, f.kind, sessionId, ext);
+        fs.renameSync(f.file, file);
+        this.runs.recordEvent(target, {
+          type: "evidence",
+          actor: "server",
+          sessionId,
+          summary: f.kind === "traces" ? `Playwright trace of session ${sessionId}: ${rel} (open with npx playwright show-trace)` : `video of session ${sessionId}: ${rel}`,
+          evidence: [rel],
+        });
+      } catch (e) {
+        this.log(`recording ${f.file} could not be stored: ${(e as Error).message}`);
+      }
+    }
+    // Each session's videos have their own temporary folder; remove it once empty.
+    for (const f of files)
+      if (f.kind === "videos")
+        try {
+          fs.rmdirSync(path.dirname(f.file));
+        } catch {
+          // not empty (another page's video is still being written) or already gone
+        }
+  }
+
+  /** Saves the trace recorded so far for every open session of the run (before it finishes). */
+  async saveRecordings(runId: string): Promise<void> {
+    if (!this.config.evidence.traces) return;
+    const rec = this.runs.store.get(runId);
+    for (const { sessionId } of rec.sessions) {
+      const s = this.sessions.has(sessionId) ? this.sessions.get(sessionId) : undefined;
+      if (!s || s.status === "closed" || !s.tracing) continue;
+      const trace = await this.sessions.flushTrace(sessionId);
+      if (trace) this.storeRecordings(sessionId, [trace], runId);
+    }
   }
 
   private runsUsingSession(sessionId: string): string[] {

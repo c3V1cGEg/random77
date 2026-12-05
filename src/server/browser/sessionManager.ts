@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from "playwright";
 import { chromium } from "playwright";
 import fs from "node:fs";
+import path from "node:path";
 import type { AppConfig, ResolvedProfile } from "../config/index.js";
 import { PRIMARY_PAGE_ID } from "../../shared/ids.js";
 import { ProfileLocks, ProfileLockError } from "./profileLock.js";
@@ -37,6 +38,16 @@ export interface BrowserSession {
   status: SessionStatus;
   openedAt: string;
   nextPageNo: number;
+  /** Playwright tracing is running for this context (config evidence.traces). */
+  tracing?: boolean;
+  /** Problems at launch that did not prevent the session from opening (e.g. no video). */
+  warnings?: string[];
+}
+
+/** A finished recording in the server's temporary folder, to be moved into a run folder. */
+export interface RecordingFile {
+  kind: "traces" | "videos";
+  file: string;
 }
 
 /** Secret-free session view for tools, HTTP and UI. */
@@ -55,6 +66,11 @@ export interface SessionManagerHooks {
   onPage?: (session: BrowserSession, tracked: TrackedPage) => void;
   onSessionClosed?: (sessionId: string, reason: "closed" | "browser_closed") => void;
   onPageClosed?: (sessionId: string, pageId: string, primary: boolean) => void;
+  /**
+   * Finished trace and video files of a session (evidence.traces / evidence.video), still in the
+   * temporary recordings folder, when the session closes.
+   */
+  onRecordings?: (sessionId: string, files: RecordingFile[]) => void;
   log?: (msg: string) => void;
   /** Native window activation; defaults to none (page-level activation only). */
   focus?: WindowFocusManager;
@@ -132,22 +148,44 @@ export class BrowserSessionManager {
       throw e;
     }
     fs.mkdirSync(profile.dir, { recursive: true });
-    let context: BrowserContext;
-    try {
-      context = await chromium.launchPersistentContext(profile.dir, {
+    const launch = (video: boolean) =>
+      chromium.launchPersistentContext(profile.dir, {
         ...(this.config.browser.executablePath ? { executablePath: this.config.browser.executablePath } : { channel: this.config.browser.channel }),
         headless: this.config.browser.headless,
         slowMo: this.config.browser.slowMo,
         viewport: null,
         acceptDownloads: !!this.config.policy.downloadDir,
         timeout: this.config.timeouts.navigationMs,
+        ...(video ? { recordVideo: { dir: this.recordingDir(sessionId), size: { width: 1280, height: 720 } } } : {}),
       });
+    const warnings: string[] = [];
+    let context: BrowserContext;
+    try {
+      try {
+        context = await launch(this.config.evidence.video);
+      } catch (e) {
+        // Video needs Playwright's ffmpeg build; without it the session still opens, unrecorded.
+        if (!this.config.evidence.video || !/ffmpeg/i.test((e as Error).message)) throw e;
+        warnings.push("video recording is off for this session: Playwright's ffmpeg is not installed (npx playwright install ffmpeg)");
+        this.hooks.log?.(`session ${sessionId}: ${warnings[0]}`);
+        context = await launch(false);
+      }
     } catch (e) {
       this.locks.release(profile.id);
       throw new SessionError(`failed to launch Chrome for session '${sessionId}': ${(e as Error).message.split("\n")[0]}`, "LAUNCH_FAILED");
     }
     context.setDefaultTimeout(this.config.timeouts.actionMs);
     context.setDefaultNavigationTimeout(this.config.timeouts.navigationMs);
+    let tracing = false;
+    if (this.config.evidence.traces) {
+      try {
+        await context.tracing.start({ screenshots: true, snapshots: true, title: `session ${sessionId}` });
+        tracing = true;
+      } catch (e) {
+        warnings.push(`tracing is off for this session: ${((e as Error).message.split("\n")[0] ?? "").slice(0, 200)}`);
+        this.hooks.log?.(`session ${sessionId}: ${warnings.at(-1)}`);
+      }
+    }
 
     const session: BrowserSession = {
       sessionId,
@@ -159,6 +197,8 @@ export class BrowserSessionManager {
       status: "opening",
       openedAt: new Date().toISOString(),
       nextPageNo: 1,
+      ...(tracing ? { tracing } : {}),
+      ...(warnings.length ? { warnings } : {}),
     };
     this.sessions.set(sessionId, session);
 
@@ -167,6 +207,8 @@ export class BrowserSessionManager {
       session.status = "closed";
       this.locks.release(profile.id);
       this.hooks.log?.(`session ${sessionId}: browser closed`);
+      // The trace of a crashed browser is lost; videos written so far are kept.
+      void this.deliverVideos(session);
       this.hooks.onSessionClosed?.(sessionId, "browser_closed");
     });
 
@@ -279,10 +321,68 @@ export class BrowserSessionManager {
     return [...this.sessions.values()].filter((s) => s.status !== "closed").map((s) => s.sessionId);
   }
 
+  /**
+   * Saves the trace recorded so far for this session and starts a new chunk (e.g. when a run
+   * finishes while the session stays open). Undefined when tracing is off or the session is closed.
+   */
+  async flushTrace(sessionId: string): Promise<RecordingFile | undefined> {
+    const s = this.sessions.get(sessionId);
+    if (!s?.tracing || s.status === "closed") return undefined;
+    const file = this.traceFile(sessionId);
+    try {
+      await s.context.tracing.stopChunk({ path: file });
+      await s.context.tracing.startChunk({ title: `session ${sessionId}` });
+      return { kind: "traces", file };
+    } catch (e) {
+      this.hooks.log?.(`session ${sessionId}: trace could not be saved: ${(e as Error).message.split("\n")[0]}`);
+      return undefined;
+    }
+  }
+
+  private recordingDir(sessionId: string): string {
+    return path.join(this.config.dataDir, "recordings", `${sessionId}-${Date.now()}`);
+  }
+
+  private traceFile(sessionId: string): string {
+    const dir = path.join(this.config.dataDir, "recordings");
+    fs.mkdirSync(dir, { recursive: true });
+    return path.join(dir, `${sessionId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.zip`);
+  }
+
+  /** Videos are complete once their page closed; Playwright writes them when the context closes. */
+  private async deliverVideos(s: BrowserSession): Promise<void> {
+    if (!this.config.evidence.video) return;
+    const files: RecordingFile[] = [];
+    for (const t of s.pages.values()) {
+      const v = t.page.video();
+      if (!v) continue;
+      try {
+        const file = await v.path();
+        if (fs.existsSync(file)) files.push({ kind: "videos", file });
+      } catch {
+        // no video for this page
+      }
+    }
+    if (files.length) this.hooks.onRecordings?.(s.sessionId, files);
+  }
+
   async close(sessionId: string): Promise<void> {
     const s = this.get(sessionId);
+    const wasOpen = s.status !== "closed";
     s.status = "closed";
+    let trace: RecordingFile | undefined;
+    if (s.tracing && wasOpen) {
+      const file = this.traceFile(sessionId);
+      try {
+        await s.context.tracing.stop({ path: file });
+        trace = { kind: "traces", file };
+      } catch (e) {
+        this.hooks.log?.(`session ${sessionId}: trace could not be saved: ${(e as Error).message.split("\n")[0]}`);
+      }
+    }
     await s.context.close().catch((e: Error) => this.hooks.log?.(`closing ${sessionId}: ${e.message}`));
+    if (trace) this.hooks.onRecordings?.(sessionId, [trace]);
+    if (wasOpen) await this.deliverVideos(s);
     this.locks.release(s.profile.id);
     if (this.activeSessionId === sessionId) this.activeSessionId = undefined;
     this.hooks.onSessionClosed?.(sessionId, "closed");

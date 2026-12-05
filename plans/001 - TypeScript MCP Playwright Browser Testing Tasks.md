@@ -142,7 +142,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 - [x] **T54** Dialog hardening: unexpected dialogs, consecutive dialogs, manual resolution in the browser, stale dialog refs, pause/step/stop and agent reconnect during a pending dialog; original action never replayed; no deadlock.
 - [x] **T55** Recovery: browser crash/closed window, controlled context recovery after uncertain state, agent disconnect/lease expiry during action, replacement client, explicit shutdown and restart with unfinished runs.
 - [x] **T56** Security review and tests: loopback-only binding, Host/Origin/DNS-rebinding, CSRF, unauthorized MCP client, artifact path confinement, redaction in logs/reports, no secrets over HTTP, page content treated as untrusted.
-- [ ] **T57** Optional Playwright traces and video recording per run (configurable, stored in run artifacts).
+- [x] **T57** Optional Playwright traces and video recording per run (configurable, stored in run artifacts).
 - [ ] **T58** Cross-platform verification on Windows and macOS (persistence, recovery, run control).
 - [ ] **T59** Complete documentation: README (install, start/stop, connect agent, config, troubleshooting), decisions, assumptions, unresolved dependencies, corporate approval requirements.
 - [ ] **T60** Acceptance checklist: walk every §12 criterion (core and multi-session), record evidence for each, list anything not met.
