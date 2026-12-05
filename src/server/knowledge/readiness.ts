@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { redact } from "../security/index.js";
-import type { Review } from "./change.js";
+import { readRevisionTree } from "./approved.js";
+import { reviewChanges, type Review } from "./change.js";
+import { workingTree, type WorkingTreeChange } from "./guard.js";
+import { buildIndex } from "./indexer.js";
+import type { Snapshot } from "./service.js";
+import { validateTree } from "./validate.js";
 import { KnowledgeError } from "./errors.js";
 import { git } from "./git.js";
 
@@ -132,4 +137,43 @@ export function prDescription(r: Pick<Review, "rules" | "affected" | "files">, i
     list(input.questions, "None."),
     "",
   ].join("\n");
+}
+
+export interface BranchReview extends Review {
+  uncommitted: string[];
+  writeRefused?: string;
+  upstream?: { behind: number; commits: string[]; overlapping: string[]; hint?: string };
+  prDescription: string;
+}
+
+export const describeChange = (c: WorkingTreeChange) => `${c.status}${c.staged ? " (staged)" : ""}: ${c.from ? `${c.from} -> ` : ""}${c.path}`;
+
+/**
+ * The branch summary for knowledge_review and the UI: validation, changes since the branch point,
+ * affected rules, uncommitted files, upstream changes and the pull request description draft.
+ * Returns undefined when the repository has no approved revision.
+ */
+export async function branchReview(s: Snapshot, draft: DraftInput = {}): Promise<BranchReview | undefined> {
+  const st = s.status;
+  if (!s.tree || !s.validation || !s.index || !st.revision || !st.repoPath || !st.location) return undefined;
+  const approved = { revision: st.revision, tree: s.tree, validation: s.validation, index: s.index };
+  const wt = await workingTree(st, 50);
+  const dirty = (wt?.changes ?? []).flatMap((c) => (c.from ? [c.path, c.from] : [c.path]));
+  const upstream = await upstreamChanges(st.repoPath, st.revision, st.location.approvedRef);
+  let base = approved;
+  if (upstream.base !== st.revision) {
+    const tree = await readRevisionTree(st.repoPath, upstream.base);
+    const validation = validateTree(tree);
+    base = { revision: upstream.base, tree, validation, index: buildIndex(validation, upstream.base) };
+  }
+  const r = await reviewChanges(st, approved, base);
+  const mine = new Set([...r.files.map((f) => f.path), ...dirty]);
+  const overlapping = upstream.files.filter((f) => mine.has(f));
+  return {
+    ...r,
+    uncommitted: (wt?.changes ?? []).map(describeChange),
+    ...(wt?.refusal ? { writeRefused: wt.refusal.message } : {}),
+    ...(upstream.behind ? { upstream: { behind: upstream.behind, commits: upstream.commits, overlapping, ...(upstream.hint ? { hint: upstream.hint } : {}) } } : {}),
+    prDescription: prDescription(r, draft),
+  };
 }

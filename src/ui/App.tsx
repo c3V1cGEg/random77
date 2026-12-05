@@ -1,3 +1,4 @@
+import { KnowledgePage } from "./pages/KnowledgePage.js";
 import { ScenarioPage } from "./pages/ScenarioPage.js";
 import { RunPage } from "./pages/RunPage.js";
 import { SuitePage } from "./pages/SuitePage.js";
@@ -11,7 +12,8 @@ export function App() {
   const run = /^\/runs\/([^/]+)\/?$/.exec(path);
   const scenario = /^\/scenarios\/([^/]+)\/?$/.exec(path);
   let page;
-  if (scenario) page = <ScenarioPage key={scenario[1]} scenarioId={decodeURIComponent(scenario[1]!)} />;
+  if (/^\/knowledge\/?$/.test(path)) page = <KnowledgePage />;
+  else if (scenario) page = <ScenarioPage key={scenario[1]} scenarioId={decodeURIComponent(scenario[1]!)} />;
   else if (run) page = <RunPage key={run[1]} runId={decodeURIComponent(run[1]!)} />;
   else if (suite) page = <SuitePage key={suite[1]} suiteId={decodeURIComponent(suite[1]!)} />;
   else page = <SuitesPage />;
@@ -21,6 +23,10 @@ export function App() {
         <Link to="/" className="brand">
           Browser Testing
         </Link>
+        <nav className="top-nav">
+          <Link to="/">Test Suites</Link>
+          <Link to="/knowledge">Knowledge</Link>
+        </nav>
       </header>
       <main>{page}</main>
     </>

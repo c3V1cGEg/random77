@@ -97,3 +97,6 @@ li.blocker.fail { border-left-color: var(--bad); }
 .rules { margin-left: 6px; }
 .rule-id { display: inline-block; margin-right: 4px; padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; }
 .extraction { display: inline-flex; align-items: center; gap: 4px; margin: 4px 0; }
+header.top { display: flex; align-items: center; gap: 20px; }
+.top-nav { display: flex; gap: 12px; }
+pre.draft { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 8px; max-height: 40vh; overflow: auto; }

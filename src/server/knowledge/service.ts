@@ -46,6 +46,16 @@ export interface LinkedRule {
   missing?: true;
 }
 
+/** What the agent does in each state (plan §10). */
+export const STATE_NOTES: Record<string, string> = {
+  unavailable: "No knowledge repository is configured or found. Plan from the task only and say that knowledge was not available.",
+  "not-a-clone": "The configured folder is not a usable clone. Plan from the task only and tell the human.",
+  "no-default-branch": "The knowledge repository has no approved baseline yet. Plan from the task only.",
+  "fetch-failed": "The approved knowledge could not be updated; results are from the last fetched revision. Say so in the report.",
+  invalid: "The approved revision has validation errors; results may be incomplete. Say so in the report.",
+  empty: "The knowledge base has zero approved rules. Plan from the task only; do not report deviations from rules that do not exist.",
+};
+
 const MAX_BODY = 4_000;
 const tokens = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((t) => t.length > 1);
 

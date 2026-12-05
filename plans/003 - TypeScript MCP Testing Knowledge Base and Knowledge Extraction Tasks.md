@@ -109,7 +109,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 - [x] **T19** Branch readiness: before each write, check the content (secrets through redaction rules, run artifacts, local paths, run IDs, execution screenshots). On request, show a summary of the current branch: changed rules, uncommitted files, upstream changes since the branch point (with a rebase hint), and a PR description draft (what was learned, why it is a requirement, changed rules, open questions). The user commits, pushes and opens the pull request.
   Done when: tests show each refusal and the upstream-change warning on a fake remote.
-- [ ] **T20** UI: a knowledge view with the configured path, status and approved revision; the checked-out branch with its changed rules and the PR description draft; rule search; the evidence selection from T14.
+- [x] **T20** UI: a knowledge view with the configured path, status and approved revision; the checked-out branch with its changed rules and the PR description draft; rule search; the evidence selection from T14.
   Done when: UI tests cover the view in each status.
 
 ## M6 — Validation and documentation (§14.6, §15)

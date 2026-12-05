@@ -85,4 +85,28 @@ describe("branch readiness", () => {
     expect(repo.run(repo.clone, "log", "--format=%s", "-1").trim()).toBe("Add BR-020");
     expect(repo.run(repo.clone, "status", "--porcelain").trim()).toBe(`M ${DIR}/BR-010.md`);
   });
+
+  it("serve the knowledge view and rule search over HTTP", async () => {
+    app.runs.setExtraction(c.run, true);
+    const v = await (await fetch(`${app.url}api/knowledge`)).json();
+    expect(v).toMatchObject({ state: "ready", repoPath: repo.clone, approvedRef: "origin/main", application: "shop", branch: { name: "knowledge/discounts", writable: true } });
+    expect(v.branch.rules.map((r: { id: string }) => r.id)).toEqual(["BR-010", "BR-020"]);
+    expect(v.branch.upstream.behind).toBe(1);
+    expect(v.branch.prDescription).toContain("## Changed rules");
+    expect(v.selected.runs.map((r: { id: string }) => r.id)).toEqual([c.run]);
+    const s = await (await fetch(`${app.url}api/knowledge/search?q=refund`)).json();
+    expect(s.rules.map((r: { id: string }) => r.id)).toEqual(["BR-011"]);
+  });
+});
+
+describe("knowledge view without a repository", () => {
+  it("report unavailable", async () => {
+    const app = await startTestApp();
+    try {
+      expect(await (await fetch(`${app.url}api/knowledge`)).json()).toEqual({ state: "unavailable", reason: expect.any(String), note: expect.any(String), selected: { total: 0, runs: [] } });
+      expect(await (await fetch(`${app.url}api/knowledge/search?q=x`)).json()).toMatchObject({ total: 0, rules: [] });
+    } finally {
+      await app.shutdown();
+    }
+  });
 });

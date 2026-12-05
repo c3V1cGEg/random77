@@ -51,3 +51,35 @@ export const SseEventSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("run"), run: RunSummarySchema }),
 ]);
 export type SseMessage = z.infer<typeof SseEventSchema>;
+
+/** The knowledge view of the UI (plan 003 §12): repository, branch, and the runs selected as evidence. */
+export interface KnowledgeView {
+  state: string;
+  reason?: string;
+  note?: string;
+  repoPath?: string;
+  remote?: string;
+  approvedRef?: string;
+  revision?: string;
+  rules?: number;
+  application?: string;
+  errors?: string[];
+  branch?: {
+    name?: string;
+    writable: boolean;
+    writeRefused?: string;
+    uncommitted: string[];
+    rules: { id: string; title: string; change: string; path: string; from?: string }[];
+    affected: { id: string; links: { to: string; type: string }[] }[];
+    validation: { ok: boolean; errors: string[]; warnings: string[] };
+    upstream?: { behind: number; commits: string[]; overlapping: string[]; hint?: string };
+    prDescription: string;
+  };
+  selected: { total: number; runs: { id: string; suite: string; name: string; selectedAt: string; outcome?: string }[] };
+}
+
+export interface KnowledgeSearchResult {
+  state: string;
+  total: number;
+  rules: { id: string; title: string; kind: string; scope: string; tags: string[]; summary: string }[];
+}

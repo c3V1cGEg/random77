@@ -2,29 +2,16 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ApplicationIdSchema, RuleIdSchema, RuleKindSchema, ScopeSchema, TagSchema } from "../../../shared/knowledge.js";
 import type { ToolResult } from "../../../shared/tools.js";
-import type { Snapshot } from "../../knowledge/service.js";
+import { STATE_NOTES, type Snapshot } from "../../knowledge/service.js";
 import { listSelected, readEvidence } from "../../knowledge/evidence.js";
 import { workingTree } from "../../knowledge/guard.js";
-import { applyChange, readWorkingFile, reviewChanges, type ChangeOp } from "../../knowledge/change.js";
+import { applyChange, readWorkingFile, type ChangeOp } from "../../knowledge/change.js";
 import { bootstrapKnowledge } from "../../knowledge/bootstrap.js";
 import { KnowledgeError } from "../../knowledge/errors.js";
-import { checkShareable, imageHashes, prDescription, upstreamChanges } from "../../knowledge/readiness.js";
-import { readRevisionTree } from "../../knowledge/approved.js";
-import { validateTree } from "../../knowledge/validate.js";
-import { buildIndex } from "../../knowledge/indexer.js";
+import { branchReview, checkShareable, describeChange, imageHashes } from "../../knowledge/readiness.js";
 import path from "node:path";
 import { RunIdSchema } from "../../../shared/ids.js";
 import { defineTool, type ToolDeps } from "./runtime.js";
-
-/** What the agent does in each state (plan §10). */
-const NOTES: Record<string, string> = {
-  unavailable: "No knowledge repository is configured or found. Plan from the task only and say that knowledge was not available.",
-  "not-a-clone": "The configured folder is not a usable clone. Plan from the task only and tell the human.",
-  "no-default-branch": "The knowledge repository has no approved baseline yet. Plan from the task only.",
-  "fetch-failed": "The approved knowledge could not be updated; results are from the last fetched revision. Say so in the report.",
-  invalid: "The approved revision has validation errors; results may be incomplete. Say so in the report.",
-  empty: "The knowledge base has zero approved rules. Plan from the task only; do not report deviations from rules that do not exist.",
-};
 
 function head(s: Snapshot): Record<string, unknown> {
   const st = s.status;
@@ -32,7 +19,7 @@ function head(s: Snapshot): Record<string, unknown> {
     state: st.state,
     ...(st.revision ? { revision: st.revision.slice(0, 12) } : {}),
     ...(st.ruleFiles !== undefined ? { rules: st.ruleFiles } : {}),
-    ...(NOTES[st.state] ? { note: NOTES[st.state] } : {}),
+    ...(STATE_NOTES[st.state] ? { note: STATE_NOTES[st.state] } : {}),
   };
 }
 
@@ -64,7 +51,7 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
           ? {
               writable: wt.writable,
               ...(wt.refusal ? { writeRefused: wt.refusal.message } : {}),
-              uncommitted: wt.changes.map((c) => `${c.status}${c.staged ? " (staged)" : ""}: ${c.from ? `${c.from} -> ` : ""}${c.path}`),
+              uncommitted: wt.changes.map(describeChange),
               ...(wt.total > wt.changes.length ? { uncommittedTotal: wt.total } : {}),
               ...(wt.commitsAhead ? { commitsAhead: wt.commitsAhead } : {}),
             }
@@ -216,31 +203,9 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
     async (a): Promise<ToolResult> => {
       try {
         const s = await k().load({ fetch: true, fresh: true });
-        const st = s.status;
-        if (!s.tree || !s.validation || !s.index || !st.revision || !st.repoPath || !st.location) return { status: "ERROR", ...head(s), error: `the knowledge repository is ${st.state}` };
-        const approved = { revision: st.revision, tree: s.tree, validation: s.validation, index: s.index };
-        const wt = await workingTree(st, 50);
-        const dirty = (wt?.changes ?? []).flatMap((c) => (c.from ? [c.path, c.from] : [c.path]));
-        const upstream = await upstreamChanges(st.repoPath, st.revision, st.location.approvedRef);
-        let base = approved;
-        if (upstream.base !== st.revision) {
-          const tree = await readRevisionTree(st.repoPath, upstream.base);
-          const validation = validateTree(tree);
-          base = { revision: upstream.base, tree, validation, index: buildIndex(validation, upstream.base) };
-        }
-        const r = await reviewChanges(st, approved, base);
-        const mine = new Set([...r.files.map((f) => f.path), ...dirty]);
-        const overlapping = upstream.files.filter((f) => mine.has(f));
-        return {
-          status: "OK",
-          ...head(s),
-          ...r,
-          uncommitted: (wt?.changes ?? []).map((c) => `${c.status}${c.staged ? " (staged)" : ""}: ${c.from ? `${c.from} -> ` : ""}${c.path}`),
-          ...(wt?.refusal ? { writeRefused: wt.refusal.message } : {}),
-          ...(upstream.behind ? { upstream: { behind: upstream.behind, commits: upstream.commits, overlapping, hint: upstream.hint } } : {}),
-          prDescription: prDescription(r, a),
-          next: "The user reviews the working tree, commits, pushes and opens the pull request.",
-        };
+        const r = await branchReview(s, a);
+        if (!r) return { status: "ERROR", ...head(s), error: `the knowledge repository is ${s.status.state}` };
+        return { status: "OK", ...head(s), ...r, next: "The user reviews the working tree, commits, pushes and opens the pull request." };
       } catch (e) {
         return fail(e);
       }

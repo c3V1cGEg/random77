@@ -5,10 +5,13 @@ import { z as zod, type z } from "zod";
 import {
   ControlRequestSchema,
   InstructionRequestSchema,
-  ExtractionRequestSchema, InterventionRequestSchema,
+  ExtractionRequestSchema,
+  InterventionRequestSchema,
   ReconcileRequestSchema,
   NoteRequestSchema,
   PlanDecisionSchema,
+  type KnowledgeSearchResult,
+  type KnowledgeView,
   type RunDetail,
   type RunSummary,
   type SseMessage,
@@ -18,6 +21,10 @@ import type { RunRecord } from "../../shared/run.js";
 import { countResults } from "../../shared/run.js";
 import { GateError } from "../execution/gate.js";
 import type { RunManager } from "../runs/manager.js";
+import type { KnowledgeService } from "../knowledge/service.js";
+import { STATE_NOTES } from "../knowledge/service.js";
+import { branchReview } from "../knowledge/readiness.js";
+import { listSelected } from "../knowledge/evidence.js";
 import { AttachError } from "../runs/manager.js";
 import { confinePath, PolicyError } from "../security/index.js";
 import { draftFromRun } from "../replay/drafts.js";
@@ -31,6 +38,8 @@ import { CompareError, compareStored } from "../replay/comparator.js";
 
 export interface ApiDeps {
   runs: RunManager;
+  /** Approved knowledge and the clone's branch (plan 003 §12); absent in tests without it. */
+  knowledge?: KnowledgeService;
   scenarios: ScenarioRepository;
   /** True while a browser operation of this run is executing. */
   executing(runId: string): boolean;
@@ -393,6 +402,60 @@ export function createApiRouter(deps: ApiDeps): Router {
       const i = parse(InterventionRequestSchema, req.body);
       if (i.sessionId && !r.sessions.some((s) => s.sessionId === i.sessionId)) throw new HttpError(400, `session ${i.sessionId} is not part of this run`);
       return { event: runs.intervene(r.id, i.description, i.sessionId) };
+    }),
+  );
+
+  // --- Knowledge (plan 003 §12): read-only view; changes stay with the agent and the user ------
+
+  router.get(
+    "/knowledge",
+    h(async () => {
+      const selected = listSelected(runs.store, 0, 50);
+      const view: KnowledgeView = { state: "unavailable", selected: { total: selected.total, runs: selected.runs.map((r) => ({ id: r.id, suite: r.suite, name: r.name, selectedAt: r.selectedAt, ...(r.outcome ? { outcome: r.outcome } : {}) })) } };
+      const k = deps.knowledge;
+      if (!k) return view;
+      const s = await k.load({ fetch: true, fresh: true });
+      const st = s.status;
+      const review = await branchReview(s).catch(() => undefined);
+      return {
+        ...view,
+        state: st.state,
+        ...(st.reason ? { reason: st.reason } : {}),
+        ...(STATE_NOTES[st.state] ? { note: STATE_NOTES[st.state] } : {}),
+        ...(st.repoPath ?? k.config.repoPath ? { repoPath: st.repoPath ?? k.config.repoPath } : {}),
+        ...(st.location ? { remote: st.location.remote, approvedRef: st.location.approvedRef } : {}),
+        ...(st.revision ? { revision: st.revision.slice(0, 12) } : {}),
+        ...(st.ruleFiles !== undefined ? { rules: st.ruleFiles } : {}),
+        ...(k.application ? { application: k.application } : {}),
+        ...(s.validation && !s.validation.ok ? { errors: s.validation.errors.slice(0, 10).map((e) => `${e.file ?? ""}${e.line ? `:${e.line}` : ""} ${e.code}: ${e.message}`) } : {}),
+        ...(review
+          ? {
+              branch: {
+                ...(st.branch ? { name: st.branch } : {}),
+                writable: review.writable,
+                ...(review.writeRefused ? { writeRefused: review.writeRefused } : {}),
+                uncommitted: review.uncommitted,
+                rules: review.rules,
+                affected: review.affected,
+                validation: review.validation,
+                ...(review.upstream ? { upstream: review.upstream } : {}),
+                prDescription: review.prDescription,
+              },
+            }
+          : {}),
+      } satisfies KnowledgeView;
+    }),
+  );
+
+  router.get(
+    "/knowledge/search",
+    h(async (req) => {
+      const k = deps.knowledge;
+      const q = typeof req.query.q === "string" ? req.query.q.slice(0, 200) : "";
+      if (!k) return { state: "unavailable", total: 0, rules: [] } satisfies KnowledgeSearchResult;
+      const s = await k.load();
+      const r = k.search(s, { ...(q ? { query: q } : {}), ...(k.application ? { application: k.application } : {}), limit: 20 });
+      return { state: s.status.state, total: r.total, rules: r.rules } satisfies KnowledgeSearchResult;
     }),
   );
 
