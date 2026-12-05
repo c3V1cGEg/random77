@@ -65,7 +65,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
   Done when: unit tests cover each status with fake repositories.
 - [x] **T03** The rule schema in `src/shared/knowledge.ts`: frontmatter (`id`, `title`, `application`, `kind`, `scope`, `tags`, `related` with `relates_to | depends_on | refines | exception_to`), a parser for Markdown with YAML frontmatter, and the glossary entry format (preferred term, definition, aliases, scope).
   Done when: unit tests cover valid documents and each rejection.
-- [ ] **T04** Bootstrap templates in `resources/knowledge-bootstrap/`: `README.md`, `CONTRIBUTING.md` (the writing protocol of §5 and the PR workflow of §8), an empty `glossary.md`, `schemas/`, and `tooling/` with the validation entry point. Zero application rules. Examples are marked as illustrative and kept outside `applications/`.
+- [x] **T04** Bootstrap templates in `resources/knowledge-bootstrap/`: `README.md`, `CONTRIBUTING.md` (the writing protocol of §5 and the PR workflow of §8), an empty `glossary.md`, `schemas/`, and `tooling/` with the validation entry point. Zero application rules. Examples are marked as illustrative and kept outside `applications/`.
   Done when: the templates pass their own validation (T06).
 - [ ] **T05** Bootstrap of an existing clone: create only the missing files, never overwrite, never commit. It runs only after explicit user authorization and only on a non-default branch. If the remote has no default branch, stop and tell the user that a maintainer must create the baseline (§4). The user reviews and commits the new files.
   Done when: tests show that bootstrap is idempotent, that it keeps existing files and history, and that it refuses without authorization.

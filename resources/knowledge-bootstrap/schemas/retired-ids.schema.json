@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[A-Z][A-Z0-9]*(?:[-.][A-Z0-9]+)*$"
+      },
+      "replacedBy": {
+        "type": "string",
+        "maxLength": 64,
+        "pattern": "^[A-Z][A-Z0-9]*(?:[-.][A-Z0-9]+)*$"
+      },
+      "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+      }
+    },
+    "required": [
+      "id",
+      "reason"
+    ],
+    "additionalProperties": false
+  }
+}

@@ -1,0 +1,3 @@
+# Rule IDs that are not used any more. Do not use them again.
+# Each entry: { id, replacedBy (optional), reason }
+[]
