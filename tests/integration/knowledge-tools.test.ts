@@ -42,6 +42,10 @@ describe("knowledge tools", () => {
       const st = await c.call("knowledge_status");
       expect(st).toMatchObject({ status: "OK", state: "ready", rules: 5, approved: "origin/main", branch: "kb/work", application: "shop" });
       expect(st.revision).toMatch(/^[0-9a-f]{12}$/);
+      expect(st).toMatchObject({ writable: true, uncommitted: [] });
+      fs.writeFileSync(path.join(repo.clone, "draft.md"), "x\n");
+      expect(await c.call("knowledge_status")).toMatchObject({ uncommitted: ["untracked: draft.md"] });
+      fs.rmSync(path.join(repo.clone, "draft.md"));
       expect(fs.readdirSync(path.join(app.config.dataDir, "knowledge"))).toEqual([expect.stringMatching(/^index-[0-9a-f]{40}\.json$/)]);
 
       const s = await c.call("knowledge_search", { query: "discount code" });

@@ -4,6 +4,7 @@ import { ApplicationIdSchema, RuleIdSchema, RuleKindSchema, ScopeSchema, TagSche
 import type { ToolResult } from "../../../shared/tools.js";
 import type { Snapshot } from "../../knowledge/service.js";
 import { listSelected, readEvidence } from "../../knowledge/evidence.js";
+import { workingTree } from "../../knowledge/guard.js";
 import { RunIdSchema } from "../../../shared/ids.js";
 import { defineTool, type ToolDeps } from "./runtime.js";
 
@@ -34,17 +35,27 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
   defineTool(
     server,
     "knowledge_status",
-    "Knowledge base state (ready, empty, unavailable, ...), approved revision and rule count. Fetches the approved branch first (at most once a minute).",
+    "Knowledge base state (ready, empty, unavailable, ...), approved revision, rule count, and the clone's checked-out branch, write permission and uncommitted files. Fetches first (at most once a minute).",
     {},
     async (): Promise<ToolResult> => {
       const s = await k().load({ fetch: true, fresh: true });
       const st = s.status;
+      const wt = await workingTree(st, 20).catch(() => undefined);
       return {
         status: "OK",
         ...head(s),
         ...(st.reason ? { detail: st.reason } : {}),
         ...(st.location ? { approved: st.location.approvedRef } : {}),
         ...(st.branch ? { branch: st.branch } : {}),
+        ...(wt
+          ? {
+              writable: wt.writable,
+              ...(wt.refusal ? { writeRefused: wt.refusal.message } : {}),
+              uncommitted: wt.changes.map((c) => `${c.status}${c.staged ? " (staged)" : ""}: ${c.from ? `${c.from} -> ` : ""}${c.path}`),
+              ...(wt.total > wt.changes.length ? { uncommittedTotal: wt.total } : {}),
+              ...(wt.commitsAhead ? { commitsAhead: wt.commitsAhead } : {}),
+            }
+          : {}),
         ...(k().application ? { application: k().application } : {}),
         ...(s.validation && !s.validation.ok ? { errors: s.validation.errors.slice(0, 5).map((e) => `${e.file ?? ""}${e.line ? `:${e.line}` : ""} ${e.code}: ${e.message}`) } : {}),
       };
