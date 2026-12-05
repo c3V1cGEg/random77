@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 
 /**
  * Read-only Git access for the knowledge repository (docs/knowledge-decisions.md KD8).
@@ -39,6 +39,8 @@ export function assertAllowed(args: readonly string[]): void {
   if (sub === "symbolic-ref" && args.includes("-d")) throw new GitError("symbolic-ref may only read a reference", null, "");
 }
 
+const GIT_ENV = () => ({ ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" });
+
 export function git(cwd: string, args: readonly string[], opts: GitOptions = {}): Promise<GitResult> {
   assertAllowed(args);
   return new Promise((resolve, reject) => {
@@ -50,7 +52,7 @@ export function git(cwd: string, args: readonly string[], opts: GitOptions = {})
         timeout: opts.timeoutMs ?? 20_000,
         maxBuffer: opts.maxBuffer ?? 16 * 1024 * 1024,
         windowsHide: true,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" },
+        env: GIT_ENV(),
       },
       (err, stdout, stderr) => {
         const code = err ? (typeof (err as NodeJS.ErrnoException & { code?: unknown }).code === "number" ? ((err as unknown as { code: number }).code) : null) : 0;
@@ -59,5 +61,41 @@ export function git(cwd: string, args: readonly string[], opts: GitOptions = {})
         reject(new GitError(killed ? `git ${args[0]} timed out` : `git ${args[0]} failed: ${String(stderr).trim().split("\n")[0] || err.message}`, code, String(stderr)));
       },
     );
+  });
+}
+
+/** Runs an allowed subcommand with `input` on stdin and returns stdout as bytes (for `cat-file --batch`). */
+export function gitBytes(cwd: string, args: readonly string[], input: string, opts: { timeoutMs?: number; maxBytes?: number } = {}): Promise<Buffer> {
+  assertAllowed(args);
+  return new Promise((resolve, reject) => {
+    const child = spawn("git", [...args], { cwd, env: GIT_ENV(), windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let stderr = "";
+    const max = opts.maxBytes ?? 64 * 1024 * 1024;
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new GitError(`git ${args[0]} timed out`, null, stderr));
+    }, opts.timeoutMs ?? 60_000);
+    child.stdout.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > max) {
+        child.kill();
+        clearTimeout(timer);
+        reject(new GitError(`git ${args[0]} output is too large`, null, stderr));
+      } else chunks.push(c);
+    });
+    child.stderr.on("data", (c: Buffer) => (stderr += c.toString()));
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      reject(new GitError(`git ${args[0]} failed: ${e.message}`, null, stderr));
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(Buffer.concat(chunks));
+      else reject(new GitError(`git ${args[0]} failed: ${stderr.trim().split("\n")[0] ?? ""}`, code, stderr));
+    });
+    child.stdin.on("error", () => {});
+    child.stdin.end(input);
   });
 }

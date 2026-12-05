@@ -98,7 +98,7 @@ export async function knowledgeStatus(cfg: KnowledgeConfig, opts: { fetch?: bool
 
 /** One line for the startup output. */
 export function describeKnowledgeStatus(s: KnowledgeStatus): string {
-  const parts = [s.repoPath, s.location && s.revision ? `${s.location.approvedRef} ${s.revision.slice(0, 7)}` : undefined, s.ruleFiles !== undefined ? `${s.ruleFiles} rule files` : undefined, s.reason];
+  const parts = [s.repoPath, s.location && s.revision ? `${s.location.approvedRef} ${s.revision.slice(0, 7)}` : undefined, s.ruleFiles !== undefined ? `${s.ruleFiles} rules` : undefined, s.reason];
   const detail = parts.filter(Boolean).join("; ");
   return detail ? `${s.state} (${detail})` : s.state;
 }

@@ -56,7 +56,7 @@ export function pathProblem(p: string): string | undefined {
 /** A rule is a Markdown file in an application folder, other than README.md and assets. */
 export function isRulePath(p: string): boolean {
   const parts = p.split("/");
-  return parts[0] === "applications" && parts.length >= 4 && parts[2] !== "assets" && p.endsWith(".md") && parts[parts.length - 1] !== "README.md";
+  return parts[0] === "applications" && parts.length >= 3 && parts[2] !== "assets" && p.endsWith(".md") && parts[parts.length - 1] !== "README.md";
 }
 
 /** Reports lists nested deeper than two levels. Fenced code is skipped. */

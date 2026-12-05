@@ -3,7 +3,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig, ConfigError } from "./config/index.js";
 import { App, defaultDirs } from "./app.js";
-import { describeKnowledgeStatus, knowledgeStatus } from "./knowledge/status.js";
+import { loadApproved } from "./knowledge/approved.js";
+import { describeKnowledgeStatus } from "./knowledge/status.js";
 
 export const APP_NAME = "browser-testing-mcp";
 export const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -39,7 +40,7 @@ async function main(): Promise<void> {
   const configLine = config.configPath
     ? `Configuration:       ${config.configPath}`
     : `Configuration:       none found (no browser-testing.config.json in ${config.baseDir}); using defaults`;
-  const knowledge = await knowledgeStatus(config.knowledge).then(describeKnowledgeStatus, (e: unknown) => `error (${(e as Error).message})`);
+  const knowledge = await loadApproved(config.knowledge).then((k) => describeKnowledgeStatus(k.status), (e: unknown) => `error (${(e as Error).message})`);
   process.stdout.write(
     `${configLine}\nAllowed domains:     ${config.policy.allowedDomains.join(", ")}\nKnowledge base:      ${knowledge}\nBrowser testing UI:  ${app.url}\nMCP endpoint:        ${app.mcpUrl}\nPress Ctrl+C to shut down (closes all browser sessions).\n`,
   );
