@@ -100,3 +100,5 @@ li.blocker.fail { border-left-color: var(--bad); }
 header.top { display: flex; align-items: center; gap: 20px; }
 .top-nav { display: flex; gap: 12px; }
 pre.draft { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 8px; max-height: 40vh; overflow: auto; }
+details.fold > summary { cursor: pointer; }
+details.fold > summary h3 { display: inline; }

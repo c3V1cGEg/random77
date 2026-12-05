@@ -126,6 +126,9 @@ describe("knowledge view", () => {
     expect(b.getByText("modified: applications/shop/business-rules/orders/BR-010.md")).toBeTruthy();
     expect(b.getByRole("status").textContent).toMatch(/Rebase your branch onto origin\/main.*Overlapping files: applications\/shop\/business-rules\/orders\/BR-010.md/);
     expect(b.getByLabelText("Pull request description draft").textContent).toContain(`modified ${XSS}`);
+    // Short lists are open; the search comes before the branch.
+    expect([...container.querySelectorAll("details.fold")].every((d) => (d as HTMLDetailsElement).open)).toBe(true);
+    expect(screen.getByLabelText("Rule search").compareDocumentPosition(screen.getByLabelText("Knowledge branch")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Search rules"), { target: { value: "discount" } });
@@ -169,6 +172,22 @@ describe("knowledge view", () => {
     expect(await sel.findByText("Run 3")).toBeTruthy();
     expect(sel.queryByText("Show more")).toBeNull();
     expect(sel.queryByText("2 of 3")).toBeNull();
+  });
+
+  it("folds long lists of changed rules and uncommitted files, with their size", async () => {
+    const ids = Array.from({ length: 11 }, (_, i) => `BR-${100 + i}`);
+    await show({
+      state: "ready",
+      ...base,
+      rules: 12,
+      branch: branch({ rules: ids.map((id) => ({ id, title: id, change: "added", path: `a/${id}.md` })), uncommitted: ids.map((id) => `untracked: a/${id}.md`) }),
+      selected: none,
+    });
+    const folds = [...screen.getByLabelText("Knowledge branch").querySelectorAll("details.fold")] as HTMLDetailsElement[];
+    expect(folds.map((d) => [d.querySelector("summary")!.textContent, d.open])).toEqual([
+      ["Changed rules 11", false],
+      ["Uncommitted files 11", false],
+    ]);
   });
 
   it("shows API errors", async () => {
