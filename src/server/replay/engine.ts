@@ -9,8 +9,9 @@ import { REPLAY_CLIENT_PREFIX } from "../runs/manager.js";
 import { ScenarioRepoError } from "./repository.js";
 import { LocatorResolver, type ResolveDiagnostics } from "./locator.js";
 import { ToolInvoker, type ReplayTool } from "./invoker.js";
+import { DataError, TestDataProvider } from "./data.js";
 
-export type ReplayErrorCode = "NOT_APPROVED" | "MISSING_PARAMS" | "REPLAY_BUSY" | "SUITE_NOT_FOUND" | "SCENARIO_NOT_FOUND";
+export type ReplayErrorCode = "NOT_APPROVED" | "MISSING_PARAMS" | "REPLAY_BUSY" | "SUITE_NOT_FOUND" | "SCENARIO_NOT_FOUND" | "INVALID_DATA";
 
 export class ReplayError extends Error {
   constructor(
@@ -27,6 +28,8 @@ export interface ReplayStartInput {
   /** Default: the latest approved revision. */
   revision?: number;
   params?: Record<string, string>;
+  /** Reproducible mode: the seed and reference clock (ISO time) of an earlier replay's data. */
+  data?: { seed?: string; clock?: string };
 }
 
 export interface ReplayHandle {
@@ -82,6 +85,7 @@ export class ReplayEngine {
     }
     const { scenario } = app.scenarios.read(input.scenarioId, revision);
     const params = this.params(scenario, input.params ?? {});
+    const data = this.dataProvider(params, input.data);
     const busy = app.runs.executingRun();
     if (busy) throw new ReplayError(`run ${busy} is executing; only one run executes at a time`, "REPLAY_BUSY");
     if (!app.runs.store.listSuites().some((s) => s.id === meta.suiteId)) throw new ReplayError(`suite ${meta.suiteId} does not exist`, "SUITE_NOT_FOUND");
@@ -92,7 +96,7 @@ export class ReplayEngine {
       mode: "replay",
       task: `Replay of scenario ${scenario.id} revision ${revision}${scenario.sourceRun ? ` (recorded in run ${scenario.sourceRun})` : ""}`,
       ...(scenario.skillVersion ? { skillVersion: scenario.skillVersion } : {}),
-      replay: { scenarioId: scenario.id, scenarioRevision: revision, sha256: ref.sha256, ...(scenario.sourceRun ? { replayOf: scenario.sourceRun } : {}), params },
+      replay: { scenarioId: scenario.id, scenarioRevision: revision, sha256: ref.sha256, ...(scenario.sourceRun ? { replayOf: scenario.sourceRun } : {}), params, data: data.data() },
     });
     const runId = rec.id;
     app.scenarios.copyToRun(ref, app.runs.store.runDir(runId));
@@ -100,7 +104,7 @@ export class ReplayEngine {
     app.runs.submitPlan(runId, planMarkdown(scenario, revision), scenario.cases.map((c) => ({ id: c.id, title: c.title })), `plan from scenario ${scenario.id} revision ${revision} (${scenario.cases.length} cases)`);
     const ac = new AbortController();
     this.running.set(runId, ac);
-    const done = this.execute(runId, scenario, params, ac.signal)
+    const done = this.execute(runId, scenario, data, ac.signal)
       .catch((e: unknown) => this.abortRun(runId, `replay engine error: ${(e as Error).message}`))
       .finally(() => this.running.delete(runId));
     return { runId, done };
@@ -133,10 +137,15 @@ export class ReplayEngine {
 
   // Execution -----------------------------------------------------------------------------------
 
-  private async execute(runId: string, scenario: Scenario, params: Record<string, string>, signal: AbortSignal): Promise<RunRecord> {
+  private async execute(runId: string, scenario: Scenario, data: TestDataProvider, signal: AbortSignal): Promise<RunRecord> {
     const { app } = this;
     const tools = new ToolInvoker(app, `${REPLAY_CLIENT_PREFIX}${runId}`);
-    const ctx: RunCtx = { runId, scenario, params, vars: new Map(), tools, signal, pendingDialog: undefined };
+    const ctx: RunCtx = { runId, scenario, data, vars: new Map(), tools, signal, pendingDialog: undefined, stepId: "" };
+    data.onRealized((d) =>
+      app.runs.store.update(runId, (r) => {
+        if (r.replay) r.replay.data = d;
+      }),
+    );
 
     for (const role of scenario.roles) {
       const r = await this.call(ctx, "browser_open", { sessionId: role.id, profileId: role.profileId, role: role.id });
@@ -155,6 +164,7 @@ export class ReplayEngine {
           if (r.replay) r.replay.position = { caseId: c.id, stepId: step.id };
         });
         app.runs.setStep(runId, step.id);
+        ctx.stepId = step.id;
         const session = step.role ?? scenario.roles[0]!.id;
         let out: StepOutcome;
         try {
@@ -454,20 +464,20 @@ export class ReplayEngine {
   // Values and targets ---------------------------------------------------------------------------
 
   private value(ctx: RunCtx, v: Value): string {
-    if ("literal" in v) return v.literal;
-    if ("param" in v) {
-      const p = ctx.params[v.param];
-      if (p === undefined) throw new StepBlocked(`parameter ${v.param} has no value`);
-      return p;
+    try {
+      return ctx.data.resolve(v, ctx.stepId, (name) => ctx.vars.get(name)).value;
+    } catch (e) {
+      if (e instanceof DataError) throw new StepBlocked(e.message);
+      throw e;
     }
-    if ("var" in v) {
-      const x = ctx.vars.get(v.var);
-      if (x === undefined) throw new StepBlocked(`variable ${v.var} was not captured in this replay`);
-      return x;
-    }
-    if ("concat" in v) return v.concat.map((p) => this.value(ctx, p)).join("");
-    if ("generate" in v) throw new StepBlocked("generated values are not supported by this replay engine version");
-    throw new StepBlocked(`secret ${v.secret} cannot be resolved: no secret source is configured`);
+  }
+
+  private dataProvider(params: Record<string, string>, opts: ReplayStartInput["data"]): TestDataProvider {
+    if (opts?.seed !== undefined && !/^[A-Za-z0-9_-]{8,64}$/.test(opts.seed)) throw new ReplayError("seed must be 8 to 64 letters, digits, '_' or '-'", "INVALID_DATA");
+    const clock = opts?.clock === undefined ? undefined : new Date(opts.clock);
+    if (clock && Number.isNaN(clock.getTime())) throw new ReplayError("clock must be an ISO date and time", "INVALID_DATA");
+    const { replay } = this.app.config;
+    return new TestDataProvider({ params, secretEnv: replay.secretEnv, emailDomain: replay.emailDomain, ...(opts?.seed ? { seed: opts.seed } : {}), ...(clock ? { clock } : {}) });
   }
 
   private target(ctx: RunCtx, t: ScenarioTarget): Target {
@@ -500,9 +510,11 @@ export class ReplayEngine {
 interface RunCtx {
   runId: string;
   scenario: Scenario;
-  params: Record<string, string>;
+  data: TestDataProvider;
   vars: Map<string, string>;
   tools: ToolInvoker;
+  /** The step being executed; generated values are recorded against it. */
+  stepId: string;
   signal: AbortSignal;
   /** A dialog the last step opened; the next step must answer it. */
   pendingDialog: { dialog: string; type: string; message: string } | undefined;

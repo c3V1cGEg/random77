@@ -74,6 +74,13 @@ The human signs in once per profile; the profile keeps the sign-in between runs.
 | `attachmentLeaseMs` | `300000` | How long a run stays held by an agent that stopped responding before another agent may take it over. |
 | `humanWaitMs` | `86400000` | How long a replay waits for the human (a paused replay, a reconciliation after an uncertain operation) before it ends with the remaining cases not run. |
 
+## `replay`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `secretEnv` | none | Names of environment variables a replay may read for `{ "secret": "NAME" }` values. The value is read when the step runs, used once, and scrubbed from events, reports and logs. It is never written to the scenario or the run. |
+| `emailDomain` | `example.test` | Domain of generated email addresses. Use a reserved test domain or one the application under test accepts. |
+
 ## `snapshot`
 
 | Key | Default | Meaning |

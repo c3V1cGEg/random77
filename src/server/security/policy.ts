@@ -1,3 +1,4 @@
+import { scrubSecrets } from "./secrets.js";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -96,7 +97,7 @@ const REDACTIONS: [RegExp, string][] = [
 
 /** Best-effort redaction of credentials and tokens from free text before persistence or display. */
 export function redact(text: string): string {
-  let out = text;
+  let out = scrubSecrets(text);
   for (const [re, rep] of REDACTIONS) out = out.replace(re, rep);
   return out;
 }

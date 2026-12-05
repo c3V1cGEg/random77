@@ -66,6 +66,15 @@ export const ConfigSchema = z
       })
       .strict()
       .prefault({}),
+    replay: z
+      .object({
+        /** Environment variables a replay may read for `{ "secret": NAME }` values (RD7). */
+        secretEnv: z.array(z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, "expected an environment variable name")).max(50).default([]),
+        /** Domain of generated email addresses. Use a reserved test domain or one the application under test accepts. */
+        emailDomain: domain.default("example.test"),
+      })
+      .strict()
+      .prefault({}),
     snapshot: z
       .object({ maxChars: z.number().int().min(500).max(200_000).default(6_000) })
       .strict()

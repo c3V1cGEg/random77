@@ -34,6 +34,31 @@ export const UncertainOperationSchema = z
 export type UncertainOperation = z.infer<typeof UncertainOperationSchema>;
 
 /** What a replay run replays (RD4, RD6): the exact scenario revision, its source run and the parameters. */
+/** A generated value as used in a replay. Secrets are never listed. */
+export const RealizedValueSchema = z
+  .object({
+    stepId: z.string(),
+    rule: z.enum(["text", "email", "id", "number", "date"]),
+    value: z.string().max(200),
+    /** Date rule that produced it (dates only), e.g. "+3d Europe/Berlin iso". */
+    detail: z.string().max(120).optional(),
+  })
+  .strict();
+export type RealizedValue = z.infer<typeof RealizedValueSchema>;
+
+export const ReplayDataSchema = z
+  .object({
+    generatorVersion: z.number().int().min(1),
+    /** Seed and reference clock: a replay with the same two generates the same values. */
+    seed: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+    clock: z.string(),
+    /** Namespace in generated names, email addresses and IDs. */
+    namespace: z.string().regex(/^[a-z0-9]{4,12}$/),
+    values: z.array(RealizedValueSchema).max(1000).default([]),
+  })
+  .strict();
+export type ReplayData = z.infer<typeof ReplayDataSchema>;
+
 export const ReplayInfoSchema = z
   .object({
     scenarioId: z.string(),
@@ -45,6 +70,8 @@ export const ReplayInfoSchema = z
     params: z.record(z.string(), z.string().max(500)).default({}),
     /** Next step to execute. */
     position: z.object({ caseId: z.string(), stepId: z.string() }).strict().optional(),
+    /** Test data of the replay: what reproduces its generated values, and the values it generated. */
+    data: ReplayDataSchema.optional(),
   })
   .strict();
 export type ReplayInfo = z.infer<typeof ReplayInfoSchema>;

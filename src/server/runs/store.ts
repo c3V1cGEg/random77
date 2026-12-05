@@ -5,7 +5,7 @@ import { ID_PREFIX, newId } from "../../shared/ids.js";
 import { MAX_SUMMARY_CHARS, RunEventSchema, type NewRunEvent, type RunEvent } from "../../shared/events.js";
 import { RunRecordSchema, type ReplayInfo, type RunRecord } from "../../shared/run.js";
 import type { RunMode } from "../../shared/status.js";
-import { redact, truncate } from "../security/index.js";
+import { redact, scrubSecrets, truncate } from "../security/index.js";
 
 export const RUN_FILES = { meta: "run.json", plan: "plan.md", steps: "steps.jsonl", report: "report.md" } as const;
 export const RUN_DIRS = ["screenshots", "logs"] as const;
@@ -314,7 +314,11 @@ export class RunStore {
       ...(ev.expected !== undefined ? { expected: clean(ev.expected, 2000) } : {}),
       ...(ev.actual !== undefined ? { actual: clean(ev.actual, 2000) } : {}),
     });
-    appendDurable(path.join(this.root, rec.dir, RUN_FILES.steps), JSON.stringify(event) + "\n");
+    // Structured data is not redacted field by field; secret values are scrubbed from the whole line.
+    const raw = JSON.stringify(event);
+    const line = scrubSecrets(raw);
+    if (line !== raw) Object.assign(event, JSON.parse(line) as RunEvent);
+    appendDurable(path.join(this.root, rec.dir, RUN_FILES.steps), line + "\n");
     rec.lastSeq = event.seq;
     this.emitter.emit("event", event);
     return event;
