@@ -128,6 +128,13 @@ describe("UI", () => {
     const imgs = [...container.querySelectorAll("img")];
     expect(imgs.map((i) => i.getAttribute("src"))).toEqual(["/api/runs/r_1/files/screenshots/a%20b.png"]);
     expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+    // A click on the thumbnail opens a preview in the page, with a link to the full image; Escape closes it.
+    fireEvent.click(imgs[0]!);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.querySelector("img")!.getAttribute("src")).toBe("/api/runs/r_1/files/screenshots/a%20b.png");
+    expect(screen.getByText("Open full image in new tab").getAttribute("target")).toBe("_blank");
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     fireEvent.click(screen.getByText("Approve plan revision 2"));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/runs/r_1/plan")).toBe(true));

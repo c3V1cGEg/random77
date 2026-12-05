@@ -732,6 +732,7 @@ const TYPE_LABEL: Record<string, string> = {
 
 function Timeline({ runId, events, selectedSeq, select }: { runId: string; events: RunEvent[]; selectedSeq?: number; select: (seq?: number) => void }) {
   const [follow, setFollow] = useState(true);
+  const [preview, setPreview] = useState<string>();
   const end = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (follow) end.current?.scrollIntoView?.({ block: "nearest" });
@@ -764,7 +765,19 @@ function Timeline({ runId, events, selectedSeq, select }: { runId: string; event
             )}
             {e.evidence?.map((rel) =>
               /\.(png|jpe?g|webp)$/i.test(rel) ? (
-                <a key={rel} href={api.fileUrl(runId, rel)} target="_blank" rel="noopener noreferrer" className="evidence">
+                <a
+                  key={rel}
+                  href={api.fileUrl(runId, rel)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="evidence"
+                  onClick={(ev) => {
+                    // A plain click opens the preview; Ctrl/Cmd/middle click still opens a new tab.
+                    if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+                    ev.preventDefault();
+                    setPreview(rel);
+                  }}
+                >
                   <img src={api.fileUrl(runId, rel)} alt={rel} loading="lazy" />
                 </a>
               ) : /\.zip$/i.test(rel) ? (
@@ -782,6 +795,33 @@ function Timeline({ runId, events, selectedSeq, select }: { runId: string; event
         ))}
         <li ref={end} aria-hidden="true" />
       </ol>
+      {preview && <ImagePreview url={api.fileUrl(runId, preview)} name={preview} close={() => setPreview(undefined)} />}
     </section>
+  );
+}
+
+function ImagePreview({ url, name, close }: { url: string; name: string; close: () => void }) {
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeButton.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close]);
+  return (
+    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={name}>
+        <div className="modal-bar">
+          <span className="mono small">{name}</span>
+          <a href={url} target="_blank" rel="noopener noreferrer">
+            Open full image in new tab
+          </a>
+          <button type="button" ref={closeButton} onClick={close}>
+            Close
+          </button>
+        </div>
+        <img src={url} alt={name} />
+      </div>
+    </div>
   );
 }

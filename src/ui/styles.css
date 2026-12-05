@@ -81,6 +81,11 @@ ul.instructions li { margin-bottom: 6px; }
 .ev-defect, .ev-uncertain { border-left: 3px solid var(--bad); }
 .ev-note, .ev-instruction-queued, .ev-intervention, .ev-control { border-left: 3px solid var(--accent); }
 .evidence img { max-width: 240px; max-height: 160px; display: block; margin-top: 4px; border: 1px solid var(--line); }
+.modal-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; padding: 24px; }
+.modal { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; max-width: 95vw; max-height: 95vh; display: flex; flex-direction: column; gap: 8px; }
+.modal-bar { display: flex; align-items: center; gap: 12px; }
+.modal-bar .mono { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal img { max-width: 100%; max-height: calc(95vh - 60px); object-fit: contain; display: block; }
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
