@@ -1,0 +1,68 @@
+# Replay engine decisions
+
+These decisions settle the open points of plan 002 (§13) and the review notes in its task list. Later replay tasks refer to them as RD1–RD10. Phase 1 decisions are in `docs/decisions.md`.
+
+## RD1 — Scenario format
+
+A scenario revision is one JSON file, validated by a zod schema in `src/shared/scenario.ts` (`schemaVersion: 1`). The same schema validates scenarios read from disk, received over MCP or HTTP, and produced by the recorder. Unknown keys and unknown operations are refused. A newer `schemaVersion` is refused. An older one goes through a migration function per version; none exist yet.
+
+## RD2 — Values and captures are structured JSON, not a string language
+
+A step's input is a `Value` object. There is no template syntax and nothing is evaluated.
+
+| Value | Meaning |
+|---|---|
+| `{ "literal": "100" }` | Fixed. Boundary and negative inputs are always literals and are never regenerated. |
+| `{ "param": "customer" }` | A run parameter, entered at replay start. |
+| `{ "var": "orderId" }` | A variable captured earlier in the same replay. |
+| `{ "generate": { "kind": "text" \| "email" \| "id" \| "number" \| "date", … } }` | A generated value. Its options (prefix, length, range, date offset and time zone) are fixed by the schema. |
+| `{ "secret": "APP_API_KEY" }` | A secret reference (RD7). |
+| `{ "concat": [Value, …] }` | Parts joined, for example a prefix and a generated ID. |
+
+A capture reads one value from the page into a named variable: the source is an element's text, an input's value, or the page URL. An optional regular expression with one group extracts the part to keep, and a type (`string`, `integer`, `id`) validates it. A capture that finds nothing or does not match fails, and the steps that use the variable are blocked.
+
+## RD3 — How the agent records intent
+
+The agent annotates while it tests, in the same calls it already makes. There is no separate recording mode.
+
+- **Targets:** every element tool resolves the target once it is found. A snapshot ref is stored together with the element's role and accessible name, or else its label, test ID or placeholder, as the `semantic` target. Steps are built from `semantic`, never from refs.
+- **Inputs:** `browser_fill` and `browser_select_option` take an optional `input` argument saying what the value is: `{ "kind": "fixed" }` (the default), `{ "kind": "param", "name": … }`, `{ "kind": "var", "name": … }`, `{ "kind": "generated", "rule": … }`, or `{ "kind": "secret", "name": … }`. Without it, the value is a literal. Values of password fields and values the redactor changes are never stored.
+- **Captures:** a new tool `browser_capture` reads and validates a value, stores it as a run variable, and records a `capture` event.
+- **Checkpoints:** `test_run_event` gets the type `checkpoint`: a description of what the human must do, the session, and the state expected afterwards. Human interventions and manual sign-ins recorded in Phase 1 also become checkpoints.
+
+## RD4 — Storage
+
+Scenarios live under the artifact root, next to the runs: `<artifactRoot>/scenarios/<suiteId>/<scenarioId>/r<revision>.json`, plus `scenario.json` with the scenario's title, suite, source run and revision states. A revision file is written once and never changed. A replay run records the scenario ID and revision it used, and copies the revision into its own run folder as `scenario.json`.
+
+## RD5 — Revision approval
+
+A revision is `draft` or `approved`. The agent and the recorder can create drafts; only a human approves, in the UI or over the HTTP API with the CSRF header. A draft with open gaps (RD9) cannot be approved. Only approved revisions can be replayed. Changes are a new revision; approval never changes a revision's content.
+
+## RD6 — States: no second state machine
+
+Plan 002 §7 lists its own states. They map onto the Phase 1 run model, with one addition:
+
+| §7 state | Phase 1 model |
+|---|---|
+| CREATED, VALIDATING, READY | Preflight, before the run exists. The run is created only when preflight passes and the human confirms. |
+| RUNNING, PAUSE_REQUESTED, PAUSED, STOPPED, REPLAN_REQUIRED | `control`, unchanged. |
+| WAITING_FOR_MANUAL_CHECKPOINT | `control: PAUSED` plus `replay.checkpoint` on the run record: the checkpoint waiting for the human. |
+| COMPLETED, FAILED | `lifecycle: completed`; the case results say whether anything failed. An engine error that ends the replay sets the outcome and marks the remaining cases `NOT_RUN`. |
+
+The run record gets an optional `replay` object: source run, scenario ID and revision, parameters (non-secret), the position of the next step, and the pending checkpoint. The plan of a replay run is generated from the scenario and approved by the scenario's approval, so `PLAN_NOT_APPROVED` does not apply.
+
+## RD7 — Secrets
+
+Phase 1 has no secret store, and replay does not add one. The configuration lists the names of environment variables a replay may read: `replay.secretEnv: ["APP_API_KEY"]`. `{ "secret": "APP_API_KEY" }` is resolved from the server's environment at the moment of the step. The value is added to the redaction set of the run, so it does not reach events, logs, reports or screenshots' metadata. A scenario that contains a literal that the redactor would change is refused. Sign-in stays manual: a login page is a checkpoint, not a step with a password.
+
+## RD8 — No CSS targets in schema version 1
+
+§4 allows stable CSS as a last resort. Phase 1 has no CSS targets on purpose, and test IDs cover the stable-attribute case. Version 1 has none either. A step whose element had no role and name, label, test ID or placeholder becomes a gap (RD9). This can be reconsidered with evidence from real applications.
+
+## RD9 — Gaps
+
+The recorder lists everything it could not turn into a reliable step: a ref without a semantic target, a positional target (`nth`), an unknown or failed tool call, a variable used before any capture, an intervention without a description of the expected state. Each gap names the source event. A revision with gaps can be saved as a draft but not approved. The human resolves a gap by editing it in a new revision or by turning the step into a checkpoint.
+
+## RD10 — The replay executor holds the run
+
+A replay holds its run like an agent, under the internal client ID `replay:<runId>`, and records its events with the new actor `replay`. Phase 1 executes at most one run at a time, so an agent run and a replay never execute together. Replay steps go through the same `execute()` path as MCP tool calls: the gate, the scheduler, dialogs, `UNCERTAIN` and event recording are the same. Positional targets (`nth`) are refused in scenarios unless a human marked the step as confirmed; `within` (container scope) replaces most of them.
