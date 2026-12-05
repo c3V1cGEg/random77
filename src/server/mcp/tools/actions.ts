@@ -52,7 +52,7 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
         timeoutMs: app.config.timeouts.navigationMs + 5_000,
         run: async () => {
           const tracked = resolvePage(app, a.sessionId, a.pageId);
-          guardMutation(app, tracked);
+          guardMutation(app, tracked, undefined, { navigatingAway: true });
           const resp = await tracked.page.goto(a.url, { waitUntil: a.waitUntil ?? "load", timeout: app.config.timeouts.navigationMs });
           const url = tracked.page.url();
           return { url, title: await tracked.page.title().catch(() => ""), httpStatus: resp?.status() };

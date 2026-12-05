@@ -8,6 +8,7 @@ import { GateError, RunControlGate } from "../execution/gate.js";
 import type { ControlAction } from "../../shared/api.js";
 import type { RunBinding, ToolRecord } from "../mcp/tools/runtime.js";
 import { RunStore, type CreateRunInput } from "./store.js";
+import { redact } from "../security/index.js";
 
 /** Maps one tool call to its timeline event type. */
 export function toolEventType(rec: ToolRecord): EventType {
@@ -288,7 +289,8 @@ export class RunManager implements RunBinding {
    * case with failed assertions or defects (e.g. after a human worked around a defect). A retest is
    * a separate case (retestOf) with its own result.
    */
-  setCaseResult(runId: string, caseId: string, result: TestCase["result"], note?: string, extra: Partial<NewRunEvent> = {}): RunEvent {
+  setCaseResult(runId: string, caseId: string, result: TestCase["result"], rawNote?: string, extra: Partial<NewRunEvent> = {}): RunEvent {
+    const note = rawNote === undefined ? undefined : redact(rawNote);
     const rec = this.store.get(runId);
     const existing = rec.cases.find((c) => c.id === caseId);
     if (existing?.result === "FAIL" && result !== "FAIL")
@@ -517,7 +519,8 @@ export class RunManager implements RunBinding {
   }
 
   /** Marks the run finished; terminal runs are never reopened. */
-  finish(runId: string, outcome: string | undefined): RunRecord {
+  finish(runId: string, rawOutcome: string | undefined): RunRecord {
+    const outcome = rawOutcome === undefined ? undefined : redact(rawOutcome);
     const stopped = this.gate(runId).state === "STOPPED";
     const rec = this.store.update(runId, (r) => {
       r.lifecycle = stopped ? "stopped" : "completed";

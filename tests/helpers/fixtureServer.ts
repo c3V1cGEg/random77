@@ -27,6 +27,11 @@ export async function startFixtureServer(): Promise<FixtureServer> {
       res.end(`<!doctype html><title>Slow ${ms}</title><h1>Slow page</h1>`);
       return;
     }
+    if (u.pathname === "/redirect") {
+      res.writeHead(302, { location: u.searchParams.get("to") ?? "/" });
+      res.end();
+      return;
+    }
     if (u.pathname === "/login") {
       const user = u.searchParams.get("user") ?? "anon";
       res.writeHead(302, {

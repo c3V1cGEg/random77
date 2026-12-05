@@ -1,7 +1,7 @@
 import type { Locator } from "playwright";
 import type { App } from "../../app.js";
 import { buildLocator, describeTarget, type Target, type TrackedPage } from "../../browser/index.js";
-import { isDestructiveName, isProductionUrl, safeUrlForLog } from "../../security/index.js";
+import { isDestructiveName, isProductionUrl, isUrlAllowed, safeUrlForLog } from "../../security/index.js";
 import { ToolError } from "./runtime.js";
 
 export function resolvePage(app: App, sessionId: string, pageId?: string): TrackedPage {
@@ -32,10 +32,23 @@ export async function resolveTarget(app: App, sessionId: string, tracked: Tracke
   return buildLocator(tracked.page, target);
 }
 
-/** Policy for state-changing operations (§8): no mutations on production unless explicitly allowed. */
-export function guardMutation(app: App, tracked: TrackedPage, target?: Target): void {
+/**
+ * Policy for state-changing operations (§8): none on a page outside the allowed domains (reached by
+ * a redirect, a link or a popup, e.g. an identity provider), none on production unless explicitly
+ * allowed.
+ */
+export function guardMutation(app: App, tracked: TrackedPage, target?: Target, opts: { navigatingAway?: boolean } = {}): void {
   const { policy } = app.config;
   const url = tracked.page.url();
+  // Navigating to an allowed URL is how the agent leaves such a page; the target URL is checked by the caller.
+  if (!opts.navigatingAway && !isUrlAllowed(url, policy.allowedDomains))
+    throw new ToolError(
+      `state-changing operations are not allowed on ${safeUrlForLog(url)}: it is outside policy.allowedDomains`,
+      "BLOCKED",
+      undefined,
+      "The page left the allowed domains (redirect, link or popup). Sign-ins are done by the human; otherwise navigate back to an allowed URL.",
+      "POLICY",
+    );
   if (!policy.allowProductionMutations && isProductionUrl(url, policy.productionDomains))
     throw new ToolError(`state-changing operations are not allowed on production (${safeUrlForLog(url)})`, "BLOCKED", undefined, "Production is read-only by configuration.", "POLICY");
   const name = target?.name ?? target?.text;
