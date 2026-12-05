@@ -53,9 +53,16 @@ describe("navigation and action tools", () => {
     const r = await c.call("browser_click", { ...s, target: { role: "link", name: "Form" } });
     expect(r).toMatchObject({ status: "OK", title: "Fixture Form" });
     expect(r.url).toContain("form.html");
+    const t0 = Date.now();
     const t = await c.call("browser_click", { ...s, target: { role: "button", name: "Does not exist" } });
-    expect(t.status).toBe("TIMEOUT");
+    expect(t).toMatchObject({ status: "ERROR", code: "NOT_FOUND" });
     expect(t.error.length).toBeLessThan(450);
+    expect(Date.now() - t0).toBeLessThan(4_000);
+    // A near miss names the close elements, so the agent can correct the target at once.
+    const near = await c.call("browser_fill", { ...s, target: { label: "Amout" }, value: "1" });
+    expect(near).toMatchObject({ status: "ERROR", code: "NOT_FOUND" });
+    expect(near.hint).toContain('spinbutton "Amount"');
+    expect((await c.call("browser_click", { ...s, target: { role: "button", name: "Sumbit" } })).hint).toMatch(/^Near matches: button "Submit"/);
     const bad = await c.client.callTool({ name: "browser_click", arguments: { ...s, target: { role: "button", label: "x" } } });
     expect(bad.isError).toBe(true);
     expect(await c.call("browser_click", { sessionId: "ghost", target: { text: "x" } })).toMatchObject({ status: "ERROR", code: "UNKNOWN_SESSION" });

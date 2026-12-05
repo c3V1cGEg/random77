@@ -86,3 +86,68 @@ export async function pageDelta(app: App, sessionId: string, tracked: TrackedPag
 export function snapshotBefore(app: App, sessionId: string, tracked: TrackedPage): { url: string; pages: number } {
   return { url: tracked.page.url(), pages: [...app.sessions.get(sessionId).pages.values()].filter((p) => !p.closed).length };
 }
+
+/**
+ * Fails fast when a semantic target matches nothing after a short wait, with near matches from the
+ * accessibility tree, instead of letting the action wait for its full timeout. Elements that exist
+ * but are not yet actionable still get the full timeout.
+ */
+export async function requirePresent(tracked: TrackedPage, target: Target, loc: Locator, waitMs: number): Promise<void> {
+  if (target.ref) return;
+  await loc
+    .first()
+    .waitFor({ state: "attached", timeout: waitMs })
+    .catch(() => undefined);
+  if ((await loc.count()) > 0) return;
+  const near = await nearMatches(tracked, target);
+  throw new ToolError(
+    `no element matches ${describeTarget(target)}`,
+    "ERROR",
+    "NOT_FOUND",
+    near.length ? `Near matches: ${near.join("; ")}.` : "Take a browser_snapshot to see the elements; if the element appears later, wait with browser_wait_for first.",
+  );
+}
+
+const norm = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+function distance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j]! + 1, cur[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length]!;
+}
+
+const INPUT_ROLES = new Set(["textbox", "searchbox", "combobox", "spinbutton", "checkbox", "radio", "listbox", "slider", "switch"]);
+
+/** Up to 5 elements whose role and accessible name are close to the target, e.g. `textbox "User name"`. */
+export async function nearMatches(tracked: TrackedPage, t: Target): Promise<string[]> {
+  const wanted = t.name ?? t.label ?? t.text ?? t.placeholder ?? t.testId;
+  if (wanted === undefined) return [];
+  const w = norm(wanted);
+  const snap = await tracked.page
+    .locator("body")
+    .ariaSnapshot({ timeout: 2_000 })
+    .catch(() => "");
+  const scored = new Map<string, number>();
+  for (const line of snap.split("\n")) {
+    const m = /^\s*- (\w+) "((?:[^"\\]|\\.)*)"/.exec(line) ?? /^\s*- (text): (.+)$/.exec(line);
+    if (!m) continue;
+    const [, role, raw] = m as unknown as [string, string, string];
+    const name = raw.replace(/\\(.)/g, "$1");
+    const n = norm(name);
+    if (!n || !w) continue;
+    let d = distance(w, n) / Math.max(w.length, n.length);
+    if (n.includes(w) || w.includes(n)) d = Math.min(d, 0.2);
+    if (t.role ? role !== t.role : t.label !== undefined || t.placeholder !== undefined ? !INPUT_ROLES.has(role) : false) d += 0.3;
+    if (d > 0.6) continue;
+    const key = role === "text" ? `text "${name}"` : `${role} "${name}"`;
+    scored.set(key, Math.min(scored.get(key) ?? 1, d));
+  }
+  return [...scored.entries()]
+    .sort((a, b) => a[1] - b[1])
+    .slice(0, 5)
+    .map(([k]) => k.slice(0, 120));
+}

@@ -5,7 +5,7 @@ import { assertUrlAllowed, isUrlAllowed, safeUrlForLog } from "../../security/in
 import { defineTool, execute, type ToolDeps } from "./runtime.js";
 import { pageArg, runArg, sessionArg } from "./common.js";
 import { checkInput, describeElement, InputKindSchema, newIntent, protectValue, type InputKind } from "./intent.js";
-import { guardMutation, pageDelta, resolvePage, resolveTarget, snapshotBefore } from "./pageOps.js";
+import { guardMutation, pageDelta, resolvePage, requirePresent, resolveTarget, snapshotBefore } from "./pageOps.js";
 
 type ActionFn = (ctx: { target?: Target }) => Promise<void>;
 
@@ -36,6 +36,7 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
         guardMutation(app, tracked, args.target);
         const before = snapshotBefore(app, args.sessionId, tracked);
         const loc = args.target ? await resolveTarget(app, args.sessionId, tracked, args.target) : undefined;
+        if (args.target && loc) await requirePresent(tracked, args.target, loc, Math.min(2_000, actionMs()));
         if (intent && args.target && loc) await describeElement(intent, tracked.page, args.target, loc, args.target.ref ? app.refs.info(args.sessionId, tracked.pageId, args.target.ref) : undefined);
         if (intent && opts.protect) await protectValue(intent, opts.protect.key, opts.protect.value, loc, opts.input?.kind === "secret");
         await fn(loc, tracked.page);
