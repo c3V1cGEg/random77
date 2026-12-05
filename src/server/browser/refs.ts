@@ -8,6 +8,14 @@
 export interface RefScope {
   generation: number;
   refs: Set<string>;
+  /** Role and accessible name each ref had in the snapshot that issued it. */
+  info: Map<string, RefInfo>;
+}
+
+/** How a snapshot line described the element behind a ref. */
+export interface RefInfo {
+  role: string;
+  name?: string;
 }
 
 export class RefRegistry {
@@ -25,15 +33,21 @@ export class RefRegistry {
   }
 
   /** Records refs emitted by a snapshot of the current generation (merged with earlier scoped snapshots). */
-  record(sessionId: string, pageId: string, refs: Iterable<string>): void {
+  record(sessionId: string, pageId: string, refs: Iterable<string>, info?: ReadonlyMap<string, RefInfo>): void {
     const k = this.key(sessionId, pageId);
     const gen = this.generation(sessionId, pageId);
     let scope = this.scopes.get(k);
     if (!scope || scope.generation !== gen) {
-      scope = { generation: gen, refs: new Set() };
+      scope = { generation: gen, refs: new Set(), info: new Map() };
       this.scopes.set(k, scope);
     }
     for (const r of refs) scope.refs.add(r);
+    if (info) for (const [r, i] of info) scope.info.set(r, i);
+  }
+
+  /** Role and name of a valid ref, as its snapshot described it. */
+  info(sessionId: string, pageId: string, ref: string): RefInfo | undefined {
+    return this.isValid(sessionId, pageId, ref) ? this.scopes.get(this.key(sessionId, pageId))?.info.get(ref) : undefined;
   }
 
   /** Invalidates all refs of a page (navigation, manual intervention, page closed). */
@@ -107,6 +121,23 @@ export function compactSnapshot(snapshot: string): string {
   return snapshot
     .replaceAll(" [cursor=pointer]", "")
     .replace(/^(\s*- )([a-z]+)((?: "(?:[^"\\]|\\.)*")?(?: \[[^\]]*\])*?) \[ref=(?:f\d+)?e\d+\]/gm, (m, lead: string, role: string, rest: string) => (UNREFFED_ROLES.has(role) ? `${lead}${role}${rest}` : m));
+}
+
+/** Role and accessible name per ref, from snapshot lines like `- button "Save" [ref=s1e10]`. */
+export function extractRefInfo(snapshot: string): Map<string, RefInfo> {
+  const out = new Map<string, RefInfo>();
+  for (const m of snapshot.matchAll(/^\s*- ([a-z]+)(?: "((?:[^"\\]|\\.)*)")?[^\n]*?\[ref=((?:s\d+)?(?:f\d+)?e\d+)\]/gm)) {
+    let name: string | undefined;
+    if (m[2] !== undefined) {
+      try {
+        name = JSON.parse(`"${m[2]}"`) as string;
+      } catch {
+        name = m[2];
+      }
+    }
+    out.set(m[3]!, { role: m[1]!, ...(name ? { name } : {}) });
+  }
+  return out;
 }
 
 export function extractRefs(snapshot: string): string[] {

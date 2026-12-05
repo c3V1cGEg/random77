@@ -40,6 +40,7 @@ export function toolEvent(rec: ToolRecord, caseId?: string): NewRunEvent {
     ...(rec.expected !== undefined ? { expected: rec.expected } : {}),
     ...(rec.actual !== undefined ? { actual: rec.actual } : rec.status === "ERROR" && rec.error ? { actual: rec.error } : {}),
     ...(rec.evidence && rec.evidence.length ? { evidence: rec.evidence } : {}),
+    ...(rec.intent ? { data: { intent: rec.intent } } : {}),
   };
 }
 

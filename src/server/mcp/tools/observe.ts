@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { compactSnapshot, describeTarget, extractRefs, TargetSchema } from "../../browser/index.js";
+import { compactSnapshot, describeTarget, extractRefInfo, extractRefs, TargetSchema } from "../../browser/index.js";
 import { safeUrlForLog } from "../../security/index.js";
 import { ToolError, defineTool, execute, type ToolDeps } from "./runtime.js";
 import { pageArg, runArg, sessionArg } from "./common.js";
@@ -69,7 +69,7 @@ export function registerObserveTools(server: McpServer, deps: ToolDeps): void {
             if (withRefs) {
               // A full-page AI snapshot renumbers refs; scoped snapshots add to the current set.
               if (!a.target) app.refs.invalidate(a.sessionId, tracked.pageId);
-              app.refs.record(a.sessionId, tracked.pageId, extractRefs(text));
+              app.refs.record(a.sessionId, tracked.pageId, extractRefs(text), extractRefInfo(text));
             }
             snap = { id: `s${++counter}`, text, generation: app.refs.generation(a.sessionId, tracked.pageId) };
             cache.set(key, snap);

@@ -4,6 +4,7 @@ import { describeTarget, TargetSchema, type Target } from "../../browser/index.j
 import { assertUrlAllowed, isUrlAllowed, safeUrlForLog } from "../../security/index.js";
 import { defineTool, execute, type ToolDeps } from "./runtime.js";
 import { pageArg, runArg, sessionArg } from "./common.js";
+import { describeElement, newIntent, protectValue } from "./intent.js";
 import { guardMutation, pageDelta, resolvePage, resolveTarget, snapshotBefore } from "./pageOps.js";
 
 type ActionFn = (ctx: { target?: Target }) => Promise<void>;
@@ -13,25 +14,36 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
   const actionMs = () => app.config.timeouts.actionMs;
 
   /** One state-changing page operation with explicit session/page targeting. */
-  const action = (tool: string, args: { run?: string | undefined; sessionId: string; pageId?: string | undefined; target?: Target | undefined }, label: string, fn: (loc: import("playwright").Locator | undefined, page: import("playwright").Page) => Promise<void>, timeoutMs = actionMs() + 5_000) =>
-    execute(deps, {
+  const action = (
+    tool: string,
+    args: { run?: string | undefined; sessionId: string; pageId?: string | undefined; target?: Target | undefined },
+    label: string,
+    fn: (loc: import("playwright").Locator | undefined, page: import("playwright").Page) => Promise<void>,
+    opts: { timeoutMs?: number; intentArgs?: Record<string, unknown>; protect?: { key: string; value: string } } = {},
+  ) => {
+    const intent = args.run ? newIntent(tool, opts.intentArgs) : undefined;
+    return execute(deps, {
       tool,
+      ...(intent ? { intent } : {}),
       kind: "mutation",
       ...(args.run ? { runId: args.run } : {}),
       sessionId: args.sessionId,
       pageId: args.pageId ?? "p1",
-      timeoutMs,
+      timeoutMs: opts.timeoutMs ?? actionMs() + 5_000,
       run: async () => {
         const tracked = resolvePage(app, args.sessionId, args.pageId);
         guardMutation(app, tracked, args.target);
         const before = snapshotBefore(app, args.sessionId, tracked);
         const loc = args.target ? await resolveTarget(app, args.sessionId, tracked, args.target) : undefined;
+        if (intent && args.target && loc) await describeElement(intent, tracked.page, args.target, loc, args.target.ref ? app.refs.info(args.sessionId, tracked.pageId, args.target.ref) : undefined);
+        if (intent && opts.protect) await protectValue(intent, opts.protect.key, opts.protect.value, loc);
         await fn(loc, tracked.page);
         return pageDelta(app, args.sessionId, tracked, before);
       },
       ok: (delta) => delta,
       summary: (_v, st) => `${label} [${args.sessionId}/${args.pageId ?? "p1"}]: ${st}`,
     });
+  };
 
   const base = { run: runArg, sessionId: sessionArg, pageId: pageArg };
   const target = TargetSchema.describe("Element target: {role,name} | {label} | {testId} | {text} | {placeholder} | {ref}.");
@@ -46,6 +58,7 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
       return execute(deps, {
         tool: "browser_navigate",
         kind: "mutation",
+        ...(a.run ? { intent: newIntent("browser_navigate", { url: a.url, waitUntil: a.waitUntil }) } : {}),
         ...(a.run ? { runId: a.run } : {}),
         sessionId: a.sessionId,
         pageId: a.pageId ?? "p1",
@@ -77,11 +90,14 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
       action("browser_click", a, `click ${describeTarget(a.target)}`, async (loc) => {
         const opts = { timeout: actionMs(), ...(a.button ? { button: a.button } : {}) };
         await (a.double ? loc!.dblclick(opts) : loc!.click(opts));
-      }),
+      }, { intentArgs: { button: a.button, double: a.double } }),
   );
 
   defineTool(server, "browser_fill", "Clear and fill one input/textarea/contenteditable. Never type credentials; logins are manual.", { ...base, target, value: z.string().max(5000) }, async (a) =>
-    action("browser_fill", a, `fill ${describeTarget(a.target)}`, async (loc) => loc!.fill(a.value, { timeout: actionMs() })),
+    action("browser_fill", a, `fill ${describeTarget(a.target)}`, async (loc) => loc!.fill(a.value, { timeout: actionMs() }), {
+      intentArgs: { value: a.value },
+      protect: { key: "value", value: a.value },
+    }),
   );
 
   defineTool(
@@ -93,7 +109,7 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
       action("browser_press_key", a, `press ${a.key}${a.target ? ` on ${describeTarget(a.target)}` : ""}`, async (loc, page) => {
         if (loc) await loc.press(a.key, { timeout: actionMs() });
         else await page.keyboard.press(a.key);
-      }),
+      }, { intentArgs: { key: a.key } }),
   );
 
   defineTool(
@@ -104,7 +120,7 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
     async (a) =>
       action("browser_select_option", a, `select ${a.values.length} option(s) in ${describeTarget(a.target)}`, async (loc) => {
         await loc!.selectOption(a.values, { timeout: actionMs() });
-      }),
+      }, { intentArgs: { values: a.values } }),
   );
 
   defineTool(server, "browser_hover", "Hover over one element (menus, tooltips).", { ...base, target }, async (a) =>
@@ -127,6 +143,6 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
         const dy = dir === "top" ? -1e6 : dir === "bottom" ? 1e6 : dir === "down" ? vh * 0.8 : -vh * 0.8;
         await page.mouse.wheel(0, dy);
         await page.waitForTimeout(150);
-      }),
+      }, { intentArgs: { direction: a.direction } }),
   );
 }

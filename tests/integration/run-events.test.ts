@@ -47,7 +47,9 @@ describe("persisted run event stream", () => {
     const fill = evs.find((e) => e.tool === "browser_fill")!;
     expect(fill.durationMs).toBeGreaterThanOrEqual(0);
     expect(fill.operationId).toMatch(/^op_/);
-    expect(JSON.stringify(evs)).not.toContain("ann@example.com");
+    // The value is not in the event text; the structured intent keeps it for replay (not a password field).
+    expect(JSON.stringify(evs.map(({ data: _d, ...e }) => e))).not.toContain("ann@example.com");
+    expect(fill.data?.intent).toMatchObject({ tool: "browser_fill", target: { label: "Name" }, args: { value: "ann@example.com" } });
     // The suspended click is recorded as DIALOG_PENDING, then once more with its final result when the dialog is handled.
     expect(evs.filter((e) => e.tool === "browser_click" && e.type === "action").map((e) => [e.status, e.operationId])).toEqual([
       ["DIALOG_PENDING", d.op],

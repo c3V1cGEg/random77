@@ -3,6 +3,7 @@ import type { Locator, Page } from "playwright";
 import { z } from "zod";
 import { describeTarget, TargetSchema, type Target } from "../../browser/index.js";
 import { safeUrlForLog, truncate } from "../../security/index.js";
+import { describeElement, newIntent } from "./intent.js";
 import { defineTool, execute, ToolError, type ToolDeps } from "./runtime.js";
 import { pageArg, runArg, sessionArg } from "./common.js";
 import { resolvePage, resolveTarget } from "./pageOps.js";
@@ -109,6 +110,7 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
         return execute(deps, {
           tool: "browser_assert",
           kind: "dialog",
+          ...(a.run ? { intent: newIntent("browser_assert", { check: a.check, expected: a.expected, dialogType: a.dialogType }) } : {}),
           ...(a.run ? { runId: a.run } : {}),
           sessionId: a.sessionId,
           run: async () => {
@@ -124,9 +126,11 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
           summary: (v, st) => `assert dialog ${a.dialogType ?? ""} ${JSON.stringify(a.expected ?? "")}: ${v && !v.pass ? "FAILED" : st}`,
         });
       const timeoutMs = Math.min(a.timeoutMs ?? app.config.timeouts.actionMs, cap());
+      const intent = a.run ? newIntent("browser_assert", { check: a.check, expected: a.expected, timeoutMs: a.timeoutMs }) : undefined;
       return execute(deps, {
         tool: "browser_assert",
         kind: "observation",
+        ...(intent ? { intent } : {}),
         ...(a.run ? { runId: a.run } : {}),
         sessionId: a.sessionId,
         pageId: a.pageId ?? "p1",
@@ -134,6 +138,7 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
         run: async () => {
           const tracked = resolvePage(app, a.sessionId, a.pageId);
           const loc = a.target ? await resolveTarget(app, a.sessionId, tracked, a.target) : undefined;
+          if (intent && a.target && loc) await describeElement(intent, tracked.page, a.target, loc, a.target.ref ? app.refs.info(a.sessionId, tracked.pageId, a.target.ref) : undefined);
           return poll(tracked.page, loc, a.check, a.expected, timeoutMs);
         },
         ok: (v) =>
@@ -152,9 +157,11 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
       validate(a);
       if (a.check === "dialog") throw new ToolError("check 'dialog' is only available in browser_assert", "ERROR", "INVALID_ARGS");
       const timeoutMs = Math.min(a.timeoutMs ?? app.config.timeouts.actionMs, cap());
+      const intent = a.run ? newIntent("browser_wait_for", { check: a.check, expected: a.expected, timeoutMs: a.timeoutMs }) : undefined;
       return execute(deps, {
         tool: "browser_wait_for",
         kind: "observation",
+        ...(intent ? { intent } : {}),
         ...(a.run ? { runId: a.run } : {}),
         sessionId: a.sessionId,
         pageId: a.pageId ?? "p1",
@@ -162,6 +169,7 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
         run: async () => {
           const tracked = resolvePage(app, a.sessionId, a.pageId);
           const loc = a.target ? await resolveTarget(app, a.sessionId, tracked, a.target) : undefined;
+          if (intent && a.target && loc) await describeElement(intent, tracked.page, a.target, loc, a.target.ref ? app.refs.info(a.sessionId, tracked.pageId, a.target.ref) : undefined);
           return poll(tracked.page, loc, a.check, a.expected, timeoutMs);
         },
         ok: (v) => (v.pass ? { waitedMs: v.waitedMs, expected: truncate(describe(a), 300) } : { status: "TIMEOUT", error: `condition not met within ${timeoutMs} ms`, expected: truncate(describe(a), 300), actual: truncate(v.actual, 300) }),

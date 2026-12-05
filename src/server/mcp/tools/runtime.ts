@@ -10,6 +10,7 @@ import { PolicyError, redact, truncate } from "../../security/index.js";
 import { ID_PREFIX, newId } from "../../../shared/ids.js";
 import type { BlockReason, ToolStatus } from "../../../shared/status.js";
 import { ToolResultSchema, type ToolResult } from "../../../shared/tools.js";
+import type { Intent } from "./intent.js";
 
 export interface ToolDeps {
   app: App;
@@ -61,6 +62,8 @@ export interface ToolRecord {
   expected?: string;
   actual?: string;
   error?: string;
+  /** Structured intent for replay (RD3); only recorded for actions and assertions. */
+  intent?: Intent;
 }
 
 export function permissiveBinding(artifactRoot: string): RunBinding {
@@ -131,6 +134,8 @@ export interface OpRequest<T> {
   summary?: (value: T | undefined, status: ToolStatus) => string;
   evidence?: (value: T) => string[] | undefined;
   onLateSettle?: (outcome: SettledOutcome<T>) => void;
+  /** Intent recorded with the event; filled in by `run` while the target is resolved. */
+  intent?: Intent;
 }
 
 /** Scheduler reservation while a dialog suspends an operation: only dialog and lifecycle work. */
@@ -175,6 +180,7 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
       ...(result.expected !== undefined ? { expected: String(result.expected) } : {}),
       ...(result.actual !== undefined ? { actual: String(result.actual) } : {}),
       ...(typeof result.error === "string" ? { error: result.error } : {}),
+      ...(req.intent && req.runId ? { intent: req.intent } : {}),
     });
   const started = Date.now();
   const outcome = await app.scheduler.submit<T>({

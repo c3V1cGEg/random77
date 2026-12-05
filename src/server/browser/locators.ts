@@ -8,6 +8,7 @@ const ARIA_ROLES = [
 ] as const;
 const ROLE_SET: ReadonlySet<string> = new Set(ARIA_ROLES);
 type AriaRole = (typeof ARIA_ROLES)[number];
+export const isAriaRole = (r: string): boolean => ROLE_SET.has(r);
 
 /**
  * Element target. Prefer role+name, label or testId; `ref` comes from the latest browser_snapshot of

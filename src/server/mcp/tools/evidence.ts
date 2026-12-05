@@ -8,6 +8,7 @@ import { confinePath } from "../../security/index.js";
 import { defineTool, execute, ToolError, type ToolDeps } from "./runtime.js";
 import { pageArg, runArg, sessionArg } from "./common.js";
 import { guardMutation, resolvePage, resolveTarget } from "./pageOps.js";
+import { describeElement, newIntent } from "./intent.js";
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$/;
 
@@ -98,9 +99,11 @@ export function registerEvidenceTools(server: McpServer, deps: ToolDeps): void {
       const root = app.config.policy.uploadDir;
       if (!fs.existsSync(root)) throw new ToolError("the approved upload directory does not exist", "BLOCKED", undefined, "Ask the human to configure policy.uploadDir.", "POLICY");
       const files = a.files.map((f) => confinePath(root, f, { mustExist: true }));
+      const intent = a.run ? newIntent("browser_upload_file", { files: a.files }) : undefined;
       return execute(deps, {
         tool: "browser_upload_file",
         kind: "mutation",
+        ...(intent ? { intent } : {}),
         ...(a.run ? { runId: a.run } : {}),
         sessionId: a.sessionId,
         pageId: a.pageId ?? "p1",
@@ -109,6 +112,7 @@ export function registerEvidenceTools(server: McpServer, deps: ToolDeps): void {
           const tracked = resolvePage(app, a.sessionId, a.pageId);
           guardMutation(app, tracked, a.target);
           const loc = await resolveTarget(app, a.sessionId, tracked, a.target);
+          if (intent) await describeElement(intent, tracked.page, a.target, loc, a.target.ref ? app.refs.info(a.sessionId, tracked.pageId, a.target.ref) : undefined);
           await loc.setInputFiles(files, { timeout: app.config.timeouts.actionMs });
           return { count: files.length };
         },

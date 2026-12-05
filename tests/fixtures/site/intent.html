@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fixture Intent</title></head>
+<body><h1>Sign in and order</h1>
+<label for="user">User</label><input id="user">
+<label for="pw">Password</label><input id="pw" type="password">
+<input placeholder="Search orders" id="q">
+<div data-testid="row-1"><span>Order 1</span><button>Open</button></div>
+<div data-testid="row-2"><span>Order 2</span><button>Open</button></div>
+<button data-testid="save" onclick="document.getElementById('out').textContent='saved'">Save</button>
+<p id="out" data-testid="out"></p>
+</body></html>
