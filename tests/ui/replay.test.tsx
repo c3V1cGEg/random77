@@ -271,6 +271,57 @@ describe("replay UI", () => {
     expect(redactValue("REQ-12345")).toBe("RE•••••••");
   });
 
+  it("comparison panel: verdicts per case with reasons, skipped checks and changed steps; no fix claimed where cases differ", async () => {
+    routes["GET /api/runs/r_2"] = { run: replayRun({ lifecycle: "completed", control: "STOPPED" }), plan: "", executing: false, attached: false };
+    const summary = { fixed: 1, new_failure: 0, unchanged_pass: 0, unchanged_fail: 0, inconclusive: 0, not_comparable: 1, only_in_source: 0, only_in_replay: 0, skippedChecks: 1, interventions: { source: 1, replay: 0 } };
+    const comparison = {
+      sourceRun: "r_src",
+      replayRun: "r_2",
+      scenarioId: "sc_1",
+      baseline: { kind: "recording", run: "r_src" },
+      revision: { replay: 2, changed: true, changedCases: ["TC-02"] },
+      summary,
+      cases: [
+        {
+          caseId: "TC-01",
+          title: "Submit",
+          source: "FAIL",
+          replay: "PASS",
+          equivalent: true,
+          verdict: "fixed",
+          reasons: [],
+          skippedChecks: [],
+          steps: [{ index: 1, op: "assert", label: "assert …", replayStepId: "a1", source: "fail", replay: "pass", change: "fixed" }],
+          interventions: { source: [{ seq: 4, summary: `Closed a banner ${XSS}` }], replay: [] },
+        },
+        { caseId: "TC-02", title: "Approve", source: "PASS", replay: "PASS", equivalent: false, verdict: "not_comparable", reasons: ["1 check(s) of the source run are not in the replayed revision"], skippedChecks: ['assert {"expected":"pending"}'], steps: [], interventions: { source: [], replay: [] } },
+      ],
+      notes: ["A fix or a new failure is claimed only for cases whose checks and preconditions are equivalent in both runs."],
+    };
+    routes["GET /api/runs/r_2/compare"] = { comparison };
+    routes["GET /api/runs/r_2/compare?with=r_9"] = { status: 409, body: { error: "run r_9 did not replay scenario sc_1", code: "NOT_COMPARABLE" } };
+    go("/runs/r_2");
+    fireEvent.click(await screen.findByRole("button", { name: "Compare with source" }));
+    const panel = await screen.findByLabelText("Comparison");
+    await waitFor(() => expect(panel.querySelector('[data-case="TC-01"]')).not.toBeNull());
+    const row = (id: string) => panel.querySelector(`[data-case="${id}"]`)!.textContent!;
+    expect(row("TC-01")).toContain("fixed");
+    expect(row("TC-01")).toContain("step a1: fail → pass (fixed)");
+    expect(row("TC-01")).toContain("source: Closed a banner");
+    expect(row("TC-02")).toContain("not comparable");
+    expect(row("TC-02")).toContain("not in the replayed revision");
+    expect(row("TC-02")).toContain('Skipped checks:assert {"expected":"pending"}');
+    expect(panel.textContent).toContain("revision changed: TC-02");
+    expect(panel.textContent).toContain("1 fixed · 0 new failure(s)");
+    expect(panel.textContent).toContain("claimed only for cases whose checks and preconditions are equivalent");
+    expect(panel.querySelector("img")).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/Run to compare with/), { target: { value: "r_9" } });
+    fireEvent.click(screen.getByRole("button", { name: "Compare" }));
+    expect((await screen.findByText(/did not replay scenario sc_1/)).getAttribute("role")).toBe("alert");
+    expect(panel.querySelector("table")).toBeNull();
+  });
+
   it("'Replay…' on a finished run opens its scenario, drafting one when the run has none", async () => {
     const done = replayRun({ id: "r_src", mode: "interactive", lifecycle: "completed", replay: undefined });
     routes["GET /api/runs/r_src"] = { run: done, plan: "", executing: false, attached: false };

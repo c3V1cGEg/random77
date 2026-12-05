@@ -103,7 +103,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
   Done when: API tests including the security checks pass.
 - [x] **T21** UI: "Replay" on an eligible run or scenario revision; preflight view (source run, revision, environment, roles, data settings, checkpoints, risks, gaps) with parameters and confirmation; replay label and source link in the run list; checkpoint panel with confirm and note; generated data shown redacted; blockers shown as actionable.
   Done when: UI tests and a browser UI test pass.
-- [ ] **T22** `RunComparator`: case and step comparison of source and replay (fixed failures, new failures, skipped checks, revision changes, interventions), only where assertions and preconditions are equivalent. API and UI view.
+- [x] **T22** `RunComparator`: case and step comparison of source and replay (fixed failures, new failures, skipped checks, revision changes, interventions), only where assertions and preconditions are equivalent. API and UI view.
   Done when: tests cover equivalent and non-equivalent cases; no regression is claimed for non-equivalent ones.
 - [ ] **T23** Replay report: source and new run, scenario revision, environment, actual steps, expected versus observed, generated data, locators, checkpoints, cleanup. Built from recorded events without rerunning.
   Done when: report tests pass; source artifacts are unchanged.

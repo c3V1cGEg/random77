@@ -158,3 +158,13 @@ A replay holds its run like an agent, under the internal client ID `replay:<runI
   - while the replay waits at a checkpoint, it shows the instruction, the expected state and the role, with fields for the note and the values the checkpoint provides;
   - generated values are shown redacted (their first two characters only), and captured variables by name only;
   - an interrupted replay first asks for a reconciliation, then offers "Resume replay".
+
+## Run comparison
+
+`GET /api/runs/:id/compare[?with=<run>]` compares a finished replay with the run its scenario was recorded from, or with an earlier replay of the same scenario. The run page shows it under "Compare with an earlier run". Comparing only reads the stored runs, events and scenario revisions; it changes nothing.
+
+- **Baseline.** Against the recorded run, the source side is what the recorder reads from that run's events, with failed assertions kept: they are checks the tester made, even though drafts leave them out. Against an earlier replay, the source side is the revision that replay ran, with its recorded step outcomes.
+- **Equivalence.** A case is equivalent when both sides run the same steps in the same order, ignoring IDs, notes, confirmation flags, source references and timeouts. A missing role means the scenario's only role, and a recorded navigation whose query string the recorder dropped is compared by origin and path. Against an earlier replay, every parameter the case reads must also have the same value.
+- **Claims.** `fixed` and `new_failure`, per case and per assertion step, are claimed only for equivalent cases with PASS or FAIL on both sides. Any other result is `inconclusive`. A case with changed checks or preconditions is `not_comparable` and lists the reasons; its results are shown, but no regression or fix is claimed. Cases on one side only are listed as such.
+- **Skipped checks.** These are checks of the source run that the replayed revision removed, or that the replay did not reach in an equivalent case.
+- **Interventions.** Manual interventions are listed per case, for both runs.

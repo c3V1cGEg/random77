@@ -56,7 +56,15 @@ const CHECKS = ["visible", "hidden", "enabled", "disabled", "checked", "unchecke
 const MIN_VAR_LEN = 3;
 const SETUP_CASE = "setup";
 
-export function recordScenario(run: RunRecord, events: RunEvent[]): RecordedDraft {
+export interface RecordOptions {
+  /**
+   * Keep assertions that ran and did not hold (status FAILED) as steps. Drafts leave them out; the
+   * run comparator keeps them, so the source run's failed checks are part of what a replay is compared with.
+   */
+  keepFailedChecks?: boolean;
+}
+
+export function recordScenario(run: RunRecord, events: RunEvent[], opts: RecordOptions = {}): RecordedDraft {
   const evs = [...events].sort((a, b) => a.seq - b.seq);
   const gaps: ScenarioGap[] = [];
   const omitted: OmittedEvent[] = [];
@@ -171,7 +179,8 @@ export function recordScenario(run: RunRecord, events: RunEvent[]): RecordedDraf
     }
     if (NOT_STEPS.has(e.tool)) continue;
     const status = (e.operationId ? finalStatus.get(e.operationId) : e.status) ?? e.status ?? "";
-    if (status !== "OK") {
+    const failedCheck = opts.keepFailedChecks === true && e.tool === "browser_assert" && status.startsWith("FAILED");
+    if (status !== "OK" && !failedCheck) {
       omit(e, status.startsWith("BLOCKED") ? "blocked; never executed" : `did not succeed (${status || "no status"})`);
       if (e.type === "uncertain" || status === "UNCERTAIN") gap("UNCERTAIN_STEP", `${e.tool} had an uncertain outcome; check whether later steps depend on it`, e);
       continue;

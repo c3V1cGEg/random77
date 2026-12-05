@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { ControlAction, RunDetail } from "../../shared/api.js";
+import type { CaseVerdict, RunComparison, StepOutcome } from "../../shared/comparison.js";
 import type { RunEvent } from "../../shared/events.js";
 import type { RunRecord } from "../../shared/run.js";
 import { api } from "../api.js";
@@ -119,6 +120,7 @@ export function RunPage({ runId }: { runId: string }) {
       )}
       {run.replay && <ReplayBlockers run={run} busy={busy} act={act} />}
       {run.replay?.checkpoint && !terminal && <CheckpointPanel run={run} busy={busy} act={act} />}
+      {run.replay && terminal && <ComparisonPanel run={run} />}
 
       <div className="grid">
         <div className="col">
@@ -312,6 +314,138 @@ function ReplayDataPanel({ run }: { run: RunRecord }) {
         </>
       )}
       {vars.length > 0 && <p className="small">Captured: {vars.map(([k, v]) => `${k} (${v.stepId}${v.value === undefined ? ", rejected" : ""})`).join(", ")}</p>}
+    </section>
+  );
+}
+
+const VERDICT: Record<CaseVerdict, { text: string; tone: string }> = {
+  fixed: { text: "fixed", tone: "ok" },
+  new_failure: { text: "new failure", tone: "bad" },
+  unchanged_pass: { text: "unchanged pass", tone: "ok" },
+  unchanged_fail: { text: "unchanged fail", tone: "bad" },
+  inconclusive: { text: "inconclusive", tone: "warn" },
+  not_comparable: { text: "not comparable", tone: "warn" },
+  only_in_source: { text: "only in source", tone: "neutral" },
+  only_in_replay: { text: "only in replay", tone: "neutral" },
+};
+const OUTCOME: Record<StepOutcome, string> = { pass: "pass", fail: "fail", not_run: "not run", manual: "manual" };
+
+/** Case and step comparison of a finished replay with its source run, or with another run of the same scenario. */
+function ComparisonPanel({ run }: { run: RunRecord }) {
+  const [withRun, setWithRun] = useState("");
+  const [cmp, setCmp] = useState<RunComparison>();
+  const [error, setError] = useState<string>();
+  const [loading, setLoading] = useState(false);
+  const load = async (e?: FormEvent) => {
+    e?.preventDefault();
+    setLoading(true);
+    setError(undefined);
+    try {
+      setCmp((await api.compare(run.id, withRun.trim() || undefined)).comparison);
+    } catch (err) {
+      setCmp(undefined);
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  };
+  const s = cmp?.summary;
+  return (
+    <section className="panel comparison" aria-label="Comparison">
+      <h2>Compare with an earlier run</h2>
+      <form className="row" onSubmit={(e) => void load(e)}>
+        <label>
+          Run to compare with{" "}
+          <input value={withRun} maxLength={64} placeholder={run.replay?.replayOf ?? "source run"} onChange={(e) => setWithRun(e.target.value)} />
+        </label>{" "}
+        <button type="submit" disabled={loading}>
+          {withRun.trim() ? "Compare" : "Compare with source"}
+        </button>
+      </form>
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      {cmp && s && (
+        <>
+          <p>
+            Against <Link to={`/runs/${encodeURIComponent(cmp.sourceRun)}`}>{cmp.sourceRun}</Link> ({cmp.baseline.kind === "recording" ? "the recorded run" : `a replay of r${cmp.baseline.revision}`}), replay of r{cmp.revision.replay}
+            {cmp.revision.changed && <span className="badge warn">revision changed: {cmp.revision.changedCases.join(", ") || "other cases"}</span>}
+          </p>
+          <p className="small">
+            {s.fixed} fixed · {s.new_failure} new failure(s) · {s.unchanged_pass + s.unchanged_fail} unchanged · {s.inconclusive} inconclusive · {s.not_comparable} not comparable · {s.skippedChecks} skipped check(s)
+            {(s.interventions.source > 0 || s.interventions.replay > 0) && (
+              <>
+                {" "}
+                · interventions {s.interventions.source} / {s.interventions.replay}
+              </>
+            )}
+          </p>
+          <table className="list compact">
+            <thead>
+              <tr>
+                <th>Case</th>
+                <th>Source</th>
+                <th>Replay</th>
+                <th>Verdict</th>
+              </tr>
+            </thead>
+            <tbody>
+              {cmp.cases.map((c) => (
+                <tr key={c.caseId} data-case={c.caseId}>
+                  <td>
+                    <span className="mono">{c.caseId}</span> {c.title}
+                  </td>
+                  <td>{c.source ?? "—"}</td>
+                  <td>{c.replay ?? "—"}</td>
+                  <td>
+                    <span className={`badge ${VERDICT[c.verdict].tone}`}>{VERDICT[c.verdict].text}</span>
+                    {c.reasons.map((r, i) => (
+                      <div key={i} className="small muted">
+                        {r}
+                      </div>
+                    ))}
+                    {c.skippedChecks.length > 0 && (
+                      <div className="small">
+                        Skipped checks:
+                        <ul>
+                          {c.skippedChecks.map((k, i) => (
+                            <li key={i} className="mono">
+                              {k}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {c.steps.some((st) => st.change) && (
+                      <ul className="small">
+                        {c.steps
+                          .filter((st) => st.change)
+                          .map((st) => (
+                            <li key={st.index}>
+                              step {st.replayStepId}: {OUTCOME[st.source]} → {OUTCOME[st.replay]} ({st.change === "fixed" ? "fixed" : "new failure"})
+                            </li>
+                          ))}
+                      </ul>
+                    )}
+                    {c.interventions.source.length + c.interventions.replay.length > 0 && (
+                      <div className="small">
+                        Interventions: {[...c.interventions.source.map((x) => `source: ${x.summary}`), ...c.interventions.replay.map((x) => `replay: ${x.summary}`)].join("; ")}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {cmp.notes.map((n, i) => (
+            <p key={i} className="muted small">
+              {n}
+            </p>
+          ))}
+        </>
+      )}
     </section>
   );
 }

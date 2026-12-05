@@ -26,6 +26,7 @@ import { PreflightRequestSchema, type PreflightResult } from "../../shared/prefl
 import { ScenarioRepoError, type ScenarioRepoErrorCode, type ScenarioRepository, type ScenarioRevision } from "../replay/repository.js";
 import { ReplayError, type ReplayErrorCode, type ReplayHandle, type ReplayStartInput } from "../replay/engine.js";
 import { CheckpointError, type CheckpointConfirmation } from "../replay/checkpoint.js";
+import { CompareError, compareStored } from "../replay/comparator.js";
 
 export interface ApiDeps {
   runs: RunManager;
@@ -163,6 +164,10 @@ export function createApiRouter(deps: ApiDeps): Router {
               ? e.code === "NO_CHECKPOINT"
                 ? 409
                 : 400
+              : e instanceof CompareError
+                ? e.code === "RUN_NOT_FOUND"
+                  ? 404
+                  : 409
               : e instanceof GateError || e instanceof AttachError
                 ? 409
                 : e instanceof PolicyError
@@ -175,7 +180,7 @@ export function createApiRouter(deps: ApiDeps): Router {
       res.status(status).json({
         error: status === 500 ? "internal error" : (e as Error).message,
         ...(e instanceof ScenarioRepoError ? { code: e.code, ...(e.issues.length ? { issues: e.issues.slice(0, 50) } : {}) } : {}),
-        ...(e instanceof ReplayError || e instanceof CheckpointError ? { code: e.code } : {}),
+        ...(e instanceof ReplayError || e instanceof CheckpointError || e instanceof CompareError ? { code: e.code } : {}),
         ...(e instanceof ReplayError && e.preflight ? { preflight: e.preflight } : {}),
       });
   };
@@ -450,6 +455,19 @@ export function createApiRouter(deps: ApiDeps): Router {
   router.get(
     "/runs/:id/replay",
     h((req) => ({ replay: replayStatus(runOf(req)) })),
+  );
+
+  /**
+   * Case and step comparison of a replay with its source run (default: the run its scenario was
+   * recorded from; `?with=` names an earlier replay of the same scenario). Read-only.
+   */
+  router.get(
+    "/runs/:id/compare",
+    h((req) => {
+      const r = runOf(req);
+      const other = typeof req.query.with === "string" && req.query.with ? req.query.with : undefined;
+      return { comparison: compareStored(runs.store, scenarios, r.id, other) };
+    }),
   );
 
   /** The human confirms the checkpoint the replay waits at, with a note and the values it provides. */

@@ -1,6 +1,7 @@
 import type { ControlAction, RunDetail, RunSummary, SuiteSummary } from "../shared/api.js";
 import type { RunEvent } from "../shared/events.js";
 import type { Instruction } from "../shared/run.js";
+import type { RunComparison } from "../shared/comparison.js";
 import type { PreflightRequest, PreflightResult } from "../shared/preflight.js";
 import type { Scenario, ScenarioMeta, ScenarioRevisionMeta } from "../shared/scenario.js";
 
@@ -66,6 +67,8 @@ export const api = {
   confirmCheckpoint: (runId: string, stepId: string, note: string, variables?: Record<string, string>) =>
     request<{ confirmed: string }>(`runs/${enc(runId)}/checkpoint`, { stepId, note, ...(variables && Object.keys(variables).length ? { variables } : {}) }),
   resumeReplay: (runId: string) => request<{ run: RunSummary }>(`runs/${enc(runId)}/replay/resume`, {}),
+  /** Compares a replay with its source run, or with `withRun` (an earlier replay of the same scenario). */
+  compare: (runId: string, withRun?: string) => request<{ comparison: RunComparison }>(`runs/${enc(runId)}/compare${withRun ? `?with=${enc(withRun)}` : ""}`),
   /** Run-scoped evidence URL; `rel` is a path relative to the run folder. */
   fileUrl: (id: string, rel: string) => `/api/runs/${enc(id)}/files/${rel.split("/").map(enc).join("/")}`,
 };
