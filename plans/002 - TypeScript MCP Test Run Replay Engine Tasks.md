@@ -68,7 +68,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
 
 ## M2 — Deterministic single-session replay (§4, §7, §11.2)
 
-- [ ] **T09** `LocatorResolver`: semantic target → locator, strict uniqueness, bounded waiting for the expected state, diagnostics and a screenshot when a target is missing or ambiguous. No first-match choice, no coordinates.
+- [x] **T09** `LocatorResolver`: semantic target → locator, strict uniqueness, bounded waiting for the expected state, diagnostics and a screenshot when a target is missing or ambiguous. No first-match choice, no coordinates.
   Done when: tests pass for reordered rows, a changed viewport, a missing target and an ambiguous target; the last two never click.
 - [ ] **T10** `ReplayEngine` core, no LLM: a replay creates a new run in the same suite (`replayOf`, `scenarioId`, `scenarioRevision`, mode `replay`), holds the run as an internal client, executes steps through `execute()` and the gate, records events with actor `replay`, and sets case results from its own assertions. The source run is not touched.
   Done when: a single-session fixture scenario replays to a new linked run with correct PASS and FAIL results; the source run folder is byte-identical before and after.
