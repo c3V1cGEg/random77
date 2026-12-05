@@ -19,7 +19,13 @@ A step's input is a `Value` object. There is no template syntax and nothing is e
 | `{ "secret": "APP_API_KEY" }` | A secret reference (RD7). |
 | `{ "concat": [Value, …] }` | Parts joined, for example a prefix and a generated ID. |
 
-A capture reads one value from the page into a named variable: the source is an element's text, an input's value, or the page URL. An optional regular expression with one group extracts the part to keep, and a type (`string`, `integer`, `id`) validates it. A capture that finds nothing or does not match fails, and the steps that use the variable are blocked.
+A capture reads one value from the page into a named variable: the source is an element's text, an input's value, or the page URL. An optional regular expression with one group extracts the part to keep, and a type (`string`, `integer`, `id`) validates it. A capture that finds nothing or does not match fails, and the steps that use the variable are blocked. The replay validates the type again before it stores the value.
+
+Variables are declared with a type, a scope and whether they are shared: `{ "name": "orderId", "type": "id", "scope": "run", "shared": true }`.
+- `scope` is `run` (the default: later cases and cleanup can use it) or `case` (forgotten when its case ends).
+- A variable is used only by the role whose session captured it, unless `shared` is `true`. An example is the ID that the requester captures and the approver searches for.
+
+The validator refuses a use outside these rules (`VAR_BEFORE_CAPTURE`, `VAR_SCOPE`), and the replay checks them again. Every replay starts with no variables, so a value from an earlier run is never used. If a variable's capture failed, each step that uses it is blocked, and the note names that capture. Steps that don't use the variable still run.
 
 ## RD3 — How the agent records intent
 

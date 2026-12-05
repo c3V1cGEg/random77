@@ -79,7 +79,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
 
 - [x] **T12** `TestDataProvider`: literal values; generated unique names, email addresses and IDs within a run namespace; relative dates with an explicit time zone and rule; run parameters; secret references per T01. Reproducible mode with a recorded seed and reference clock. Realized non-sensitive values and generator versions are recorded; secrets are never persisted.
   Done when: unit tests cover each kind, fixed boundary values stay unchanged, and redaction holds in events and reports.
-- [ ] **T13** `VariableStore` and captures: a capture comes from a verified source and is validated before use; variables are scoped to the run or a case and shared across sessions only when declared; a missing or invalid capture blocks the steps that depend on it; old run values are never used.
+- [x] **T13** `VariableStore` and captures: a capture comes from a verified source and is validated before use; variables are scoped to the run or a case and shared across sessions only when declared; a missing or invalid capture blocks the steps that depend on it; old run values are never used.
   Done when: tests cover a valid capture, an invalid one blocking dependents, and cross-session sharing.
 - [ ] **T14** Preflight: required parameters, allowed environment (`policy.allowedDomains`, production rules), role-to-profile mapping and profile availability, data creation and cleanup policy, open gaps. One preflight result used by MCP, API and UI.
   Done when: tests cover each refusal and a clean pass.

@@ -14,6 +14,11 @@ const TYPES = {
   id: /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/,
 } as const;
 
+/** Whether a value is a valid captured value of the type. */
+export function isCaptureType(type: keyof typeof TYPES, value: string): boolean {
+  return TYPES[type].test(value);
+}
+
 /** Compiles an extraction pattern with at most one capture group. */
 export function compilePattern(pattern: string): RegExp {
   let re: RegExp;

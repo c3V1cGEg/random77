@@ -12,7 +12,7 @@ export const MAX_UNIQUE_ATTEMPTS = 20;
 export class DataError extends Error {
   constructor(
     message: string,
-    readonly code: "PARAM_MISSING" | "VAR_MISSING" | "SECRET_NOT_ALLOWED" | "SECRET_MISSING" | "SECRET_TOO_SHORT" | "BAD_TIME_ZONE" | "NOT_UNIQUE",
+    readonly code: "PARAM_MISSING" | "VAR_MISSING" | "VAR_INVALID" | "VAR_SCOPE" | "SECRET_NOT_ALLOWED" | "SECRET_MISSING" | "SECRET_TOO_SHORT" | "BAD_TIME_ZONE" | "NOT_UNIQUE",
   ) {
     super(message);
     this.name = "DataError";
@@ -76,7 +76,7 @@ export class TestDataProvider {
     return { generatorVersion: GENERATOR_VERSION, seed: this.seed, clock: this.clock.toISOString(), namespace: this.namespace, values: [...this.realized] };
   }
 
-  /** Resolves a value; `vars` looks up variables captured earlier in this replay. */
+  /** Resolves a value; `vars` looks up variables captured earlier in this replay (and may throw a DataError). */
   resolve(v: Value, stepId: string, vars: (name: string) => string | undefined): Resolved {
     if ("literal" in v) return { value: v.literal, sensitive: false };
     if ("param" in v) {

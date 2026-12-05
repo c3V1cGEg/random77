@@ -122,6 +122,31 @@ describe("scenario validation", () => {
     expect(codes(withStep({ id: "x1", op: "capture", name: "orderId", source: "text", type: "id" }))).toEqual(["MISSING_FIELD"]);
   });
 
+  it("checks variable scopes: case-scoped variables end with their case, unshared ones stay with their role", () => {
+    const use = (role: string | undefined) => ({ id: "x1", op: "fill", ...(role ? { role } : {}), target: { label: "A" }, value: { var: "orderId" } });
+    // Run scope, same role, later case: allowed.
+    const later = base();
+    later.cases.push({ id: "TC-02", title: "Later", steps: [use(undefined) as never] });
+    expect(codes(later)).toEqual([]);
+    // Another role needs a shared declaration.
+    const other = base();
+    other.cases.push({ id: "TC-02", title: "Approver", steps: [use("approver") as never] });
+    expect(codes(other)).toEqual(["VAR_SCOPE"]);
+    other.variables = [{ name: "orderId", type: "id", shared: true }];
+    expect(codes(other)).toEqual([]);
+    // Case scope: usable in its case, not in the next case or in cleanup.
+    const scoped = base();
+    scoped.variables = [{ name: "orderId", type: "id", scope: "case" }];
+    expect(codes(scoped)).toEqual([]);
+    scoped.cases.push({ id: "TC-02", title: "Later", steps: [use(undefined) as never] });
+    scoped.cleanup = { policy: "best_effort", steps: [{ ...use(undefined), id: "c01" } as never] };
+    const r = validateScenario(scoped);
+    expect(r.ok ? [] : r.issues.map((i) => [i.code, i.path])).toEqual([
+      ["VAR_BEFORE_CAPTURE", "cases.1.steps.0.value"],
+      ["VAR_BEFORE_CAPTURE", "cleanup.steps.0.value"],
+    ]);
+  });
+
   it("checks IDs, roles and required fields", () => {
     expect(codes(withStep({ id: "s01", op: "press", key: "Enter" }))).toEqual(["DUPLICATE_ID"]);
     expect(codes(withStep({ id: "x1", op: "switch_session", role: "auditor" }))).toEqual(["UNKNOWN_ROLE"]);

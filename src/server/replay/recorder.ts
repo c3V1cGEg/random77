@@ -89,7 +89,7 @@ export function recordScenario(run: RunRecord, events: RunEvent[]): RecordedDraf
   const origins = new Set<string>();
   for (const s of run.sessions) addOrigin(origins, s.entryUrl);
   const params: { name: string; default?: string; required?: boolean }[] = [];
-  const variables: { name: string; type: string }[] = [];
+  const variables: { name: string; type: string; shared?: boolean }[] = [];
   const captured: { name: string; value: string }[] = [];
   let pendingDialog: { seq: number; expectType?: string; expectMessage?: Value } | undefined;
   let waitingState: Step | undefined;
@@ -376,6 +376,7 @@ export function recordScenario(run: RunRecord, events: RunEvent[]): RecordedDraf
   for (const c of cases.values()) if (!c.steps.length && c.id !== SETUP_CASE) gap("EMPTY_CASE", `case ${c.id} has no replayable steps and is left out`);
   if (!caseList.length) gap("NO_STEPS", "the run has no replayable steps");
   if (!roles.length) roles.push({ id: "main", profileId: "main" });
+  markShared(variables, caseList.flatMap((c) => c.steps), roles[0]!.id);
 
   const doc: Record<string, unknown> = {
     schemaVersion: SCENARIO_SCHEMA_VERSION,
@@ -467,4 +468,30 @@ export function parseAssertion(s: string): { check: string; target?: Target; exp
     return { check, ...(target ? { target } : {}), ...(typeof exp === "string" ? { expected: { literal: exp } } : typeof exp === "number" ? { expected: exp } : {}) };
   }
   return undefined;
+}
+
+/** A variable the recorded run used in a session other than the one that captured it is declared shared. */
+function markShared(variables: { name: string; shared?: boolean }[], steps: readonly Step[], defaultRole: string): void {
+  const owner = new Map<string, string>();
+  const refs = (x: unknown, out: Set<string>): Set<string> => {
+    if (Array.isArray(x)) x.forEach((y) => refs(y, out));
+    else if (x && typeof x === "object") {
+      for (const [k, v] of Object.entries(x)) {
+        if (k === "var" && typeof v === "string") out.add(v);
+        else refs(v, out);
+      }
+    }
+    return out;
+  };
+  for (const st of steps) {
+    const role = String(st.role ?? defaultRole);
+    for (const name of refs(st, new Set())) {
+      const o = owner.get(name);
+      if (o !== undefined && o !== role) {
+        const v = variables.find((x) => x.name === name);
+        if (v) v.shared = true;
+      }
+    }
+    if (st.op === "capture") owner.set(String(st.name), role);
+  }
 }

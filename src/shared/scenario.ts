@@ -9,6 +9,21 @@ import { CaseIdSchema, RunIdSchema, ScenarioIdSchema, SessionIdSchema, SuiteIdSc
 export const SCENARIO_SCHEMA_VERSION = 1;
 
 export const NameSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/, "expected a name like orderId");
+
+/**
+ * A captured variable. Scope `run` keeps it for later cases and cleanup, `case` only until its case
+ * ends. Only a `shared` variable may be used by a role (browser session) other than the one that
+ * captured it, e.g. an ID the requester captures and the approver searches for.
+ */
+export const ScenarioVariableSchema = z
+  .object({
+    name: NameSchema,
+    type: z.enum(["string", "integer", "id"]),
+    scope: z.enum(["run", "case"]).default("run"),
+    shared: z.boolean().default(false),
+  })
+  .strict();
+export type ScenarioVariable = z.infer<typeof ScenarioVariableSchema>;
 export const StepIdSchema = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/, "expected a step ID like s01");
 const Text = (max: number) => z.string().min(1).max(max);
 
@@ -177,7 +192,7 @@ export const ScenarioSchema = z
     roles: z.array(ScenarioRoleSchema).min(1).max(10),
     params: z.array(ScenarioParamSchema).max(50).default([]),
     /** Variables the scenario captures, with their types. */
-    variables: z.array(z.object({ name: NameSchema, type: z.enum(["string", "integer", "id"]) }).strict()).max(50).default([]),
+    variables: z.array(ScenarioVariableSchema).max(50).default([]),
     cases: z.array(ScenarioCaseSchema).min(1).max(200),
     cleanup: z
       .object({

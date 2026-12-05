@@ -10,6 +10,7 @@ import { ScenarioRepoError } from "./repository.js";
 import { LocatorResolver, type ResolveDiagnostics } from "./locator.js";
 import { ToolInvoker, type ReplayTool } from "./invoker.js";
 import { DataError, TestDataProvider } from "./data.js";
+import { VariableStore, type VarSite } from "./variables.js";
 
 export type ReplayErrorCode = "NOT_APPROVED" | "MISSING_PARAMS" | "REPLAY_BUSY" | "SUITE_NOT_FOUND" | "SCENARIO_NOT_FOUND" | "INVALID_DATA";
 
@@ -140,7 +141,7 @@ export class ReplayEngine {
   private async execute(runId: string, scenario: Scenario, data: TestDataProvider, signal: AbortSignal): Promise<RunRecord> {
     const { app } = this;
     const tools = new ToolInvoker(app, `${REPLAY_CLIENT_PREFIX}${runId}`);
-    const ctx: RunCtx = { runId, scenario, data, vars: new Map(), tools, signal, pendingDialog: undefined, stepId: "" };
+    const ctx: RunCtx = { runId, scenario, data, vars: new VariableStore(scenario.variables), tools, signal, pendingDialog: undefined, stepId: "", caseId: undefined, role: scenario.roles[0]!.id };
     data.onRealized((d) =>
       app.runs.store.update(runId, (r) => {
         if (r.replay) r.replay.data = d;
@@ -156,6 +157,7 @@ export class ReplayEngine {
     let stopped = false;
     for (const c of scenario.cases) {
       app.runs.startCase(runId, c.id, c.title);
+      ctx.caseId = c.id;
       let result: CaseResult = "PASS";
       let note: string | undefined;
       let uncertain = false;
@@ -166,6 +168,7 @@ export class ReplayEngine {
         app.runs.setStep(runId, step.id);
         ctx.stepId = step.id;
         const session = step.role ?? scenario.roles[0]!.id;
+        ctx.role = session;
         let out: StepOutcome;
         try {
           out = await this.step(ctx, step);
@@ -187,6 +190,8 @@ export class ReplayEngine {
         uncertain = out.kind === "uncertain";
         break;
       }
+      ctx.vars.endCase();
+      ctx.caseId = undefined;
       if (!stopped || result !== "PASS") app.runs.setCaseResult(runId, c.id, stopped && result === "PASS" ? "NOT_RUN" : result, note);
       if (stopped) break;
       if (uncertain) {
@@ -285,8 +290,16 @@ export class ReplayEngine {
         }
         const args = this.actionArgs(ctx, step, base, target);
         const r = await this.call(ctx, args.tool, args.args);
-        if (r !== "stopped" && step.op === "capture" && r.status === "OK" && typeof r.value === "string") ctx.vars.set(step.name, r.value);
-        if (r !== "stopped" && step.op === "capture" && r.status === "FAILED") return { kind: "blocked", note: `capture of ${step.name} failed: ${r.error ?? "no value"}` };
+        if (r !== "stopped" && step.op === "capture") {
+          const site = this.site(ctx);
+          if (r.status === "OK" && typeof r.value === "string") {
+            const rejected = ctx.vars.set(step.name, r.value, site);
+            if (rejected) return { kind: "blocked", note: `capture of ${step.name} rejected: ${rejected}` };
+          } else {
+            ctx.vars.fail(step.name, r.error ?? (r.status === "OK" ? "no value" : r.status), site);
+            if (r.status === "FAILED") return { kind: "blocked", note: `capture of ${step.name} failed: ${r.error ?? "no value"}` };
+          }
+        }
         return this.outcome(ctx, r);
       }
       case "wait":
@@ -465,11 +478,15 @@ export class ReplayEngine {
 
   private value(ctx: RunCtx, v: Value): string {
     try {
-      return ctx.data.resolve(v, ctx.stepId, (name) => ctx.vars.get(name)).value;
+      return ctx.data.resolve(v, ctx.stepId, (name) => ctx.vars.get(name, this.site(ctx))).value;
     } catch (e) {
       if (e instanceof DataError) throw new StepBlocked(e.message);
       throw e;
     }
+  }
+
+  private site(ctx: RunCtx): VarSite {
+    return { caseId: ctx.caseId, role: ctx.role, stepId: ctx.stepId };
   }
 
   private dataProvider(params: Record<string, string>, opts: ReplayStartInput["data"]): TestDataProvider {
@@ -511,7 +528,10 @@ interface RunCtx {
   runId: string;
   scenario: Scenario;
   data: TestDataProvider;
-  vars: Map<string, string>;
+  vars: VariableStore;
+  /** The case being executed (undefined outside cases) and the role of the current step. */
+  caseId: string | undefined;
+  role: string;
   tools: ToolInvoker;
   /** The step being executed; generated values are recorded against it. */
   stepId: string;

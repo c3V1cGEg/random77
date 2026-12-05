@@ -16,6 +16,7 @@ export type ScenarioIssueCode =
   | "UNDECLARED_PARAM"
   | "UNDECLARED_VAR"
   | "VAR_BEFORE_CAPTURE"
+  | "VAR_SCOPE"
   | "LITERAL_SECRET"
   | "UNSAFE_URL"
   | "BAD_PATTERN"
@@ -102,9 +103,13 @@ export function validateScenario(raw: unknown): ValidationResult {
     secretText(`params.${i}.default`, p.default);
   });
   const declaredVars = new Map(sc.variables.map((v) => [v.name, v.type]));
+  const varDecl = new Map(sc.variables.map((v) => [v.name, v]));
+  const defaultRole = sc.roles[0]?.id ?? "";
 
   // Steps -------------------------------------------------------------------------------------
-  const captured = new Set<string>();
+  /** Variables captured so far, with the role that captured them. */
+  const captured = new Map<string, string>();
+  let role = defaultRole;
   const stepIds = new Set<string>();
   const caseIds = new Set<string>();
 
@@ -114,7 +119,10 @@ export function validateScenario(raw: unknown): ValidationResult {
       if (!params.has(v.param)) add(path, "UNDECLARED_PARAM", `parameter ${v.param} is not declared`);
     } else if ("var" in v) {
       if (!declaredVars.has(v.var)) add(path, "UNDECLARED_VAR", `variable ${v.var} is not declared`);
-      else if (!captured.has(v.var)) add(path, "VAR_BEFORE_CAPTURE", `variable ${v.var} is used before a step captures it`);
+      else if (!captured.has(v.var))
+        add(path, "VAR_BEFORE_CAPTURE", `variable ${v.var} is used before a step captures it${varDecl.get(v.var)!.scope === "case" ? " in this case (it is case-scoped)" : ""}`);
+      else if (captured.get(v.var) !== role && !varDecl.get(v.var)!.shared)
+        add(path, "VAR_SCOPE", `variable ${v.var} was captured by role ${captured.get(v.var)}; declare it shared to use it in role ${role}`);
     } else if ("concat" in v) v.concat.forEach((p, i) => checkValue(`${path}.concat.${i}`, p));
   };
 
@@ -155,6 +163,7 @@ export function validateScenario(raw: unknown): ValidationResult {
   const checkStep = (path: string, s: Step) => {
     if (stepIds.has(s.id)) add(`${path}.id`, "DUPLICATE_ID", `step ${s.id} appears twice`);
     stepIds.add(s.id);
+    role = s.role ?? defaultRole;
     if (s.role !== undefined && !roles.has(s.role)) add(`${path}.role`, "UNKNOWN_ROLE", `role ${s.role} is not declared`);
     secretText(`${path}.note`, s.note);
     switch (s.op) {
@@ -195,7 +204,8 @@ export function validateScenario(raw: unknown): ValidationResult {
         }
         if (!declaredVars.has(s.name)) add(`${path}.name`, "UNDECLARED_VAR", `variable ${s.name} is not declared`);
         else if (declaredVars.get(s.name) !== s.type) add(`${path}.type`, "UNDECLARED_VAR", `variable ${s.name} is declared as ${declaredVars.get(s.name)}`);
-        captured.add(s.name);
+        // A capture of an already captured variable replaces it, also its owning role.
+        captured.set(s.name, role);
         break;
       case "switch_session":
         if (s.role === undefined) add(`${path}.role`, "MISSING_FIELD", "switch_session needs a role");
@@ -220,8 +230,10 @@ export function validateScenario(raw: unknown): ValidationResult {
     if (caseIds.has(c.id)) add(`cases.${ci}.id`, "DUPLICATE_ID", `case ${c.id} appears twice`);
     caseIds.add(c.id);
     secretText(`cases.${ci}.title`, c.title);
+    for (const v of sc.variables) if (v.scope === "case") captured.delete(v.name);
     c.steps.forEach((s, si) => checkStep(`cases.${ci}.steps.${si}`, s));
   });
+  for (const v of sc.variables) if (v.scope === "case") captured.delete(v.name);
   sc.cleanup.steps.forEach((s, si) => checkStep(`cleanup.steps.${si}`, s));
   if (sc.cleanup.policy !== "none" && sc.cleanup.steps.length === 0) add("cleanup.steps", "MISSING_FIELD", `cleanup policy ${sc.cleanup.policy} needs steps`);
 

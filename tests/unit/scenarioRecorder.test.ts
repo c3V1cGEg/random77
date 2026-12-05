@@ -35,7 +35,8 @@ describe("ScenarioRecorder: run with structured intent", () => {
     expect(steps(1)[4]).toMatchObject({ target: { role: "button", name: "Submit", exact: true } });
     expect(steps(1)[5]).toMatchObject({ op: "capture", name: "orderId", source: "text", target: { testId: "order-id" }, pattern: "(ORD-\\d+)", type: "id" });
     expect(doc.params).toEqual([{ name: "customer", default: "ACME" }]);
-    expect(doc.variables).toEqual([{ name: "orderId", type: "id" }]);
+    // Captured by the requester and used by the approver in the recorded run.
+    expect(doc.variables).toEqual([{ name: "orderId", type: "id", shared: true }]);
   });
 
   it("uses captured variables, answers dialogs once, and keeps interventions as checkpoints", () => {
