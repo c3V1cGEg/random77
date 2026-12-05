@@ -68,7 +68,13 @@ export interface ChangeResult {
  * the allowed layout, symlinks, a file with uncommitted changes that this client did not read in
  * its current state, a change that adds validation errors, and a retired ID.
  */
-export async function applyChange(s: KnowledgeStatus, op: ChangeOp, reads: ReadHashes, approvedRetired: ReadonlySet<string> = new Set()): Promise<ChangeResult> {
+export async function applyChange(
+  s: KnowledgeStatus,
+  op: ChangeOp,
+  reads: ReadHashes,
+  opts: { retired?: ReadonlySet<string>; check?: (rel: string, content: string | Buffer) => void } = {},
+): Promise<ChangeResult> {
+  const approvedRetired = opts.retired ?? new Set<string>();
   const { repoPath, branch } = assertWritable(s);
   const touched = op.action === "move" ? [op.path, op.to] : [op.path];
   for (const p of touched) {
@@ -79,6 +85,8 @@ export async function applyChange(s: KnowledgeStatus, op: ChangeOp, reads: ReadH
   if (op.action === "write" && Buffer.byteLength(op.content) > MAX_WRITE_BYTES) throw new KnowledgeError("FILE_TOO_LARGE", `the content is larger than ${MAX_WRITE_BYTES} bytes`);
   if (op.action !== "write" && !fs.existsSync(abs[0]!)) throw new KnowledgeError("NOT_FOUND", `'${op.path}' does not exist in the working tree`);
   if (op.action === "move" && fs.existsSync(abs[1]!)) throw new KnowledgeError("EXISTS", `'${op.to}' already exists`);
+  if (op.action === "write") opts.check?.(op.path, op.content);
+  if (op.action === "move") opts.check?.(op.to, fs.readFileSync(abs[0]!));
 
   // The user's own edits: a file with uncommitted changes is changed only after it was read as it is now.
   const dirty = await dirtyPaths(s);
@@ -159,6 +167,7 @@ export interface RuleChange {
   path: string;
   change: "added" | "modified" | "deleted" | "moved";
   from?: string;
+  title: string;
 }
 
 export interface AffectedRule {
@@ -181,8 +190,19 @@ export interface Review {
   diffTruncated?: true;
 }
 
-/** Validates the working tree and compares it with the approved revision. */
-export async function reviewChanges(s: KnowledgeStatus, approved: { tree: KnowledgeTree; validation: ValidationResult; index: KnowledgeIndex }, maxDiff = 20_000): Promise<Review> {
+export interface RevisionFiles {
+  revision: string;
+  tree: KnowledgeTree;
+  validation: ValidationResult;
+  index: KnowledgeIndex;
+}
+
+/**
+ * Validates the working tree and compares it with `base`: the branch point on the approved branch
+ * (the approved revision when the branch is up to date). Reverse references come from the working
+ * tree, the base and the approved revision.
+ */
+export async function reviewChanges(s: KnowledgeStatus, approved: RevisionFiles, base: RevisionFiles = approved, maxDiff = 20_000): Promise<Review> {
   if (!s.repoPath || !s.revision) throw new KnowledgeError("NOT_AVAILABLE", `the knowledge repository is ${s.state}`);
   const wt = await workingTree(s, 0);
   const tree = loadWorkingTree(s.repoPath);
@@ -191,30 +211,30 @@ export async function reviewChanges(s: KnowledgeStatus, approved: { tree: Knowle
 
   const files: FileChange[] = [];
   const mine = new Map(tree.entries.map((e) => [e.path, e]));
-  const theirs = new Map(approved.tree.entries.map((e) => [e.path, e]));
+  const theirs = new Map(base.tree.entries.map((e) => [e.path, e]));
   for (const [p, e] of mine) {
     const o = theirs.get(p);
     if (!o) files.push({ path: p, change: "added" });
-    else if (isTextPath(p) ? tree.text.get(p) !== approved.tree.text.get(p) : e.size !== o.size || e.kind !== o.kind) files.push({ path: p, change: "modified" });
+    else if (isTextPath(p) ? tree.text.get(p) !== base.tree.text.get(p) : e.size !== o.size || e.kind !== o.kind) files.push({ path: p, change: "modified" });
   }
   for (const p of theirs.keys()) if (!mine.has(p)) files.push({ path: p, change: "deleted" });
   files.sort((a, b) => (a.path < b.path ? -1 : 1));
 
   const rules: RuleChange[] = [];
-  const oldById = new Map(approved.validation.rules.map((r) => [r.frontmatter.id, r]));
+  const oldById = new Map(base.validation.rules.map((r) => [r.frontmatter.id, r]));
   const newById = new Map(v.rules.map((r) => [r.frontmatter.id, r]));
   for (const [id, r] of newById) {
     const o = oldById.get(id);
-    if (!o) rules.push({ id, path: r.path, change: "added" });
-    else if (o.path !== r.path) rules.push({ id, path: r.path, change: "moved", from: o.path });
-    else if (tree.text.get(r.path) !== approved.tree.text.get(o.path)) rules.push({ id, path: r.path, change: "modified" });
+    if (!o) rules.push({ id, path: r.path, change: "added", title: r.frontmatter.title });
+    else if (o.path !== r.path) rules.push({ id, path: r.path, change: "moved", from: o.path, title: r.frontmatter.title });
+    else if (tree.text.get(r.path) !== base.tree.text.get(o.path)) rules.push({ id, path: r.path, change: "modified", title: r.frontmatter.title });
   }
-  for (const [id, o] of oldById) if (!newById.has(id)) rules.push({ id, path: o.path, change: "deleted" });
+  for (const [id, o] of oldById) if (!newById.has(id)) rules.push({ id, path: o.path, change: "deleted", title: o.frontmatter.title });
   rules.sort((a, b) => (a.id < b.id ? -1 : 1));
 
   const changed = new Set(rules.map((r) => r.id));
   const links = new Map<string, Map<string, string>>();
-  for (const idx of [index, approved.index])
+  for (const idx of [index, base.index, approved.index])
     for (const id of changed)
       for (const ref of idx.rules[id]?.referencedBy ?? []) {
         if (changed.has(ref.id)) continue;
@@ -226,7 +246,7 @@ export async function reviewChanges(s: KnowledgeStatus, approved: { tree: Knowle
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([id, m]) => ({ id, links: [...m.keys()].sort().map((k) => ({ to: k.split("\0")[0]!, type: m.get(k)! })) }));
 
-  const d = (await git(s.repoPath, ["diff", "--no-color", "--no-ext-diff", s.revision, "--"])).stdout;
+  const d = (await git(s.repoPath, ["diff", "--no-color", "--no-ext-diff", base.revision, "--"])).stdout;
   return {
     ...(s.branch ? { branch: s.branch } : {}),
     writable: wt?.writable ?? false,

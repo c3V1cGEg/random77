@@ -8,6 +8,10 @@ import { workingTree } from "../../knowledge/guard.js";
 import { applyChange, readWorkingFile, reviewChanges, type ChangeOp } from "../../knowledge/change.js";
 import { bootstrapKnowledge } from "../../knowledge/bootstrap.js";
 import { KnowledgeError } from "../../knowledge/errors.js";
+import { checkShareable, imageHashes, prDescription, upstreamChanges } from "../../knowledge/readiness.js";
+import { readRevisionTree } from "../../knowledge/approved.js";
+import { validateTree } from "../../knowledge/validate.js";
+import { buildIndex } from "../../knowledge/indexer.js";
 import path from "node:path";
 import { RunIdSchema } from "../../../shared/ids.js";
 import { defineTool, type ToolDeps } from "./runtime.js";
@@ -44,7 +48,7 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
   defineTool(
     server,
     "knowledge_status",
-    "Knowledge base state (ready, empty, unavailable, ...), approved revision, rule count, and the clone's checked-out branch, write permission and uncommitted files. Fetches first (at most once a minute).",
+    "Knowledge state (ready, empty, unavailable, ...), approved revision, rule count, the clone's branch, write permission and uncommitted files. Fetches at most once a minute.",
     {},
     async (): Promise<ToolResult> => {
       const s = await k().load({ fetch: true, fresh: true });
@@ -74,7 +78,7 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
   defineTool(
     server,
     "knowledge_search",
-    "Search approved rules by words, ID, ID prefix, scope, tags or kind. Default application: the configured one. Returns IDs, titles and summaries, plus matching glossary terms; read a rule with knowledge_read.",
+    "Search approved rules by words, ID, ID prefix, scope, tags or kind (default: the configured application). Returns IDs, titles, summaries and glossary matches.",
     {
       query: z.string().max(200).optional().describe("words from the task: features, components, terms"),
       id: RuleIdSchema.optional(),
@@ -105,7 +109,7 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
   defineTool(
     server,
     "knowledge_read",
-    "Read one approved rule with the rules it links to and that link to it (depth 0-3, each rule once), the glossary (glossary: true, optional term), or a working-tree file (path; required before changing a file with uncommitted edits).",
+    "Read an approved rule with linked rules (depth 0-3, each once), the glossary (glossary: true, optional term), or a working-tree file (path; required before changing a file with uncommitted edits).",
     {
       id: RuleIdSchema.optional(),
       path: z.string().max(300).optional(),
@@ -164,7 +168,7 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
   defineTool(
     server,
     "knowledge_write",
-    "After the user agrees: write, move or delete one file in the clone's working tree, or bootstrap the skeleton (authorized: true). Refuses the default branch, invalid changes, retired IDs, unread user edits. Never commits.",
+    "After the user agrees: write, move or delete one file in the clone's working tree, or bootstrap (authorized: true). Refuses the default branch, invalid or unshareable content, retired IDs, unread user edits.",
     {
       action: z.enum(["write", "move", "delete", "bootstrap"]),
       path: z.string().max(300).optional(),
@@ -189,7 +193,10 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
         } else op = { action: "delete", path: a.path };
         const s = await k().load({ fresh: true });
         const retired = new Set((s.validation?.retired ?? []).map((x) => x.id));
-        const r = await applyChange(s.status, op, k().reads(client()), retired);
+        const roots = [deps.app.config.artifactRoot, deps.app.config.dataDir];
+        let hashes: Set<string> | undefined;
+        const check = (rel: string, content: string | Buffer) => checkShareable(rel, content, { roots, runImageHashes: () => (hashes ??= imageHashes(deps.app.config.artifactRoot)) });
+        const r = await applyChange(s.status, op, k().reads(client()), { retired, check });
         return { status: "OK", ...r, next: "Call knowledge_review when all files are written." };
       } catch (e) {
         return fail(e);
@@ -200,13 +207,40 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
   defineTool(
     server,
     "knowledge_review",
-    "Validate the working tree and compare it with the approved revision: changed files and rules, rules that link to them, diff.",
-    {},
-    async (): Promise<ToolResult> => {
+    "Branch readiness: validation, changed and linked rules, uncommitted files, upstream changes, diff, PR description draft (from learned, why, questions).",
+    {
+      learned: z.array(z.string().max(500)).max(30).optional(),
+      why: z.array(z.string().max(500)).max(30).optional(),
+      questions: z.array(z.string().max(500)).max(30).optional(),
+    },
+    async (a): Promise<ToolResult> => {
       try {
-        const s = await k().load({ fresh: true });
-        if (!s.tree || !s.validation || !s.index) return { status: "ERROR", ...head(s), error: `the knowledge repository is ${s.status.state}` };
-        return { status: "OK", ...head(s), ...(await reviewChanges(s.status, { tree: s.tree, validation: s.validation, index: s.index })) };
+        const s = await k().load({ fetch: true, fresh: true });
+        const st = s.status;
+        if (!s.tree || !s.validation || !s.index || !st.revision || !st.repoPath || !st.location) return { status: "ERROR", ...head(s), error: `the knowledge repository is ${st.state}` };
+        const approved = { revision: st.revision, tree: s.tree, validation: s.validation, index: s.index };
+        const wt = await workingTree(st, 50);
+        const dirty = (wt?.changes ?? []).flatMap((c) => (c.from ? [c.path, c.from] : [c.path]));
+        const upstream = await upstreamChanges(st.repoPath, st.revision, st.location.approvedRef);
+        let base = approved;
+        if (upstream.base !== st.revision) {
+          const tree = await readRevisionTree(st.repoPath, upstream.base);
+          const validation = validateTree(tree);
+          base = { revision: upstream.base, tree, validation, index: buildIndex(validation, upstream.base) };
+        }
+        const r = await reviewChanges(st, approved, base);
+        const mine = new Set([...r.files.map((f) => f.path), ...dirty]);
+        const overlapping = upstream.files.filter((f) => mine.has(f));
+        return {
+          status: "OK",
+          ...head(s),
+          ...r,
+          uncommitted: (wt?.changes ?? []).map((c) => `${c.status}${c.staged ? " (staged)" : ""}: ${c.from ? `${c.from} -> ` : ""}${c.path}`),
+          ...(wt?.refusal ? { writeRefused: wt.refusal.message } : {}),
+          ...(upstream.behind ? { upstream: { behind: upstream.behind, commits: upstream.commits, overlapping, hint: upstream.hint } } : {}),
+          prDescription: prDescription(r, a),
+          next: "The user reviews the working tree, commits, pushes and opens the pull request.",
+        };
       } catch (e) {
         return fail(e);
       }

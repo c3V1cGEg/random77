@@ -100,9 +100,9 @@ describe("knowledge change tools", () => {
     const r = await c.call("knowledge_review");
     expect(r).toMatchObject({ status: "OK", branch: "knowledge/discounts", writable: true, validation: { ok: true } });
     expect(r.rules).toEqual([
-      { id: "BR-011", path: `${DIR}/BR-011.md`, change: "modified" },
-      { id: "BR-012", path: `${DIR}/BR-012.md`, change: "modified" },
-      { id: "BR-020", path: "applications/shop/business-rules/labels/BR-020.md", change: "added" },
+      { id: "BR-011", path: `${DIR}/BR-011.md`, change: "modified", title: "Discount total" },
+      { id: "BR-012", path: `${DIR}/BR-012.md`, change: "modified", title: "Discount refund" },
+      { id: "BR-020", path: "applications/shop/business-rules/labels/BR-020.md", change: "added", title: "Discount label" },
     ]);
     // BR-010 links to the changed BR-011; BR-020 is itself changed.
     expect(r.affected).toEqual([{ id: "BR-010", links: [{ to: "BR-011", type: "relates_to" }] }]);
