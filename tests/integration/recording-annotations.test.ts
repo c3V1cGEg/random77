@@ -74,7 +74,7 @@ describe("recording annotations", () => {
 
   it("records a manual checkpoint with the expected state", async () => {
     const r = await c.call("test_run_event", { run: c.run, type: "checkpoint", summary: "Sign in as the approver", expected: "The header shows the approver's name", sessionId: "default" });
-    expect(r.status).toBe("OK");
+    expect(r).toMatchObject({ status: "OK", next: expect.stringContaining("browser_wait_for") });
     expect(last("checkpoint")).toMatchObject({
       actor: "agent",
       sessionId: "default",

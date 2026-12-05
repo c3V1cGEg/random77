@@ -368,7 +368,11 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
             ...common,
             data: { checkpoint: { instruction: redact(instruction), expectedState: redact(expectedState), ...(a.sessionId ? { sessionId: a.sessionId } : {}) } },
           });
-          return { status: "OK", seq: ev.seq };
+          return {
+            status: "OK",
+            seq: ev.seq,
+            next: "Tell the human what to do. Then wait for the expected state with browser_wait_for; repeat on TIMEOUT. If the human pauses the run, call test_run_wait_for_resume.",
+          };
         }
         default: {
           const type = a.type === "step" ? "action" : a.type;
