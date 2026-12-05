@@ -1,4 +1,6 @@
-**Status:** Draft — Phase 2, after implementation and acceptance of the [TypeScript MCP Playwright Browser Testing Implementation Plan](https://chatgpt.com/space/page_3ac88e6d9624819198a49788ec41cc1f). This is a separate extension, not a replacement for the Phase 1 plan.
+**Status:** Draft — Phase 2, after implementation and acceptance of the [TypeScript MCP Playwright Browser Testing Implementation Plan](./001%20-%20TypeScript%20MCP%20Playwright%20Browser%20Testing%20Implementation%20Plan.md). This is a separate extension, not a replacement for the Phase 1 plan.
+
+**Task tracking — mandatory:** Implementation work is broken down in [002 - TypeScript MCP Test Run Replay Engine Tasks.md](./002%20-%20TypeScript%20MCP%20Test%20Run%20Replay%20Engine%20Tasks.md). When implementing the tasks, after finishing each task: (1) mark it done in the tasks file right away, (2) commit that task's changes together with the tasks file update, with a commit message that describes the change and contains neither task IDs (T01, T02, …) nor Claude/AI attribution, and (3) push the commit to the repository before starting the next task.
 
 # 1. Objective and scope
 
