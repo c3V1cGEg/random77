@@ -7,3 +7,4 @@ browser-testing.config.json
 *.log
 .env
 .env.*
+__pycache__/
