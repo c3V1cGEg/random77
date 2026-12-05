@@ -90,4 +90,16 @@ describe("skill bundle", () => {
     }
     expect(code(() => buildBundle(loadSkillTree(ROOT), { maxBytes: 10_000 }))).toBe("BUNDLE_TOO_LARGE");
   });
+
+  it("bundles the knowledge-extraction skill and refuses an unknown skill name", () => {
+    const dir = path.resolve("resources/skills/knowledge-extraction");
+    const tree = loadSkillTree(dir);
+    expect(tree.name).toBe("knowledge-extraction");
+    expect(tree.bundleId).toMatch(/^knowledge-extraction@1\.0\.0\+[0-9a-f]{12}$/);
+    const text = buildBundle(tree);
+    expect(text.startsWith("# Knowledge-extraction skill bundle\n")).toBe(true);
+    expect(parseBundle(text)).toMatchObject({ name: "knowledge-extraction", version: "1.0.0", bundleId: tree.bundleId });
+    expect(code(() => loadSkillTree(tmpTree({ "SKILL.md": SKILL.replace("name: browser-testing", "name: other-skill") })))).toBe("SKILL_INVALID");
+    expect(code(() => parseBundle(text.replaceAll("knowledge-extraction@", "other-skill@").replace("SKILL: knowledge-extraction", "SKILL: other-skill")))).toBe("BUNDLE_INVALID");
+  });
 });

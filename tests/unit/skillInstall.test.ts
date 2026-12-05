@@ -153,4 +153,23 @@ describe("skill installation", () => {
     expect(errCode(() => installSkill(bundleOf(V1), path.join(root, ".claude", "skills", "browser-testing")))).toBe("UNSAFE_TARGET");
     expect(fs.readdirSync(outside)).toEqual([]);
   });
+
+  it("installs both skills side by side, each only into its own folder", () => {
+    const { root, target } = project();
+    const ke = buildBundle(loadSkillTree(path.resolve("resources/skills/knowledge-extraction")));
+    const keTarget = path.join(root, ".claude", "skills", "knowledge-extraction");
+    expect(errCode(() => installSkill(ke, target))).toBe("UNSAFE_TARGET");
+    expect(fs.existsSync(target)).toBe(false);
+    installSkill(buildBundle(loadSkillTree(path.resolve("resources/skills/browser-testing"))), target);
+    expect(installSkill(ke, keTarget)).toMatchObject({ action: "installed", version: "1.0.0" });
+    expect(fs.readdirSync(path.join(root, ".claude", "skills")).sort()).toEqual(["browser-testing", "knowledge-extraction"]);
+    expect(snapshot(keTarget)["SKILL.md"]).toBe(read(path.resolve("resources/skills/knowledge-extraction"), "SKILL.md"));
+    expect(read(target, "SKILL.md")).toMatch(/^name: browser-testing$/m);
+    // A folder that holds another skill is never replaced.
+    const other = path.join(root, "x", ".claude", "skills", "knowledge-extraction");
+    fs.mkdirSync(other, { recursive: true });
+    fs.writeFileSync(path.join(other, "SKILL.md"), SKILL("9.0.0"));
+    expect(errCode(() => installSkill(ke, other))).toBe("UNSAFE_TARGET");
+    expect(read(other, "SKILL.md")).toBe(SKILL("9.0.0"));
+  });
 });

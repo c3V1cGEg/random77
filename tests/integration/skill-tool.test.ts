@@ -26,6 +26,16 @@ describe("get_testing_skill", () => {
     expect(v.bundleId).toMatch(/^browser-testing@1\.3\.0\+[0-9a-f]{12}$/);
   });
 
+  it("serves the knowledge-extraction skill on request", async () => {
+    const v = await c.call("get_testing_skill", { mode: "version", skill: "knowledge-extraction" });
+    expect(v).toMatchObject({ status: "OK", skill: "knowledge-extraction", version: "1.0.0", files: 3 });
+    const r = await c.client.callTool({ name: "get_testing_skill", arguments: { skill: "knowledge-extraction" } });
+    const parsed = parseBundle((r.content as { text: string }[])[0]!.text);
+    expect(parsed.bundleId).toBe(v.bundleId);
+    for (const f of parsed.files) expect(f.bytes.equals(fs.readFileSync(path.join("resources/skills/knowledge-extraction", f.path))), f.path).toBe(true);
+    expect((await c.client.callTool({ name: "get_testing_skill", arguments: { skill: "other" } })).isError).toBe(true);
+  });
+
   it("bundle mode returns raw Markdown that round-trips byte-exact over MCP", async () => {
     const r = await c.client.callTool({ name: "get_testing_skill", arguments: {} });
     expect(r.isError).toBeFalsy();

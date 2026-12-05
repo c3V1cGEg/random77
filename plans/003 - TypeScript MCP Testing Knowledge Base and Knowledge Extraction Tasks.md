@@ -98,7 +98,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
   Done when: tests show the flag is stored, can be removed, and triggers nothing.
 - [x] **T15** An MCP tool that lists the selected runs across sessions and reads a bounded, redacted evidence bundle for each (task, plan, assertions, defects, human notes). It never returns screenshots or local paths for sharing.
   Done when: tests cover the selection, pagination and redaction.
-- [ ] **T16** The Knowledge Extraction skill in `resources/skills/knowledge-extraction/`, installable like the testing skill. It follows the workflow of §7 steps 1–6 and §12: synchronize first, read the glossary and the relevant rules, classify each change, return "no change" when nothing is new, never turn a defect into a rule, and get user approval before submission.
+- [x] **T16** The Knowledge Extraction skill in `resources/skills/knowledge-extraction/`, installable like the testing skill. It follows the workflow of §7 steps 1–6 and §12: synchronize first, read the glossary and the relevant rules, classify each change, return "no change" when nothing is new, never turn a defect into a rule, and get user approval before submission.
   Done when: the bundle and install tests pass for both skills.
 - [ ] **T17** Working-tree guard: report the checked-out branch, refuse to write on the default branch or a detached HEAD, and show what the working tree already contains (uncommitted changes from the user or from earlier extractions).
   Done when: tests on fake repositories cover each refusal and show that the server runs no Git command that changes branches or history.

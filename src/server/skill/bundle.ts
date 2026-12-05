@@ -18,6 +18,9 @@ import path from "node:path";
  */
 export const BUNDLE_FORMAT = "browser-testing-skill-bundle/1";
 export const SKILL_NAME = "browser-testing";
+/** The skills the server distributes; each is a folder in resources/skills (plan 003 KD11). */
+export const SKILL_NAMES = ["browser-testing", "knowledge-extraction"] as const;
+export type SkillName = (typeof SKILL_NAMES)[number];
 /**
  * Upper bound for one bundle response. Claude Code truncates MCP tool output above its token limit
  * (MAX_MCP_OUTPUT_TOKENS, 25 000 tokens by default); this stays well below it, and the tool fails
@@ -61,10 +64,21 @@ export function checkRelativePath(p: string): string | undefined {
   return undefined;
 }
 
-export function readSkillVersion(skillMd: string): string {
+/** The `name` in SKILL.md frontmatter; it must be one of SKILL_NAMES. */
+export function readSkillName(skillMd: string): SkillName {
   const fm = /^---\n([\s\S]*?)\n---\n/.exec(skillMd)?.[1];
   if (!fm) throw new SkillBundleError("SKILL.md has no frontmatter", "SKILL_INVALID");
-  if (!new RegExp(`^name: ${SKILL_NAME}$`, "m").test(fm)) throw new SkillBundleError(`SKILL.md frontmatter name is not ${SKILL_NAME}`, "SKILL_INVALID");
+  const name = /^name: (\S+)$/m.exec(fm)?.[1];
+  if (!name || !(SKILL_NAMES as readonly string[]).includes(name)) throw new SkillBundleError(`SKILL.md frontmatter name is not one of ${SKILL_NAMES.join(", ")}`, "SKILL_INVALID");
+  return name as SkillName;
+}
+
+/** The version in SKILL.md frontmatter. With `name`, the frontmatter name must be that skill. */
+export function readSkillVersion(skillMd: string, name?: string): string {
+  const fm = /^---\n([\s\S]*?)\n---\n/.exec(skillMd)?.[1];
+  if (!fm) throw new SkillBundleError("SKILL.md has no frontmatter", "SKILL_INVALID");
+  const actual = readSkillName(skillMd);
+  if (name && actual !== name) throw new SkillBundleError(`SKILL.md frontmatter name is not ${name}`, "SKILL_INVALID");
   const v = /^\s+version:\s*"?(\d+\.\d+\.\d+)"?\s*$/m.exec(fm)?.[1];
   if (!v) throw new SkillBundleError("SKILL.md frontmatter has no metadata.version (x.y.z)", "SKILL_INVALID");
   return v;
@@ -96,9 +110,11 @@ export function loadSkillTree(dir: string): SkillTree {
   files.sort((a, b) => (a.path === "SKILL.md" ? -1 : b.path === "SKILL.md" ? 1 : a.path < b.path ? -1 : 1));
   const skill = files.find((f) => f.path === "SKILL.md");
   if (!skill) throw new SkillBundleError("SKILL.md is missing", "SKILL_INVALID");
-  const version = readSkillVersion(skill.bytes.toString("utf8"));
+  const text = skill.bytes.toString("utf8");
+  const name = readSkillName(text);
+  const version = readSkillVersion(text, name);
   const contentHash = sha256(files.map((f) => `${f.sha256} ${f.bytes.length} ${f.path}\n`).join(""));
-  return { name: SKILL_NAME, version, files, bundleId: `${SKILL_NAME}@${version}+${contentHash.slice(0, 12)}` };
+  return { name, version, files, bundleId: `${name}@${version}+${contentHash.slice(0, 12)}` };
 }
 
 const tagOf = (tree: SkillTree) => tree.bundleId.slice(tree.bundleId.indexOf("+") + 1);
@@ -108,7 +124,8 @@ export function buildBundle(tree: SkillTree, opts: { maxBytes?: number } = {}): 
   const total = tree.files.reduce((n, f) => n + f.bytes.length, 0);
   for (const f of tree.files)
     if (f.bytes.toString("utf8").includes(`[${tag}]`)) throw new SkillBundleError(`${f.path} contains the bundle tag`, "SKILL_INVALID");
-  const head = `# Browser-testing skill bundle
+  const title = tree.name === SKILL_NAME ? "Browser-testing" : tree.name.charAt(0).toUpperCase() + tree.name.slice(1);
+  const head = `# ${title} skill bundle
 
 FORMAT: ${BUNDLE_FORMAT}
 SKILL: ${tree.name}
@@ -238,6 +255,7 @@ export function parseBundle(input: string | Buffer): ParsedBundle {
   if (line !== `BUNDLE COMPLETE: ${bundleId} files=${manifest.length} bytes=${total} [${tag}]`) fail("completion marker missing or wrong", "BUNDLE_TRUNCATED");
   if (readLine() !== undefined) fail("unexpected content after the completion marker");
   const skill = files.find((f) => f.path === "SKILL.md")!;
-  if (readSkillVersion(skill.bytes.toString("utf8")) !== version) fail("SKILL.md version differs from the bundle VERSION");
+  if (!(SKILL_NAMES as readonly string[]).includes(name)) fail(`unknown skill ${name}`);
+  if (readSkillVersion(skill.bytes.toString("utf8"), name) !== version) fail("SKILL.md version differs from the bundle VERSION");
   return { name, version, bundleId, files };
 }

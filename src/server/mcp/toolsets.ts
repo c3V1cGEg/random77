@@ -22,7 +22,7 @@ export const TOOLSETS = {
   diagnostics: { tools: ["browser_console_logs", "browser_network_errors"], purpose: "console messages, failed requests" },
   input: { tools: ["browser_hover", "browser_scroll", "browser_upload_file"], purpose: "hover, scroll, file upload" },
   windows: { tools: ["browser_switch", "browser_focus"], purpose: "mark the active session, raise its window for the human" },
-  skill: { tools: ["get_testing_skill"], purpose: "install or update the browser-testing skill, when the human asks" },
+  skill: { tools: ["get_testing_skill"], purpose: "install or update a native skill, when the human asks" },
   knowledge: { tools: ["knowledge_status", "knowledge_search", "knowledge_read", "knowledge_evidence"], purpose: "approved business rules and UI standards" },
 } as const satisfies Record<string, { tools: readonly string[]; purpose: string }>;
 

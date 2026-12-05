@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { parseBundle, readSkillVersion, type ParsedBundle } from "./bundle.js";
+import { parseBundle, readSkillName, readSkillVersion, type ParsedBundle } from "./bundle.js";
 
 /**
  * Reference installer for the skill bundle, run by the agent on the client machine (the MCP server
@@ -93,10 +93,11 @@ export function readInstalled(target: string): InstalledManifest | undefined {
   const skill = path.join(target, "SKILL.md");
   if (!fs.existsSync(skill)) return undefined;
   // Installed without a manifest (e.g. copied by hand): version only, every file counts as local.
-  return { skill: "browser-testing", version: readSkillVersion(fs.readFileSync(skill, "utf8")), bundleId: "", installedAt: "", files: {} };
+  const text = fs.readFileSync(skill, "utf8");
+  return { skill: readSkillName(text), version: readSkillVersion(text), bundleId: "", installedAt: "", files: {} };
 }
 
-/** Installs or updates the skill in `target` (normally `.claude/skills/browser-testing`). */
+/** Installs or updates the skill in `target` (normally `.claude/skills/<skill name>`). */
 export function installSkill(bundle: string | Buffer, target: string, opts: InstallOptions = {}): InstallResult {
   let parsed: ParsedBundle;
   try {
@@ -106,7 +107,10 @@ export function installSkill(bundle: string | Buffer, target: string, opts: Inst
   }
   target = path.resolve(target);
   checkTarget(target);
+  // Each skill has its own folder, so one skill never replaces another.
+  if (path.basename(target) !== parsed.name) throw new SkillInstallError(`the ${parsed.name} skill installs only into a folder named ${parsed.name}`, "UNSAFE_TARGET");
   const existing = fs.existsSync(target) ? readInstalled(target) : undefined;
+  if (existing && existing.skill !== parsed.name) throw new SkillInstallError(`${target} holds the ${existing.skill} skill; nothing changed`, "UNSAFE_TARGET");
   const base = { version: parsed.version, bundleId: parsed.bundleId, target, keptModified: [] as string[], keptExtra: [] as string[], overwritten: [] as string[] };
   const newFiles = new Map(parsed.files.map((f) => [f.path, f]));
 

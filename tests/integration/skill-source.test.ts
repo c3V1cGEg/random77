@@ -73,3 +73,38 @@ describe("skill source tree", () => {
     for (const n of [...server].filter((x) => x.startsWith("test_run_"))) expect(used, n).toContain(n);
   });
 });
+
+describe("knowledge-extraction skill source tree", () => {
+  const KE = path.resolve("resources/skills/knowledge-extraction");
+  /** Change tools that later tasks add. */
+  const SCHEDULED = new Set(["knowledge_write", "knowledge_review"]);
+  let app: App;
+  let c: TestClient;
+  beforeAll(async () => {
+    app = await startTestApp();
+    c = await connectClient(app, { run: false });
+  });
+  afterAll(async () => {
+    await c.close();
+    await app.shutdown();
+  });
+
+  it("has valid frontmatter, clean files and references only known tools", async () => {
+    const fm = /^---\n([\s\S]*?)\n---\n/.exec(fs.readFileSync(path.join(KE, "SKILL.md"), "utf8"))![1]!;
+    expect(fm).toMatch(/^name: knowledge-extraction$/m);
+    expect(fm).toMatch(/^description: .{20,1024}$/m);
+    expect(fm).toMatch(/^ {2}version: "\d+\.\d+\.\d+"$/m);
+    const files = walk(KE);
+    for (const f of files) {
+      const body = fs.readFileSync(f, "utf8");
+      expect(body.endsWith("\n") && !body.endsWith("\n\n"), f).toBe(true);
+      expect(body.includes("\r"), f).toBe(false);
+    }
+    const { tools } = await c.client.listTools();
+    const server = new Set(tools.map((t) => t.name));
+    const used = new Set(files.flatMap((f) => toolNames(fs.readFileSync(f, "utf8"))));
+    expect([...used].filter((n) => !server.has(n) && !SCHEDULED.has(n))).toEqual([]);
+    for (const n of ["knowledge_status", "knowledge_search", "knowledge_read", "knowledge_evidence"]) expect(used, n).toContain(n);
+  });
+});
+
