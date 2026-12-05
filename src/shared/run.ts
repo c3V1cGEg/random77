@@ -33,6 +33,22 @@ export const UncertainOperationSchema = z
   .strict();
 export type UncertainOperation = z.infer<typeof UncertainOperationSchema>;
 
+/** What a replay run replays (RD4, RD6): the exact scenario revision, its source run and the parameters. */
+export const ReplayInfoSchema = z
+  .object({
+    scenarioId: z.string(),
+    scenarioRevision: z.number().int().min(1),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    /** The run the scenario was recorded from. */
+    replayOf: z.string().optional(),
+    /** Non-secret run parameters. */
+    params: z.record(z.string(), z.string().max(500)).default({}),
+    /** Next step to execute. */
+    position: z.object({ caseId: z.string(), stepId: z.string() }).strict().optional(),
+  })
+  .strict();
+export type ReplayInfo = z.infer<typeof ReplayInfoSchema>;
+
 /** Persisted run metadata (`run.json`). */
 export const RunRecordSchema = z
   .object({
@@ -64,6 +80,7 @@ export const RunRecordSchema = z
     endedAt: z.string().optional(),
     outcome: z.string().max(2000).optional(),
     resumeOf: z.string().optional(),
+    replay: ReplayInfoSchema.optional(),
   })
   .strict();
 export type RunRecord = z.infer<typeof RunRecordSchema>;

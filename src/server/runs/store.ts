@@ -3,7 +3,7 @@ import path from "node:path";
 import { EventEmitter } from "node:events";
 import { ID_PREFIX, newId } from "../../shared/ids.js";
 import { MAX_SUMMARY_CHARS, RunEventSchema, type NewRunEvent, type RunEvent } from "../../shared/events.js";
-import { RunRecordSchema, type RunRecord } from "../../shared/run.js";
+import { RunRecordSchema, type ReplayInfo, type RunRecord } from "../../shared/run.js";
 import type { RunMode } from "../../shared/status.js";
 import { redact, truncate } from "../security/index.js";
 
@@ -32,6 +32,7 @@ export interface CreateRunInput {
   environment?: string;
   plan?: string;
   resumeOf?: string;
+  replay?: ReplayInfo;
   now?: Date;
 }
 
@@ -247,6 +248,7 @@ export class RunStore {
       createdAt: iso,
       startedAt: iso,
       ...(input.resumeOf ? { resumeOf: input.resumeOf } : {}),
+      ...(input.replay ? { replay: input.replay } : {}),
     });
     writeFileAtomic(path.join(dir, RUN_FILES.plan), input.plan ?? "");
     appendDurable(path.join(dir, RUN_FILES.steps), "");

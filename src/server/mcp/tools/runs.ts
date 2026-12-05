@@ -144,7 +144,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
       suiteId: SuiteIdSchema.optional(),
       suite: z.string().min(1).max(120).optional().describe("Suite name; an existing suite with this name is reused."),
       task: z.string().max(4000).optional(),
-      mode: RunModeSchema.optional().describe("interactive (default; human approves the plan) or autonomous."),
+      mode: RunModeSchema.exclude(["replay"]).optional().describe("interactive (default; human approves the plan) or autonomous."),
       strategies: z.array(z.string().max(64)).max(20).optional(),
       skillVersion: z.string().max(32).optional(),
       environment: z.string().max(200).optional(),
@@ -152,6 +152,8 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
     },
     async (a) => {
       if (a.suiteId && !runs.store.listSuites().some((s) => s.id === a.suiteId)) throw new ToolError(`suite ${a.suiteId} does not exist`, "ERROR", "SUITE_NOT_FOUND");
+      const replaying = runs.replayExecuting();
+      if (replaying) throw new ToolError(`replay run ${replaying} is executing`, "BLOCKED", "REPLAY_RUNNING", "Only one run executes at a time. Wait until the replay finishes or the human stops it.");
       const rec = runs.create({
         name: a.name,
         ...(a.suiteId ? { suiteId: a.suiteId } : {}),

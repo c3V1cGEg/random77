@@ -12,6 +12,7 @@ import { registerTools } from "./mcp/tools/index.js";
 import type { RunBinding } from "./mcp/tools/runtime.js";
 import { RunManager } from "./runs/index.js";
 import { ScenarioRepository } from "./replay/repository.js";
+import { ReplayEngine } from "./replay/engine.js";
 import type { PendingDialog, ToolResult } from "../shared/tools.js";
 import { truncate } from "./security/index.js";
 
@@ -47,6 +48,7 @@ export class App {
   runBinding: RunBinding;
   readonly runs: RunManager;
   readonly scenarios: ScenarioRepository;
+  readonly replays: ReplayEngine;
   readonly evidence: EvidenceRegistry;
   readonly dialogs: DialogManager;
   /** Final results of dialog-suspended operations, keyed by operation ID. */
@@ -83,6 +85,7 @@ export class App {
     const sc = this.scenarios.load();
     if (sc.skipped.length) this.log(`scenarios skipped (unreadable scenario.json): ${sc.skipped.join(", ")}`);
     this.runBinding = this.runs;
+    this.replays = new ReplayEngine(this);
     this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
     this.dialogs = new DialogManager(this.log);
     this.pageHooks.push((session, tracked) => this.dialogs.attach(session.sessionId, tracked.pageId, tracked.page));
@@ -297,6 +300,7 @@ export class App {
   shutdown(): Promise<void> {
     this.stopping ??= (async () => {
       this.runs.stopSweeper();
+      this.replays.cancelAll();
       await this.scheduler.shutdown(this.config.timeouts.operationMs);
       await this.sessions.shutdown();
       await this.mcp?.closeAll();

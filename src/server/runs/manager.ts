@@ -9,6 +9,11 @@ import type { ControlAction } from "../../shared/api.js";
 import type { RunBinding, ToolRecord } from "../mcp/tools/runtime.js";
 import { RunStore, type CreateRunInput } from "./store.js";
 import { redact } from "../security/index.js";
+import type { Actor } from "../../shared/status.js";
+
+/** Client ID prefix of the replay executor holding a run (RD10). */
+export const REPLAY_CLIENT_PREFIX = "replay:";
+export const isReplayClient = (clientId: string | undefined): boolean => clientId?.startsWith(REPLAY_CLIENT_PREFIX) ?? false;
 
 /** Maps one tool call to its timeline event type. */
 export function toolEventType(rec: ToolRecord): EventType {
@@ -25,16 +30,17 @@ export function toolEventType(rec: ToolRecord): EventType {
 }
 
 /** Converts a tool record to a sanitized timeline event (the store redacts and truncates content). */
-export function toolEvent(rec: ToolRecord, caseId?: string): NewRunEvent {
+export function toolEvent(rec: ToolRecord, caseId?: string, actor: Actor = "agent", stepId?: string): NewRunEvent {
   const status = rec.reason ? `${rec.status}:${rec.reason}` : rec.code ? `${rec.status}:${rec.code}` : rec.status;
   return {
     type: toolEventType(rec),
-    actor: "agent",
+    actor,
     summary: rec.summary,
     status: status.slice(0, 32),
     tool: rec.tool,
     operationId: rec.op,
     ...(caseId ? { caseId } : {}),
+    ...(stepId ? { stepId } : {}),
     ...(rec.sessionId ? { sessionId: rec.sessionId } : {}),
     ...(rec.pageId ? { pageId: rec.pageId } : {}),
     ...(rec.durationMs !== undefined ? { durationMs: Math.max(0, Math.round(rec.durationMs)) } : {}),
@@ -84,6 +90,8 @@ export class AttachError extends Error {
 interface Attachment {
   clientId: string;
   leaseUntil: number;
+  /** The replay executor holds its run without a lease; it ends the attachment itself. */
+  pinned?: boolean;
 }
 
 /**
@@ -103,6 +111,8 @@ export class RunManager implements RunBinding {
   private readonly log: (m: string) => void;
   private readonly leaseMs: number;
   private sweeper?: ReturnType<typeof setInterval>;
+  /** Scenario step a replay is executing, attached to the events it records. */
+  private steps = new Map<string, string>();
 
   constructor(
     artifactRoot: string,
@@ -314,7 +324,7 @@ export class RunManager implements RunBinding {
       if (r.currentCaseId === caseId) delete r.currentCaseId;
     });
     const retestOf = existing?.retestOf;
-    return this.event(runId, { type: "case.result", actor: "agent", caseId, status: result, summary: note ?? `case ${caseId}: ${result}${retestOf ? ` (retest of ${retestOf})` : ""}`, ...extra, ...(retestOf ? { data: { retestOf } } : {}) });
+    return this.event(runId, { type: "case.result", actor: this.actorFor(runId), caseId, status: result, summary: note ?? `case ${caseId}: ${result}${retestOf ? ` (retest of ${retestOf})` : ""}`, ...extra, ...(retestOf ? { data: { retestOf } } : {}) });
   }
 
   /** Starts a case; with retestOf, a new case linked to the original, whose result stays unchanged. */
@@ -333,7 +343,7 @@ export class RunManager implements RunBinding {
     });
     return this.event(runId, {
       type: "case.started",
-      actor: "agent",
+      actor: this.actorFor(runId),
       caseId,
       summary: `case ${caseId} started${title ? `: ${title}` : ""}${retestOf ? ` (retest of ${retestOf})` : ""}`,
       ...extra,
@@ -381,7 +391,7 @@ export class RunManager implements RunBinding {
     });
     return this.event(runId, {
       type: "reconciled",
-      actor: "agent",
+      actor: this.actorFor(runId),
       summary,
       ...(cleared.length ? { data: { operations: cleared.map((c) => c.operationId) } } : {}),
       status: rec.reconcileRequired ? "partial" : "reconciled",
@@ -391,7 +401,7 @@ export class RunManager implements RunBinding {
   create(input: CreateRunInput): RunRecord {
     const { plan, ...rest } = input;
     const rec = this.store.createRun(rest);
-    this.event(rec.id, { type: "run.started", actor: "agent", summary: `run "${rec.name}" started in suite "${rec.suiteName}"`, data: { suiteId: rec.suiteId, dir: rec.dir } });
+    this.event(rec.id, { type: "run.started", actor: this.actorFor(rec.id), summary: `run "${rec.name}" started in suite "${rec.suiteName}"`, data: { suiteId: rec.suiteId, dir: rec.dir } });
     if (plan) this.submitPlan(rec.id, plan);
     return this.store.get(rec.id);
   }
@@ -418,7 +428,7 @@ export class RunManager implements RunBinding {
     this.store.writeRunFile(runId, `plan.r${rec.plan.revision}.md`, markdown);
     const event = this.event(runId, {
       type: "plan.revised",
-      actor: "agent",
+      actor: this.actorFor(runId),
       status: rec.plan.state,
       summary: summary ?? `plan revision ${rec.plan.revision} (${rec.cases.length} cases)${replan ? " replaces approved revision " + before.plan.approvedRevision : ""}`,
       evidence: [`plan.r${rec.plan.revision}.md`],
@@ -473,22 +483,47 @@ export class RunManager implements RunBinding {
     const rec = this.store.get(runId);
     if (rec.lifecycle === "completed" || rec.lifecycle === "stopped") throw new AttachError(`run ${runId} is ${rec.lifecycle}`, "RUN_TERMINAL");
     const holder = this.attachedClient(runId);
+    // A replay run is executed only by its replay executor (RD10); an agent cannot take it over.
+    if ((rec.mode === "replay") !== isReplayClient(clientId) || (isReplayClient(holder) && holder !== clientId))
+      throw new AttachError(`run ${runId} is ${rec.mode === "replay" ? "a replay run, executed by the replay engine" : "not a replay run"}`, "ATTACHED_ELSEWHERE");
     if (holder && holder !== clientId && !opts.takeover)
       throw new AttachError(`run ${runId} is attached to another agent session`, "ATTACHED_ELSEWHERE");
     const out: { interrupted?: string; replaced?: boolean } = {};
     const other = this.executingRun();
+    // A replay is not interrupted by another client; it is paused or stopped by the human.
+    if (other && other !== runId && isReplayClient(this.attachments.get(other)?.clientId))
+      throw new AttachError(`replay run ${other} is executing; wait for it to finish or stop it in the UI`, "ATTACHED_ELSEWHERE");
     if (other && other !== runId) {
       await this.interrupt(other, `switched to run ${runId}`);
       out.interrupted = other;
     }
     if (holder && holder !== clientId) out.replaced = true;
-    this.attachments.set(runId, { clientId, leaseUntil: Date.now() + this.leaseMs });
+    const pinned = isReplayClient(clientId);
+    this.attachments.set(runId, { clientId, leaseUntil: pinned ? Number.POSITIVE_INFINITY : Date.now() + this.leaseMs, ...(pinned ? { pinned } : {}) });
+    const actor = this.actorFor(runId);
     if (rec.lifecycle === "interrupted") {
       this.store.update(runId, (r) => void (r.lifecycle = "active"));
-      this.event(runId, { type: "run.resumed", actor: "agent", summary: "interrupted run resumed by explicit attach; state must be re-observed before mutations" });
+      this.event(runId, { type: "run.resumed", actor, summary: "interrupted run resumed by explicit attach; state must be re-observed before mutations" });
     }
-    this.event(runId, { type: "run.attached", actor: "agent", summary: out.replaced ? "agent attached, replacing the previous agent session" : "agent attached to run" });
+    this.event(runId, { type: "run.attached", actor, summary: pinned ? "replay engine holds the run" : out.replaced ? "agent attached, replacing the previous agent session" : "agent attached to run" });
     return out;
+  }
+
+  /** The replay run currently holding execution, if any. */
+  replayExecuting(): string | undefined {
+    const id = this.executingRun();
+    return id && isReplayClient(this.attachments.get(id)?.clientId) ? id : undefined;
+  }
+
+  /** Who acts for the run's holder: the replay engine or an agent. */
+  actorFor(runId: string): Actor {
+    return isReplayClient(this.attachments.get(runId)?.clientId) || (this.store.has(runId) && this.store.get(runId).mode === "replay") ? "replay" : "agent";
+  }
+
+  /** Sets (or clears) the scenario step whose operations a replay is recording. */
+  setStep(runId: string, stepId: string | undefined): void {
+    if (stepId) this.steps.set(runId, stepId);
+    else this.steps.delete(runId);
   }
 
   /** Explicit detach by the attached client. */
@@ -510,6 +545,7 @@ export class RunManager implements RunBinding {
    */
   private async interrupt(runId: string, reason: string, type: "run.interrupted" | "run.detached" = "run.interrupted"): Promise<void> {
     if (!this.attachments.delete(runId)) return;
+    this.steps.delete(runId);
     const rec = this.store.get(runId);
     if (rec.lifecycle === "active") this.store.update(runId, (r) => void (r.lifecycle = "interrupted"));
     this.event(runId, { type, actor: "server", summary: `${reason}; run is interrupted and resumable (browser sessions kept open)`, status: "interrupted" });
@@ -533,12 +569,13 @@ export class RunManager implements RunBinding {
     const counts = countResults(rec.cases);
     this.event(runId, {
       type: "run.finished",
-      actor: "agent",
+      actor: this.actorFor(runId),
       summary: `run ${rec.lifecycle}: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ")}${outcome ? ` — ${outcome}` : ""}`,
       status: rec.lifecycle,
       data: { counts },
     });
     this.attachments.delete(runId);
+    this.steps.delete(runId);
     return rec;
   }
 
@@ -592,7 +629,7 @@ export class RunManager implements RunBinding {
   touch(runId: string, clientId: string | undefined): boolean {
     const a = this.attachments.get(runId);
     if (!a || a.clientId !== clientId || a.leaseUntil <= Date.now()) return false;
-    a.leaseUntil = Date.now() + this.leaseMs;
+    if (!a.pinned) a.leaseUntil = Date.now() + this.leaseMs;
     return true;
   }
 
@@ -638,7 +675,7 @@ export class RunManager implements RunBinding {
 
   recordTool(runId: string | undefined, rec: ToolRecord): void {
     if (!runId || !this.store.has(runId)) return;
-    const ev = this.event(runId, toolEvent(rec, this.store.get(runId).currentCaseId));
+    const ev = this.event(runId, toolEvent(rec, this.store.get(runId).currentCaseId, this.actorFor(runId), this.steps.get(runId)));
     if (rec.status === "UNCERTAIN")
       this.store.update(runId, (r) => {
         r.uncertain.push({ operationId: rec.op, tool: rec.tool, ...(rec.sessionId ? { sessionId: rec.sessionId } : {}), reason: (rec.error ?? "outcome unknown").slice(0, 300), at: ev.ts });

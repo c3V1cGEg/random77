@@ -132,7 +132,7 @@ export function buildReportData(input: ReportInput): JsonReport {
       ...(e.actual ? { observed: e.actual } : {}),
       evidence: e.evidence ?? [],
       reproSteps: events
-        .filter((s) => s.seq < e.seq && s.actor === "agent" && s.type === "action" && (e.caseId ? s.caseId === e.caseId : true) && s.status !== "BLOCKED")
+        .filter((s) => s.seq < e.seq && (s.actor === "agent" || s.actor === "replay") && s.type === "action" && (e.caseId ? s.caseId === e.caseId : true) && s.status !== "BLOCKED")
         .slice(e.caseId ? 0 : -10)
         .map((s) => ({ seq: s.seq, summary: s.summary })),
       source: e.type === "defect" ? ("defect" as const) : ("assertion" as const),

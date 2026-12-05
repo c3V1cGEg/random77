@@ -15,10 +15,12 @@ export type ControlState = z.infer<typeof ControlStateSchema>;
 export const PlanStateSchema = z.enum(["none", "awaiting_approval", "approved", "changes_requested"]);
 export type PlanState = z.infer<typeof PlanStateSchema>;
 
-export const RunModeSchema = z.enum(["interactive", "autonomous"]);
+/** `replay`: the run replays an approved scenario revision; its plan is the scenario (RD6). */
+export const RunModeSchema = z.enum(["interactive", "autonomous", "replay"]);
 export type RunMode = z.infer<typeof RunModeSchema>;
 
-export const ActorSchema = z.enum(["agent", "human", "server"]);
+/** `replay`: the deterministic replay executor (RD10). */
+export const ActorSchema = z.enum(["agent", "human", "server", "replay"]);
 export type Actor = z.infer<typeof ActorSchema>;
 
 export const InstructionStateSchema = z.enum(["queued", "delivered", "acknowledged"]);
