@@ -81,10 +81,10 @@ export function applyToolsets(server: McpServer, enabled: readonly (ToolsetName 
       server,
       "tools_enable",
       `List more tools in this session: ${TOOLSET_NAMES.map((s) => `${s} (${TOOLSETS[s].purpose})`).join("; ")}.`,
-      { toolsets: z.array(z.enum(TOOLSET_NAMES as [ToolsetName, ...ToolsetName[]])).min(1) },
+      { toolsets: z.array(z.enum(["all", ...TOOLSET_NAMES] as ["all", ...ToolsetName[]])).min(1) },
       async (a): Promise<ToolResult> => {
         const added: string[] = [];
-        for (const s of a.toolsets)
+        for (const s of a.toolsets.includes("all") ? TOOLSET_NAMES : (a.toolsets as ToolsetName[]))
           for (const n of TOOLSETS[s].tools) {
             const t = byName.get(n)!;
             if (!t.enabled) {

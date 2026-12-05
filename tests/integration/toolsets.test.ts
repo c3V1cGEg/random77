@@ -46,6 +46,9 @@ describe("toolsets", () => {
 
     const other = await connectClient(app, { run: false, toolsets: false });
     expect((await other.client.listTools()).tools.map((t) => t.name)).not.toContain("scenario_list");
+    // "all" enables every group, as in the configuration.
+    expect(await other.call("tools_enable", { toolsets: ["all"] })).toMatchObject({ status: "OK", enabled: TOOLSET_NAMES });
+    expect((await other.client.listTools()).tools.map((t) => t.name)).toEqual(expect.arrayContaining(TOOLSET_NAMES.flatMap((s) => [...TOOLSETS[s].tools])));
     await other.close();
   });
 
