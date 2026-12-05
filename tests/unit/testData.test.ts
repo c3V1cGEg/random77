@@ -58,6 +58,13 @@ describe("TestDataProvider", () => {
     expect(() => p.generate({ kind: "number", min: 10, max: 14 }, "s1")).toThrow(expect.objectContaining({ code: "NOT_UNIQUE" }));
   });
 
+  it("never repeats a value to avoid from earlier replays", () => {
+    const first = provider().generate({ kind: "id" }, "s1");
+    const p = provider({ avoid: [first] });
+    expect(p.generate({ kind: "id" }, "s1")).not.toBe(first);
+    expect(() => provider({ avoid: ["10", "11", "12", "13", "14"] }).generate({ kind: "number", min: 10, max: 14 }, "s1")).toThrow(expect.objectContaining({ code: "NOT_UNIQUE" }));
+  });
+
   it("computes relative dates from the reference clock's day in an explicit time zone", () => {
     const p = provider();
     // 00:30 UTC on 29 March is still 28 March in Los Angeles and already 29 March in Berlin.

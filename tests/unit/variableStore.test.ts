@@ -5,9 +5,9 @@ const at = (role: string, caseId: string | undefined = "TC-01", stepId = "s1") =
 
 describe("VariableStore", () => {
   const decls = [
-    { name: "orderId", type: "id" as const, scope: "run" as const, shared: true },
-    { name: "count", type: "integer" as const, scope: "case" as const, shared: false },
-    { name: "title", type: "string" as const, scope: "run" as const, shared: false },
+    { name: "orderId", type: "id" as const, scope: "run" as const, shared: true, owned: false },
+    { name: "count", type: "integer" as const, scope: "case" as const, shared: false, owned: false },
+    { name: "title", type: "string" as const, scope: "run" as const, shared: false, owned: false },
   ];
 
   it("starts empty, so no value from an earlier run is used", () => {

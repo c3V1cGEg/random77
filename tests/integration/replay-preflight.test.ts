@@ -66,7 +66,7 @@ describe("replay preflight", () => {
   const failed = (pf: PreflightResult) => Object.fromEntries(pf.checks.filter((c) => c.status !== "pass").map((c) => [c.id, c.status]));
 
   it("passes a clean scenario and reports what the replay would do", () => {
-    const id = approved(withSteps({ params: [{ name: "who", default: "Bob" }], cleanup: { policy: "best_effort", steps: [{ id: "c1", op: "click", target: { role: "button", name: "Reset" } }] } }, fill({ concat: [{ param: "who" }, { generate: { kind: "text" } }] }), { id: "s4", op: "checkpoint", instruction: "Look at the form", expectedState: "Form shown" }));
+    const id = approved(withSteps({ params: [{ name: "who", default: "Bob" }], cleanup: { policy: "best_effort", steps: [{ id: "c1", op: "screenshot", name: "after" }] } }, fill({ concat: [{ param: "who" }, { generate: { kind: "text" } }] }), { id: "s4", op: "checkpoint", instruction: "Look at the form", expectedState: "Form shown" }));
     const pf = app.replays.preflight({ scenarioId: id, params: { who: "Ada" } });
     expect(failed(pf)).toEqual({});
     expect(pf).toMatchObject({
@@ -79,7 +79,7 @@ describe("replay preflight", () => {
       data: { generated: [{ stepId: "s3", kind: "text" }], secrets: [] },
       checkpoints: [{ stepId: "s4", instruction: "Look at the form", expectedState: "Form shown" }],
       cleanup: { policy: "best_effort", steps: 1 },
-      mutatingSteps: 2,
+      mutatingSteps: 1,
       gaps: [],
     });
     expect(pf.checks.map((c) => c.id)).toEqual(["scenario", "approval", "gaps", "params", "environment", "production", "roles", "secrets", "data", "cleanup", "suite", "busy"]);

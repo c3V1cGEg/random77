@@ -17,6 +17,7 @@ export type ScenarioIssueCode =
   | "UNDECLARED_VAR"
   | "VAR_BEFORE_CAPTURE"
   | "VAR_SCOPE"
+  | "CLEANUP_NOT_OWNED"
   | "LITERAL_SECRET"
   | "UNSAFE_URL"
   | "BAD_PATTERN"
@@ -234,8 +235,35 @@ export function validateScenario(raw: unknown): ValidationResult {
     c.steps.forEach((s, si) => checkStep(`cases.${ci}.steps.${si}`, s));
   });
   for (const v of sc.variables) if (v.scope === "case") captured.delete(v.name);
-  sc.cleanup.steps.forEach((s, si) => checkStep(`cleanup.steps.${si}`, s));
+  // Cleanup only touches data the run created: a step that changes data must target an owned
+  // variable's record, either in its own target or on a page opened from a URL that names one.
+  const ownedPage = new Map<string, boolean>();
+  sc.cleanup.steps.forEach((s, si) => {
+    checkStep(`cleanup.steps.${si}`, s);
+    const role = s.role ?? defaultRole;
+    if (s.op === "navigate") ownedPage.set(role, ownedVars(s.url, varDecl).length > 0);
+    else if (CLEANUP_MUTATING.has(s.op) && !ownedPage.get(role) && !("target" in s && s.target && ownedVars(s.target, varDecl).length))
+      add(`cleanup.steps.${si}`, "CLEANUP_NOT_OWNED", "a cleanup step that changes data must target data the run created: scope its target with within.hasText of an owned variable, or navigate to a URL that contains one");
+  });
   if (sc.cleanup.policy !== "none" && sc.cleanup.steps.length === 0) add("cleanup.steps", "MISSING_FIELD", `cleanup policy ${sc.cleanup.policy} needs steps`);
 
   return issues.length ? { ok: false, issues, scenario: sc } : { ok: true, scenario: sc };
+}
+
+/** Steps that change data in the application; dialogs answer the step before them. */
+export const CLEANUP_MUTATING = new Set<Step["op"]>(["click", "fill", "select", "press"]);
+
+/** Names of owned variables referenced anywhere in a step part. */
+export function ownedVars(x: unknown, decls: ReadonlyMap<string, { owned?: boolean }>): string[] {
+  const out = new Set<string>();
+  const walk = (y: unknown) => {
+    if (Array.isArray(y)) y.forEach(walk);
+    else if (y && typeof y === "object")
+      for (const [k, v] of Object.entries(y)) {
+        if (k === "var" && typeof v === "string" && decls.get(v)?.owned) out.add(v);
+        else walk(v);
+      }
+  };
+  walk(x);
+  return [...out];
 }

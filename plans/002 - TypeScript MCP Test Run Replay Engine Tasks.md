@@ -83,7 +83,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
   Done when: tests cover a valid capture, an invalid one blocking dependents, and cross-session sharing.
 - [x] **T14** Preflight: required parameters, allowed environment (`policy.allowedDomains`, production rules), role-to-profile mapping and profile availability, data creation and cleanup policy, open gaps. One preflight result used by MCP, API and UI.
   Done when: tests cover each refusal and a clean pass.
-- [ ] **T15** Safe cleanup and collisions: only data created by the current run and marked as owned is cleaned up, as recorded `cleanup` events; generated values that collide are regenerated with bounded retries.
+- [x] **T15** Safe cleanup and collisions: only data created by the current run and marked as owned is cleaned up, as recorded `cleanup` events; generated values that collide are regenerated with bounded retries.
   Done when: tests show cleanup touches only the run's own data and collisions are retried within the bound.
 
 ## M4 — Multi-session, checkpoints, run control, recovery (§6, §7, §11.4)

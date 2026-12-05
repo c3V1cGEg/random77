@@ -1,5 +1,6 @@
 import type { App } from "../app.js";
 import type { RunRecord } from "../../shared/run.js";
+import type { NewRunEvent } from "../../shared/events.js";
 import type { Scenario, ScenarioTarget, Step, Value } from "../../shared/scenario.js";
 import type { CaseResult } from "../../shared/status.js";
 import type { ToolResult } from "../../shared/tools.js";
@@ -10,6 +11,7 @@ import { LocatorResolver, type ResolveDiagnostics } from "./locator.js";
 import { ToolInvoker, type ReplayTool } from "./invoker.js";
 import { DataError, TestDataProvider } from "./data.js";
 import { preflight } from "./preflight.js";
+import { CLEANUP_MUTATING, ownedVars } from "./validator.js";
 import type { PreflightCheckId, PreflightResult } from "../../shared/preflight.js";
 
 /** Error codes of failed preflight checks; other failures are PREFLIGHT_FAILED. */
@@ -97,7 +99,7 @@ export class ReplayEngine {
     const ref = app.scenarios.refFor(input.scenarioId, revision);
     const { meta, scenario } = app.scenarios.read(input.scenarioId, revision);
     const params = Object.fromEntries(pf.params.filter((p) => p.value !== undefined).map((p) => [p.name, p.value!]));
-    const data = this.dataProvider(params, input.data);
+    const data = this.dataProvider(params, input.data, input.scenarioId);
 
     const rec = app.runs.create({
       name: `Replay: ${scenario.title}`.slice(0, 120),
@@ -199,13 +201,95 @@ export class ReplayEngine {
       }
       if (ctx.halt) break;
     }
+    const humanStop = stopped || app.runs.gate(runId).state === "STOPPED";
+    const cleanup = await this.cleanup(ctx, humanStop ? "the human stopped the replay" : ctx.halt);
     app.runs.store.update(runId, (r) => {
       if (r.replay) delete r.replay.position;
     });
     const rec = app.runs.store.get(runId);
-    if (app.runs.gate(runId).state === "STOPPED") return this.end(runId, "stopped by the human");
-    if (ctx.halt) return this.end(runId, ctx.halt);
-    return this.end(runId, `replay of scenario ${scenario.id} revision ${rec.replay?.scenarioRevision} finished`);
+    const tail = cleanup ? `; ${cleanup}` : "";
+    if (humanStop || app.runs.gate(runId).state === "STOPPED") return this.end(runId, `stopped by the human${tail}`);
+    if (ctx.halt) return this.end(runId, `${ctx.halt}${tail}`);
+    return this.end(runId, `replay of scenario ${scenario.id} revision ${rec.replay?.scenarioRevision} finished${tail}`);
+  }
+
+  /**
+   * Runs the scenario's cleanup after its cases. Only data the run created is touched: a step that
+   * changes data runs only when every owned variable it targets was captured in this run, and each
+   * step is recorded as a `cleanup` event. Not run after an early end; a failed step ends a required
+   * cleanup, and an operation with an unknown outcome ends any cleanup (never retried).
+   */
+  private async cleanup(ctx: RunCtx, skipReason: string | undefined): Promise<string | undefined> {
+    const { app } = this;
+    const { policy, steps } = ctx.scenario.cleanup;
+    if (policy === "none" || !steps.length) return undefined;
+    const record = (status: string, summary: string, extra: Partial<NewRunEvent> = {}) =>
+      app.runs.event(ctx.runId, { type: "cleanup", actor: "replay", status, summary: truncate(summary, 500), ...extra });
+    if (skipReason) {
+      record("skipped", `cleanup not run: ${skipReason}`);
+      return `cleanup not run (${policy})`;
+    }
+    ctx.caseId = undefined;
+    const decls = new Map(ctx.scenario.variables.map((v) => [v.name, v]));
+    const ownedPage = new Map<string, string[]>();
+    let done = 0;
+    let skipped = 0;
+    let failure: string | undefined;
+    for (const [i, step] of steps.entries()) {
+      const role = step.role ?? ctx.scenario.roles[0]!.id;
+      ctx.stepId = step.id;
+      ctx.role = role;
+      app.runs.store.update(ctx.runId, (r) => {
+        if (r.replay) r.replay.position = { caseId: "cleanup", stepId: step.id };
+      });
+      // The owned records this step touches, and whether this run created them.
+      const owned = step.op === "navigate" ? ownedVars(step.url, decls) : CLEANUP_MUTATING.has(step.op) ? [...new Set([...("target" in step && step.target ? ownedVars(step.target, decls) : []), ...(ownedPage.get(role) ?? [])])] : [];
+      const values: Record<string, string> = {};
+      const missing: string[] = [];
+      for (const name of owned) {
+        try {
+          values[name] = ctx.vars.get(name, this.site(ctx));
+        } catch (e) {
+          missing.push(`${name} (${(e as Error).message})`);
+        }
+      }
+      const base = { stepId: step.id, sessionId: role, ...(owned.length ? { data: { owned: values } } : {}) };
+      if (missing.length) {
+        if (step.op === "navigate") ownedPage.set(role, []);
+        skipped++;
+        record("skipped", `${step.id} (${step.op}) not run: the run did not create ${missing.join(", ")}`, base);
+        continue;
+      }
+      if (step.op === "navigate") ownedPage.set(role, owned);
+      app.runs.setStep(ctx.runId, step.id);
+      let out: StepOutcome;
+      try {
+        out = await this.step(ctx, step);
+      } catch (e) {
+        out = e instanceof StepBlocked ? { kind: "blocked", note: e.message } : { kind: "blocked", note: `engine error: ${(e as Error).message}` };
+      }
+      if (out.kind === "ok" && ctx.pendingDialog && steps[i + 1]?.op !== "dialog")
+        out = { kind: "blocked", note: `a ${ctx.pendingDialog.type} dialog opened ("${truncate(ctx.pendingDialog.message, 120)}") and the cleanup does not answer it` };
+      app.runs.setStep(ctx.runId, undefined);
+      if (out.kind === "ok") {
+        done++;
+        record("done", `${step.id} (${step.op})${owned.length ? ` on ${owned.map((n) => `${n}=${values[n]}`).join(", ")}` : ""}`, base);
+        continue;
+      }
+      if (out.kind === "stopped") {
+        failure = "stopped by the human";
+        record("skipped", `cleanup ${failure} at ${step.id}`, base);
+        break;
+      }
+      record(out.kind === "uncertain" ? "uncertain" : "failed", `${step.id} (${step.op}): ${out.note}`, base);
+      if (out.kind === "uncertain" || ctx.pendingDialog || policy === "required") {
+        failure = `${step.id} ${out.kind === "uncertain" ? "had an unknown outcome" : "failed"}`;
+        break;
+      }
+      skipped++;
+    }
+    if (failure) return `${policy === "required" ? "required " : ""}cleanup ended: ${failure}`;
+    return `cleanup (${policy}): ${done} step(s) done${skipped ? `, ${skipped} not done` : ""}`;
   }
 
   /**
@@ -481,12 +565,20 @@ export class ReplayEngine {
     return { caseId: ctx.caseId, role: ctx.role, stepId: ctx.stepId };
   }
 
-  private dataProvider(params: Record<string, string>, opts: ReplayStartInput["data"]): TestDataProvider {
+  private dataProvider(params: Record<string, string>, opts: ReplayStartInput["data"], scenarioId: string): TestDataProvider {
     if (opts?.seed !== undefined && !/^[A-Za-z0-9_-]{8,64}$/.test(opts.seed)) throw new ReplayError("seed must be 8 to 64 letters, digits, '_' or '-'", "INVALID_DATA");
     const clock = opts?.clock === undefined ? undefined : new Date(opts.clock);
     if (clock && Number.isNaN(clock.getTime())) throw new ReplayError("clock must be an ISO date and time", "INVALID_DATA");
     const { replay } = this.app.config;
-    return new TestDataProvider({ params, secretEnv: replay.secretEnv, emailDomain: replay.emailDomain, ...(opts?.seed ? { seed: opts.seed } : {}), ...(clock ? { clock } : {}) });
+    // Fresh data never repeats a value an earlier replay of the scenario generated; a deliberate
+    // reproduction (given seed) uses the same values again.
+    const avoid = opts?.seed
+      ? []
+      : this.app.runs.store
+          .listRuns()
+          .filter((r) => r.replay?.scenarioId === scenarioId)
+          .flatMap((r) => r.replay?.data?.values.map((v) => v.value) ?? []);
+    return new TestDataProvider({ params, secretEnv: replay.secretEnv, emailDomain: replay.emailDomain, avoid, ...(opts?.seed ? { seed: opts.seed } : {}), ...(clock ? { clock } : {}) });
   }
 
   private target(ctx: RunCtx, t: ScenarioTarget): Target {

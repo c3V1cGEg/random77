@@ -13,7 +13,8 @@ export const NameSchema = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,63}$/, "expe
 /**
  * A captured variable. Scope `run` keeps it for later cases and cleanup, `case` only until its case
  * ends. Only a `shared` variable may be used by a role (browser session) other than the one that
- * captured it, e.g. an ID the requester captures and the approver searches for.
+ * captured it, e.g. an ID the requester captures and the approver searches for. An `owned` variable
+ * identifies data the scenario itself creates; cleanup steps that change data must target such data.
  */
 export const ScenarioVariableSchema = z
   .object({
@@ -21,6 +22,8 @@ export const ScenarioVariableSchema = z
     type: z.enum(["string", "integer", "id"]),
     scope: z.enum(["run", "case"]).default("run"),
     shared: z.boolean().default(false),
+    /** Identifies data this scenario creates (e.g. the new order's ID); only such data may be cleaned up. */
+    owned: z.boolean().default(false),
   })
   .strict();
 export type ScenarioVariable = z.infer<typeof ScenarioVariableSchema>;

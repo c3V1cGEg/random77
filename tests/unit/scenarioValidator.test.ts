@@ -16,7 +16,7 @@ const base = (): ScenarioInput => ({
     { id: "approver", profileId: "appr" },
   ],
   params: [{ name: "customer", default: "ACME" }],
-  variables: [{ name: "orderId", type: "id" }],
+  variables: [{ name: "orderId", type: "id", owned: true }],
   cases: [
     {
       id: "TC-01",
@@ -41,7 +41,7 @@ const base = (): ScenarioInput => ({
       ],
     },
   ],
-  cleanup: { policy: "best_effort", steps: [{ id: "c01", op: "click", role: "approver", target: { role: "button", name: "Delete" } }] },
+  cleanup: { policy: "best_effort", steps: [{ id: "c01", op: "click", role: "requester", target: { role: "button", name: "Delete", within: { role: "row", hasText: { var: "orderId" } } } }] },
 });
 
 const codes = (doc: unknown): ScenarioIssueCode[] => {
@@ -132,11 +132,12 @@ describe("scenario validation", () => {
     const other = base();
     other.cases.push({ id: "TC-02", title: "Approver", steps: [use("approver") as never] });
     expect(codes(other)).toEqual(["VAR_SCOPE"]);
-    other.variables = [{ name: "orderId", type: "id", shared: true }];
+    other.variables = [{ name: "orderId", type: "id", shared: true, owned: true }];
     expect(codes(other)).toEqual([]);
     // Case scope: usable in its case, not in the next case or in cleanup.
     const scoped = base();
-    scoped.variables = [{ name: "orderId", type: "id", scope: "case" }];
+    scoped.variables = [{ name: "orderId", type: "id", scope: "case", owned: true }];
+    scoped.cleanup = { policy: "none", steps: [] };
     expect(codes(scoped)).toEqual([]);
     scoped.cases.push({ id: "TC-02", title: "Later", steps: [use(undefined) as never] });
     scoped.cleanup = { policy: "best_effort", steps: [{ ...use(undefined), id: "c01" } as never] };
@@ -144,6 +145,7 @@ describe("scenario validation", () => {
     expect(r.ok ? [] : r.issues.map((i) => [i.code, i.path])).toEqual([
       ["VAR_BEFORE_CAPTURE", "cases.1.steps.0.value"],
       ["VAR_BEFORE_CAPTURE", "cleanup.steps.0.value"],
+      ["CLEANUP_NOT_OWNED", "cleanup.steps.0"],
     ]);
   });
 

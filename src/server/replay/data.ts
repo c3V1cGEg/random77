@@ -28,6 +28,8 @@ export interface DataProviderOptions {
   secretEnv: readonly string[];
   env?: NodeJS.ProcessEnv;
   emailDomain?: string;
+  /** Values earlier replays of the scenario generated; a new value never repeats one. */
+  avoid?: Iterable<string>;
 }
 
 export interface Resolved {
@@ -64,6 +66,7 @@ export class TestDataProvider {
     this.namespace = this.base36(createHash("sha256").update(`ns:${this.seed}`).digest(), 6);
     this.env = opts.env ?? process.env;
     this.emailDomain = opts.emailDomain ?? "example.test";
+    for (const v of opts.avoid ?? []) this.used.add(v);
   }
 
   /** Called whenever a generated value is added, so it can be persisted with the run. */
@@ -104,7 +107,7 @@ export class TestDataProvider {
     return value;
   }
 
-  /** A new value per call, unique within this replay. */
+  /** A new value per call, unique within this replay and against the values to avoid; collisions are regenerated a bounded number of times. */
   generate(g: Generate, stepId: string): string {
     for (let attempt = 0; attempt < MAX_UNIQUE_ATTEMPTS; attempt++) {
       const bytes = createHmac("sha256", this.seed).update(`v${GENERATOR_VERSION}:${this.counter++}`).digest();
