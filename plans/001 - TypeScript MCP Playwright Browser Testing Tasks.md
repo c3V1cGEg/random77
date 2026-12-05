@@ -134,7 +134,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 - [x] **T49** `WindowFocusManager` interface and `browser_focus(sessionId)` using `page.bringToFront()`; configurable non-blocking auto-focus on switch.
 - [x] **T50** Windows adapter (Koffi candidate): exact native window identity mapping (never PID alone), restore if minimized, `SetForegroundWindow`, verify via `GetForegroundWindow`, refuse ambiguous windows.
 - [x] **T51** macOS adapter: Accessibility `AXRaise` + app activation with permission check; verify focused window where possible.
-- [ ] **T52** Verify focus behavior on ordinary Windows and macOS machines; document platform limitations.
+- [ ] **T52** Verify focus behavior on ordinary Windows and macOS machines; document platform limitations. _(Prepared: `examples/focus-check/focus-check.mjs` and `docs/window-focus.md`. Still open: running it on a Windows and a macOS machine.)_
 
 ## M8 — Hardening (§11 Phase 6, §12, §13)
 
