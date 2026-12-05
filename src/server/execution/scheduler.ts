@@ -59,6 +59,7 @@ interface Queued {
 
 interface Suspension {
   opId: string;
+  runId?: string;
   reservation: (op: OperationSpec<unknown>) => boolean;
   settled: Promise<void>;
 }
@@ -93,6 +94,11 @@ export class OperationScheduler {
 
   get suspendedOperationId(): string | null {
     return this.suspension?.opId ?? null;
+  }
+
+  /** The run of the operation suspended on a dialog, if any. */
+  get suspendedRunId(): string | null {
+    return this.suspension?.runId ?? null;
   }
 
   get pendingCount(): number {
@@ -171,7 +177,7 @@ export class OperationScheduler {
         isSuspended = true;
         // A suspended operation waits for explicit dialog resolution, not for the stuck limit.
         clearTimeout(stuckTimer);
-        this.suspension = { opId: spec.id, reservation, settled: new Promise<void>((r) => (settleSuspension = r)) };
+        this.suspension = { opId: spec.id, ...(spec.runId ? { runId: spec.runId } : {}), reservation, settled: new Promise<void>((r) => (settleSuspension = r)) };
         answer({ status: "suspended", info, durationMs: Date.now() - started });
         releaseQueue();
       },

@@ -1,3 +1,4 @@
+import type { Page } from "playwright";
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AppConfig } from "./config/index.js";
@@ -59,13 +60,17 @@ export class App {
       log: this.log,
       onStuck: async (spec) => {
         // Controlled recovery: an operation that never settled leaves its session unreliable.
-        if (spec.sessionId && this.sessions.has(spec.sessionId)) await this.sessions.close(spec.sessionId);
+        if (spec.sessionId && this.sessions.has(spec.sessionId)) {
+          await this.sessions.close(spec.sessionId);
+          this.recordSessionEvent(spec.sessionId, `session ${spec.sessionId} was closed by recovery: operation ${spec.id} (${spec.label}) did not settle; reopen it with browser_open`);
+        }
       },
     });
     this.runs = new RunManager(this.config.artifactRoot, {
       log: this.log,
       leaseMs: this.config.timeouts.attachmentLeaseMs,
       settleInFlight: (runId) => this.settleRunOperations(runId),
+      suspendedInFlight: (runId) => (this.scheduler.suspendedRunId === runId ? 1 : 0),
       invalidateRefs: (ids) => {
         for (const id of ids) this.refs.invalidateSession(id);
       },
@@ -117,9 +122,11 @@ export class App {
         this.refs.invalidate(sessionId, pageId);
         this.dialogs.clear(sessionId, pageId);
       },
-      onSessionClosed: (sessionId) => {
+      onSessionClosed: (sessionId, reason) => {
         this.refs.invalidateSession(sessionId);
         this.dialogs.clear(sessionId);
+        if (reason === "browser_closed" && !this.stopping)
+          this.recordSessionEvent(sessionId, `the browser of session ${sessionId} closed outside the server (window closed or crashed); reopen it with browser_open`);
       },
     });
     const tok = loadOrCreateMcpToken(this.config.dataDir);
@@ -184,6 +191,34 @@ export class App {
     const sessions = new Set(this.runs.store.get(runId).sessions.map((s) => s.sessionId));
     const d = this.dialogs.list().find((x) => sessions.has(x.sessionId));
     return d ? this.dialogs.toPayload(d) : undefined;
+  }
+
+  /**
+   * Controlled recovery after an operation timed out with its input already sent: when the page no
+   * longer answers a trivial script within a second, the session is closed so that later operations
+   * fail fast instead of each running into the same timeout. Runs inside the operation queue.
+   */
+  async recoverIfUnresponsive(sessionId: string, pageId: string | undefined, operation: string): Promise<void> {
+    let page: Page;
+    try {
+      page = this.sessions.page(sessionId, pageId).page;
+    } catch {
+      return;
+    }
+    let timer: NodeJS.Timeout | undefined;
+    const alive = await Promise.race([
+      page.evaluate(() => 1).then(() => true, () => true),
+      new Promise<boolean>((r) => (timer = setTimeout(() => r(false), 1000))),
+    ]);
+    clearTimeout(timer);
+    if (alive) return;
+    this.log(`session ${sessionId}: page stopped responding after ${operation}; closing the session`);
+    await this.sessions.close(sessionId).catch((e: unknown) => this.log(`recovery close of ${sessionId} failed: ${(e as Error).message}`));
+    this.recordSessionEvent(sessionId, `session ${sessionId} was closed by recovery: its page stopped responding after operation ${operation}; reopen it with browser_open`);
+  }
+
+  private recordSessionEvent(sessionId: string, summary: string): void {
+    for (const runId of this.runsUsingSession(sessionId)) this.runs.recordEvent(runId, { type: "session.closed", actor: "server", summary: truncate(summary, 500), sessionId });
   }
 
   private runsUsingSession(sessionId: string): string[] {

@@ -89,11 +89,13 @@ describe("dialog hardening", () => {
     expect((await c.call("browser_snapshot", s)).status).toBe("OK");
   });
 
-  it("pause during a pending dialog: the dialog can still be handled, then the run is paused", async () => {
+  it("pause during a pending dialog: answering it needs a step, then the run is paused", async () => {
     const p = await click("Count and ask");
     expect(p.status).toBe("DIALOG_PENDING");
-    const r = await (await control("pause")).json();
-    expect(["PAUSE_REQUESTED", "PAUSED"]).toContain(r.run.control);
+    expect((await (await control("pause")).json()).run.control).toBe("PAUSE_REQUESTED");
+    expect(await c.call("browser_handle_dialog", { dialogId: p.dialog, action: "accept" })).toMatchObject({ status: "BLOCKED", reason: "PAUSE_REQUESTED" });
+    // The trigger is in flight but suspended, so the human can grant one step for the answer.
+    expect((await (await control("step")).json()).run.control).toBe("RUNNING");
     const h = await c.call("browser_handle_dialog", { dialogId: p.dialog, action: "accept" });
     expect(h).toMatchObject({ status: "OK", trigger: { status: "OK" } });
     expect(await out()).toBe("clicks 1 true");
@@ -104,16 +106,25 @@ describe("dialog hardening", () => {
     expect(app.runs.store.get(c.run).control).toBe("PAUSED");
   });
 
-  it("stop during a pending dialog: no deadlock, the dialog can be dismissed, nothing is replayed", async () => {
+  it("resume during a pending dialog is allowed while the suspended trigger is the only work in flight", async () => {
+    const p = await click("Count and ask");
+    expect((await (await control("pause")).json()).run.control).toBe("PAUSE_REQUESTED");
+    expect((await (await control("resume")).json()).run.control).toBe("RUNNING");
+    expect((await c.call("browser_handle_dialog", { dialogId: p.dialog, action: "dismiss" })).trigger.status).toBe("OK");
+    expect(await out()).toBe("clicks 1 false");
+  });
+
+  it("stop during a pending dialog: the agent can no longer answer it, the human can; nothing hangs or is replayed", async () => {
     const p = await click("Count and ask");
     expect(p.status).toBe("DIALOG_PENDING");
     expect((await (await control("stop")).json()).run.control).toBe("STOPPED");
     expect(await c.call("browser_snapshot", s)).toMatchObject({ status: "BLOCKED" });
-    const h = await c.call("browser_handle_dialog", { dialogId: p.dialog, action: "dismiss" });
-    expect(h.status).toBe("OK");
+    expect(await c.call("browser_handle_dialog", { dialogId: p.dialog, action: "accept" })).toMatchObject({ status: "BLOCKED", reason: "STOPPED" });
+    expect(app.pendingDialog(c.run)).toMatchObject({ dialog: p.dialog });
+    await closeManually(false);
+    await until(() => app.dialogs.current("default") === undefined);
     await app.scheduler.whenIdle();
     expect(await out()).toBe("clicks 1 false");
-    expect(app.dialogs.current("default")).toBeUndefined();
   });
 });
 

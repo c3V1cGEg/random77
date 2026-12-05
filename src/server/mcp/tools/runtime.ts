@@ -83,12 +83,26 @@ export function cleanError(e: unknown): string {
   return truncate(redact(first.replace(/\u001b\[[0-9;]*m/g, "").trim()), MAX_ERROR);
 }
 
+/** A Playwright timeout that happened after the input was sent, according to its call log. */
+export function isDispatchedTimeout(e: unknown): boolean {
+  return e instanceof pwErrors.TimeoutError && /performing \w+ action|\w+ action done|waiting for scheduled navigations/.test(e.message);
+}
+
 /** Maps any thrown error to a compact, actionable result (§6 structured error model). */
 export function errorResult(e: unknown, kind: OperationKind, op?: string): ToolResult {
   const base = op ? { op } : {};
   if (e instanceof ToolError) return { ...base, status: e.status, ...(e.reason ? { reason: e.reason } : {}), ...(e.code ? { code: e.code } : {}), error: cleanError(e), ...(e.hint ? { hint: e.hint } : {}) };
   if (e instanceof PolicyError) return { ...base, status: "BLOCKED", reason: "POLICY", error: cleanError(e), hint: "The target is outside the configured policy; do not try to work around it." };
   if (e instanceof SessionError) return { ...base, status: "ERROR", code: e.code, error: cleanError(e) };
+  // Playwright's call log tells whether the input was already sent when the time ran out (for
+  // example a click whose handler froze the page). Then the effect is unknown, not absent.
+  if (kind === "mutation" && isDispatchedTimeout(e))
+    return {
+      ...base,
+      status: "UNCERTAIN",
+      error: cleanError(e),
+      hint: "The input was sent but the action did not finish; its effect is unknown. Inspect the page (browser_snapshot/browser_assert) before any further mutation. Do not blindly repeat.",
+    };
   if (e instanceof pwErrors.TimeoutError)
     return {
       ...base,
@@ -200,6 +214,11 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
         : () => {};
       try {
         return await req.run(ctx, op);
+      } catch (e) {
+        // Input sent, no completion: if the page has stopped responding (a script loops), the session
+        // is unreliable. Recover it here, still inside the queue, before any other operation runs.
+        if (req.kind === "mutation" && req.sessionId && !ctx.suspended && isDispatchedTimeout(e)) await app.recoverIfUnresponsive(req.sessionId, req.pageId, `${op} (${req.tool})`);
+        throw e;
       } finally {
         unwatch();
       }

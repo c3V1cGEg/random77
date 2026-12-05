@@ -52,6 +52,8 @@ export interface RunManagerOptions {
   leaseMs?: number;
   /** Resolves once no admitted operation of the run is still in flight. */
   settleInFlight?: (runId: string) => Promise<void>;
+  /** How many in-flight operations of the run are suspended on a JavaScript dialog (0 or 1). */
+  suspendedInFlight?: (runId: string) => number;
   /** Invalidates element refs of browser sessions a human may have changed. */
   invalidateRefs?: (sessionIds: string[]) => void;
 }
@@ -162,10 +164,10 @@ export class RunManager implements RunBinding {
         g.pause();
         break;
       case "resume":
-        g.resume();
+        g.resume(this.opts.suspendedInFlight?.(runId) ?? 0);
         break;
       case "step":
-        g.step();
+        g.step(this.opts.suspendedInFlight?.(runId) ?? 0);
         break;
       case "stop":
         g.stop();
@@ -583,8 +585,7 @@ export class RunManager implements RunBinding {
     if (!runId) return { ok: true };
     if (!this.store.has(runId)) return { ok: false, reason: "RUN_NOT_ACTIVE", detail: `run ${runId} does not exist` };
     const rec = this.store.get(runId);
-    // After a stop, a pending dialog may still be released (browser_handle_dialog allows dismiss only).
-    if (rec.lifecycle === "stopped" && kind !== "dialog") return { ok: false, reason: "STOPPED" };
+    if (rec.lifecycle === "stopped") return { ok: false, reason: "STOPPED" };
     if (rec.lifecycle !== "active") return { ok: false, reason: "RUN_NOT_ACTIVE", detail: `run ${runId} is ${rec.lifecycle}; attach to it explicitly to continue` };
     if (kind !== "lifecycle" && !this.touch(runId, clientId)) {
       const a = this.attachments.get(runId);

@@ -40,9 +40,6 @@ export function registerDialogTools(server: McpServer, deps: ToolDeps): void {
               current ? `The current dialog is ${current.id} (${current.type}) on ${current.sessionId}/${current.pageId}.` : "No dialog is pending; inspect the page.",
             );
           if (a.promptText !== undefined && rec.type !== "prompt") throw new ToolError("promptText is only valid for prompt dialogs", "ERROR", "INVALID_ARGS");
-          // After a stop the page may only be released, not driven: accepting could commit an effect.
-          if (a.action === "accept" && a.run && app.runs.store.has(a.run) && app.runs.store.get(a.run).lifecycle === "stopped")
-            throw new ToolError("the run is stopped: the dialog can only be dismissed", "BLOCKED", "STOPPED", "Dismiss it with action \"dismiss\", or leave it to the human.", "STOPPED");
           rec.handling = true;
 
           let stopFollow = () => {};

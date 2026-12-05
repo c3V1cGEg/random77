@@ -52,9 +52,7 @@ export class RunControlGate {
 
   /** Synchronous admission decision; pair with onAdmitted() in the same tick. */
   admit(kind: OperationKind): Admission {
-    // Answering a pending dialog finishes an operation that was admitted earlier; blocking it would
-    // leave a pause waiting forever for that operation to settle. It never uses a step permit.
-    if (kind === "lifecycle" || kind === "dialog") return { ok: true };
+    if (kind === "lifecycle") return { ok: true };
     const block = (reason: BlockReason): Admission => ({ ok: false, reason });
     switch (this.control) {
       case "STOPPED":
@@ -77,7 +75,7 @@ export class RunControlGate {
     if (kind === "lifecycle") return;
     this.mutate(() => {
       this.inFlight++;
-      if (this.stepMode && kind !== "dialog") this.stepPermits = Math.max(0, this.stepPermits - 1);
+      if (this.stepMode) this.stepPermits = Math.max(0, this.stepPermits - 1);
     });
   }
 
@@ -100,10 +98,11 @@ export class RunControlGate {
     return this.control;
   }
 
-  resume(): ControlState {
+  /** `suspended`: as for step(). */
+  resume(suspended = 0): ControlState {
     this.requireNotStopped();
     if (this.control === "REPLAN_REQUIRED") throw new GateError("a revised plan must be approved before resuming");
-    if (this.control === "PAUSE_REQUESTED") throw new GateError("pause still pending: the in-flight operation has not settled");
+    if (this.control === "PAUSE_REQUESTED" && this.inFlight - suspended > 0) throw new GateError("pause still pending: the in-flight operation has not settled");
     this.mutate(() => {
       this.stepMode = false;
       this.stepPermits = 0;
@@ -112,11 +111,15 @@ export class RunControlGate {
     return this.control;
   }
 
-  /** Grants exactly one browser operation, then pauses again. */
-  step(): ControlState {
+  /**
+   * Grants exactly one browser operation, then pauses again. `suspended` is how many in-flight
+   * operations of the run are suspended on a JavaScript dialog: those only finish once the dialog is
+   * answered, so a step may be granted for answering it (otherwise a pause would never complete).
+   */
+  step(suspended = 0): ControlState {
     this.requireNotStopped();
     if (this.control === "REPLAN_REQUIRED") throw new GateError("a revised plan must be approved before stepping");
-    if (this.control === "PAUSE_REQUESTED" || this.inFlight > 0) throw new GateError("an operation is still in flight");
+    if (this.inFlight - suspended > 0) throw new GateError("an operation is still in flight");
     this.mutate(() => {
       this.stepMode = true;
       this.stepPermits = 1;

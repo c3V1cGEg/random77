@@ -53,9 +53,17 @@ Playwright numbers snapshot refs per page (`e12`, `f1e3`), so two sessions on si
 
 - **Unexpected dialogs** (opened by a timer, not by an operation) are recorded on the timeline of the runs using the session. Page operations on that session return `BLOCKED` with reason `DIALOG_PENDING` and the dialog's ID until the dialog is handled.
 - **Closed by the human in Chrome.** Playwright does not report this, so the server listens for Chrome's `Page.javascriptDialogClosed` on a DevTools session of its own for each page. The record is dropped, the session is unblocked, the suspended triggering operation settles by itself, and a `dialog.resolved` event with actor `human` records whether the dialog was accepted. The old dialog ID then returns `STALE_DIALOG`.
-- **Pause, step and stop.** Answering a pending dialog completes an operation that was already admitted. The run gate therefore admits `browser_handle_dialog` in every control state and does not count it against a step permit. Otherwise a pause would wait forever for the suspended operation. After a stop, only `dismiss` is allowed, because accepting could commit an effect the human stopped the run to prevent.
+- **Pause, step and stop.** Answering a dialog stays subject to run control, as the plan requires: while the run is paused (or a pause is pending), `browser_handle_dialog` is blocked like any other operation. The suspended trigger keeps the pause at `PAUSE_REQUESTED`, and that would never settle by itself. Step and Resume are therefore allowed when the only operation in flight is the one suspended on a dialog. A step grants one permit, which the answer uses; when the trigger has finished, the run is `PAUSED` again. After a stop the agent cannot answer the dialog. The human answers it in Chrome (detected as above), or the session is closed, which ends the trigger.
 - **Reconnect.** `test_run_status` includes the pending dialog, so a new agent session can handle it without repeating the triggering action.
 - The triggering action is never replayed in any of these cases.
+
+## Browser recovery
+
+- **Chrome exits or its window is closed** (crash, kill, the human closing the last window): Playwright reports the context as closed. The session is marked closed, its refs and dialogs are dropped, and a `session.closed` event is recorded on the runs using it. Later calls fail at once with `SESSION_CLOSED`, and the other sessions are not affected. `browser_open` reopens the session; Chrome's stale profile lock is taken over. Cookies that Chrome had not yet written to disk before a crash can be lost: that is Chrome's behaviour.
+- **An operation in flight when Chrome dies** ends with an error at once, and the queue continues.
+- **A page that stops responding** (a script that never returns): Playwright's own timeout ends the action. If its call log shows that the input had already been sent, the result is `UNCERTAIN`, not `TIMEOUT`, because the effect is unknown; the run then requires a reconcile event. Still inside the operation queue, the server checks whether the page answers a trivial script within one second. If it does not, the session is closed (controlled recovery) and the event says so. Without this, every later call on that session would run into the same timeout.
+- **An operation that never settles** at all is handled by the scheduler: the caller gets `UNCERTAIN` after the operation timeout, and after a grace period the session is closed before the queue continues.
+- **Explicit shutdown** refuses queued and new work (`SHUTTING_DOWN`), lets the operation in flight settle and records it, closes the browsers and marks unfinished runs as interrupted and resumable.
 
 ## Window focus
 

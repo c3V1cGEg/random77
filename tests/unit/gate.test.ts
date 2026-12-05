@@ -53,23 +53,26 @@ describe("RunControlGate", () => {
     expect(g.snapshot()).toMatchObject({ control: "RUNNING", stepMode: false });
   });
 
-  it("answering a pending dialog is admitted under pause, step and stop, and uses no step permit", () => {
+  it("pause with an operation suspended on a dialog: answering it needs a step (or resume), which is granted", () => {
     const g = new RunControlGate();
     g.onAdmitted("mutation"); // the triggering click, suspended on its dialog
     expect(g.pause()).toBe("PAUSE_REQUESTED");
-    expect(g.admit("mutation")).toEqual({ ok: false, reason: "PAUSE_REQUESTED" });
+    expect(g.admit("dialog")).toEqual({ ok: false, reason: "PAUSE_REQUESTED" });
+    expect(() => g.step()).toThrow(GateError); // not knowing it is suspended: still in flight
+    expect(g.step(1)).toBe("RUNNING");
     expect(g.admit("dialog")).toEqual({ ok: true });
     g.onAdmitted("dialog");
+    expect(g.admit("mutation")).toEqual({ ok: false, reason: "PAUSED" }); // the permit is used
+    g.onSettled("mutation"); // the trigger finishes after the answer
     g.onSettled("dialog");
-    g.onSettled("mutation");
     expect(g.state).toBe("PAUSED");
-    g.step();
-    g.onAdmitted("dialog");
-    g.onSettled("dialog");
-    expect(g.snapshot()).toMatchObject({ control: "RUNNING", stepPermits: 1 });
+    g.resume();
+    g.onAdmitted("mutation");
+    expect(g.pause()).toBe("PAUSE_REQUESTED");
+    expect(() => g.resume()).toThrow(GateError);
+    expect(g.resume(1)).toBe("RUNNING");
     g.stop();
-    expect(g.admit("dialog")).toEqual({ ok: true });
-    expect(g.admit("observation")).toEqual({ ok: false, reason: "STOPPED" });
+    expect(g.admit("dialog")).toEqual({ ok: false, reason: "STOPPED" });
   });
 
   it("step is rejected while an operation is in flight", async () => {
