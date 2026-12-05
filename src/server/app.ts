@@ -11,6 +11,7 @@ import { SERVER_INSTRUCTIONS } from "./mcp/instructions.js";
 import { registerTools } from "./mcp/tools/index.js";
 import type { RunBinding } from "./mcp/tools/runtime.js";
 import { RunManager } from "./runs/index.js";
+import { ScenarioRepository } from "./replay/repository.js";
 import type { PendingDialog, ToolResult } from "../shared/tools.js";
 import { truncate } from "./security/index.js";
 
@@ -45,6 +46,7 @@ export class App {
   private stopping?: Promise<void>;
   runBinding: RunBinding;
   readonly runs: RunManager;
+  readonly scenarios: ScenarioRepository;
   readonly evidence: EvidenceRegistry;
   readonly dialogs: DialogManager;
   /** Final results of dialog-suspended operations, keyed by operation ID. */
@@ -77,6 +79,9 @@ export class App {
       },
     });
     this.runs.load();
+    this.scenarios = new ScenarioRepository(this.config.artifactRoot);
+    const sc = this.scenarios.load();
+    if (sc.skipped.length) this.log(`scenarios skipped (unreadable scenario.json): ${sc.skipped.join(", ")}`);
     this.runBinding = this.runs;
     this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
     this.dialogs = new DialogManager(this.log);

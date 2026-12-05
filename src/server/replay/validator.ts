@@ -27,7 +27,11 @@ export interface ScenarioIssue {
   message: string;
 }
 
-export type ValidationResult = { ok: true; scenario: Scenario } | { ok: false; issues: ScenarioIssue[] };
+/** On failure, `scenario` is present when the document is structurally valid and only whole-document rules failed. */
+export type ValidationResult = { ok: true; scenario: Scenario } | { ok: false; issues: ScenarioIssue[]; scenario?: Scenario };
+
+/** Issues a draft can never be saved with: they would put unsafe content on disk. The rest become gaps. */
+export const BLOCKING_ISSUES: ReadonlySet<ScenarioIssueCode> = new Set(["SCHEMA", "VERSION", "UNKNOWN_OP", "LITERAL_SECRET", "UNSAFE_URL", "BAD_KEY", "BAD_PATTERN"]);
 
 /** One migration per old schema version, each producing the next version. None exist yet. */
 const MIGRATIONS: Record<number, (doc: Record<string, unknown>) => Record<string, unknown>> = {};
@@ -213,5 +217,5 @@ export function validateScenario(raw: unknown): ValidationResult {
   sc.cleanup.steps.forEach((s, si) => checkStep(`cleanup.steps.${si}`, s));
   if (sc.cleanup.policy !== "none" && sc.cleanup.steps.length === 0) add("cleanup.steps", "MISSING_FIELD", `cleanup policy ${sc.cleanup.policy} needs steps`);
 
-  return issues.length ? { ok: false, issues } : { ok: true, scenario: sc };
+  return issues.length ? { ok: false, issues, scenario: sc } : { ok: true, scenario: sc };
 }

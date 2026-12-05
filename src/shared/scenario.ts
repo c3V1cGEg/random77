@@ -183,3 +183,51 @@ export const ScenarioSchema = z
   .strict();
 export type Scenario = z.infer<typeof ScenarioSchema>;
 export type ScenarioInput = z.input<typeof ScenarioSchema>;
+
+// Repository metadata (RD4, RD5, RD9) -----------------------------------------------------------
+
+/** Something the recorder or validator could not turn into a reliable step. Blocks approval. */
+export const ScenarioGapSchema = z
+  .object({
+    code: z.string().regex(/^[A-Z_]{2,40}$/),
+    message: z.string().max(500),
+    path: z.string().max(200).optional(),
+    stepId: StepIdSchema.optional(),
+    sourceSeq: z.number().int().min(1).optional(),
+  })
+  .strict();
+export type ScenarioGap = z.infer<typeof ScenarioGapSchema>;
+
+export const RevisionStateSchema = z.enum(["draft", "approved"]);
+
+export const ScenarioRevisionMetaSchema = z
+  .object({
+    revision: z.number().int().min(1),
+    state: RevisionStateSchema,
+    createdAt: z.string(),
+    createdBy: z.string().max(100),
+    /** SHA-256 of the revision file, so a replay run can reference exactly what it ran. */
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+    gaps: z.array(ScenarioGapSchema).max(500),
+    note: z.string().max(1000).optional(),
+    approvedAt: z.string().optional(),
+    approvedBy: z.string().max(100).optional(),
+  })
+  .strict();
+export type ScenarioRevisionMeta = z.infer<typeof ScenarioRevisionMetaSchema>;
+
+export const ScenarioMetaSchema = z
+  .object({
+    id: ScenarioIdSchema,
+    suiteId: SuiteIdSchema,
+    title: Text(300),
+    sourceRun: RunIdSchema.optional(),
+    createdAt: z.string(),
+    revisions: z.array(ScenarioRevisionMetaSchema).min(1),
+  })
+  .strict();
+export type ScenarioMeta = z.infer<typeof ScenarioMetaSchema>;
+
+/** What a replay run records about the scenario it ran. */
+export const ScenarioRefSchema = z.object({ scenarioId: ScenarioIdSchema, revision: z.number().int().min(1), sha256: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+export type ScenarioRef = z.infer<typeof ScenarioRefSchema>;
