@@ -1,6 +1,6 @@
 import type { Locator } from "playwright";
 import type { App } from "../../app.js";
-import { buildLocator, describeTarget, type Target, type TrackedPage } from "../../browser/index.js";
+import { buildLocator, containerLocator, describeTarget, type Target, type TrackedPage } from "../../browser/index.js";
 import { isDestructiveName, isProductionUrl, isUrlAllowed, safeUrlForLog } from "../../security/index.js";
 import { ToolError } from "./runtime.js";
 
@@ -28,6 +28,17 @@ export async function resolveTarget(app: App, sessionId: string, tracked: Tracke
       throw new ToolError(`ref ${target.ref} no longer exists on the page`, "ERROR", "STALE_REF", "The page changed; take a fresh browser_snapshot.");
     }
     return loc;
+  }
+  if (target.within) {
+    // The container must be unique too: "the button in the row with ORD-1" must not pick among rows.
+    const n = await containerLocator(tracked.page, target.within).count();
+    if (n > 1)
+      throw new ToolError(
+        `${n} containers match within of ${describeTarget(target)}`,
+        "ERROR",
+        "AMBIGUOUS_TARGET",
+        "Make within more specific: add hasText with a value only that container shows (e.g. an ID), or a role+name.",
+      );
   }
   return buildLocator(tracked.page, target);
 }

@@ -43,7 +43,7 @@ Scripted workflow after the changes (`token-usage.test.ts`): 22 calls, 1.9 KB of
 Budgets enforced by the test:
 - every result under 1 KB, except an event read, which must stay under 3.2 KB;
 - the whole workflow under 6.5 KB;
-- `tools/list` under 35 KB, and no single tool schema over 2.6 KB. (The limit was 34 KB until `browser_focus` was added, which costs about 0.5 KB.)
+- `tools/list` under 39 KB, and no single tool schema over 2.6 KB. (The limit was 34 KB until `browser_focus` was added, which costs about 0.5 KB, and 35 KB until container-scoped targets (`target.within`) were added, which cost about 0.3 KB in each of the 11 tools that take a target, 3.2 KB in all.)
 - server instructions under 2.6 KB.
 
 ## Considered and not changed

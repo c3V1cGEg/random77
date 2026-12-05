@@ -115,7 +115,7 @@ export function errorResult(e: unknown, kind: OperationKind, op?: string): ToolR
     };
   const msg = cleanError(e);
   if (/strict mode violation/i.test(msg))
-    return { ...base, status: "ERROR", code: "AMBIGUOUS_TARGET", error: msg, hint: "Several elements match. Use a more specific role+name, add nth, or use a snapshot ref." };
+    return { ...base, status: "ERROR", code: "AMBIGUOUS_TARGET", error: msg, hint: "Several elements match. Use a more specific role+name, scope it with within (e.g. the row that contains a known value), or use a snapshot ref." };
   if (/Target page, context or browser has been closed|Target closed/i.test(msg))
     return { ...base, status: "ERROR", code: "PAGE_CLOSED", error: msg, hint: "Restore the session with browser_open, then take a fresh snapshot." };
   return { ...base, status: "ERROR", error: msg };
