@@ -155,11 +155,11 @@ describe("replay error classification", () => {
     await until(() => r.events().find((e) => e.type === "control" && e.actor === "replay" && /resume refused/.test(e.summary)));
     await until(() => app.runs.gate(r.runId).state === "PAUSED");
 
-    // The human reconciles over HTTP (CSRF-protected), then resumes.
+    // The human reconciles over HTTP (a cross-site form cannot), then resumes.
     const url = `${app.url}api/runs/${r.runId}/reconcile`;
-    const headers = { Cookie: `bt_ui=${encodeURIComponent(app.uiSecret)}`, "Content-Type": "application/json" };
-    expect((await fetch(url, { method: "POST", headers, body: JSON.stringify({ summary: "x" }) })).status).toBe(403);
-    const ok = await fetch(url, { method: "POST", headers: { ...headers, "x-ui-token": app.uiSecret }, body: JSON.stringify({ summary: "The page froze; session main was closed by recovery." }) });
+    const headers = { "Content-Type": "application/json" };
+    expect((await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ summary: "x" }) })).status).toBe(415);
+    const ok = await fetch(url, { method: "POST", headers, body: JSON.stringify({ summary: "The page froze; session main was closed by recovery." }) });
     expect(ok.status).toBe(200);
     expect(r.events().find((e) => e.type === "reconciled")).toMatchObject({ actor: "human" });
     app.runs.control(r.runId, "resume");

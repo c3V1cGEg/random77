@@ -100,7 +100,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
 
 ## M5 — UI, comparison, reports, security, documentation (§8, §9, §10, §11.5, §12)
 
-- [x] **T20** Replay HTTP API: preflight, start with parameters, status, control (the existing run control), scenarios and revisions. Same loopback, token and CSRF rules.
+- [x] **T20** Replay HTTP API: preflight, start with parameters, status, control (the existing run control), scenarios and revisions. Same loopback, Host/Origin and JSON-only mutation rules.
   Done when: API tests including the security checks pass.
 - [x] **T21** UI: "Replay" on an eligible run or scenario revision; preflight view (source run, revision, environment, roles, data settings, checkpoints, risks, gaps) with parameters and confirmation; replay label and source link in the run list; checkpoint panel with confirm and note; generated data shown redacted; blockers shown as actionable.
   Done when: UI tests and a browser UI test pass.

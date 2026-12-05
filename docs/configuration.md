@@ -21,7 +21,7 @@ An annotated example is in `resources/templates/browser-testing.config.json`.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `dataDir` | `.browser-testing` | The MCP token file (`mcp-token`), the profile lock files, temporary recordings, and by default the browser profiles. |
+| `dataDir` | `.browser-testing` | The profile lock files, temporary recordings, and by default the browser profiles. |
 | `artifactRoot` | `test-runs` | One folder per run: `plan.md`, `run.json`, `steps.jsonl`, `screenshots/`, `logs/`, `traces/`, `videos/`, `report.md`. |
 
 Both should be excluded from version control.
@@ -100,5 +100,4 @@ The human signs in once per profile; the profile keeps the sign-in between runs.
 | Variable | Used by | Meaning |
 |---|---|---|
 | `BROWSER_TESTING_CONFIG` | the application | Configuration file, when `--config` is not given. |
-| `BROWSER_TESTING_MCP_TOKEN` | Claude Code, through `.mcp.json` | The content of `<dataDir>/mcp-token`. |
 | `BT_CHROME_EXECUTABLE`, `BT_TEST_HEADLESS` | the test suite | Browser binary and headless mode for tests. |

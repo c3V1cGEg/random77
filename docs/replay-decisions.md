@@ -42,7 +42,7 @@ Scenarios live under the artifact root, next to the runs: `<artifactRoot>/scenar
 
 ## RD5 — Revision approval
 
-A revision is `draft` or `approved`. The agent and the recorder can create drafts; only a human approves, in the UI or over the HTTP API with the CSRF header. A draft with open gaps (RD9) cannot be approved. Only approved revisions can be replayed. Changes are a new revision; approval never changes a revision's content.
+A revision is `draft` or `approved`. The agent and the recorder can create drafts; only a human approves, in the UI or over the HTTP API; there is no approval tool over MCP. A draft with open gaps (RD9) cannot be approved. Only approved revisions can be replayed. Changes are a new revision; approval never changes a revision's content.
 
 ## RD6 — States: no second state machine
 
@@ -98,7 +98,7 @@ A graceful shutdown leaves the run the same way. A human inspects the state and 
 
 A cleanup that was interrupted is not repeated. Nothing resumes automatically.
 
-**HTTP API.** The replay routes sit behind the same loopback Host and Origin checks, UI session cookie and CSRF token as the rest of `/api`. The MCP bearer token is not accepted there.
+**HTTP API.** The replay routes sit behind the same loopback Host and Origin checks as the rest of `/api`, and mutations must be JSON (decision D2).
 
 | Route | Purpose |
 | --- | --- |
@@ -198,4 +198,4 @@ A replay holds its run like an agent, under the internal client ID `replay:<runI
 - **Where it is recorded.** Proposals and decisions are events of the replay run, not a second store: the repair ID is the sequence number of its proposal. The replay's own step events are never changed. One proposal per step may be pending.
 - **The probe.** The tool resolves the proposed target on the role's open page with the replay's resolver (read only, through the scheduler as an observation). It informs the human; it does not decide.
 - **Approval.** The human's approval applies the target to the latest revision, saves it as a new revision and approves it in one step, since the change was reviewed. The approval is refused when the latest revision is a draft, or when the step differs from the replayed revision. A repair never overwrites someone else's edit, and unrelated edits in later revisions are kept.
-- **No approval over MCP.** As for revisions, only a human approves, over the UI API with the CSRF token.
+- **No approval over MCP.** As for revisions, only a human approves, over the UI API.

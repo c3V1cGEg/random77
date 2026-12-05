@@ -12,7 +12,6 @@ describe("dialog hardening", () => {
   let app: App;
   let c: TestClient;
   let fx: Awaited<ReturnType<typeof startFixtureServer>>;
-  let cookie: string;
   const s = { sessionId: "default" };
   const page = () => app.sessions.primaryPage("default");
   const out = () => page().getByTestId("out").textContent();
@@ -21,7 +20,7 @@ describe("dialog hardening", () => {
     fetch(`${app.url}api/runs/${c.run}/control`, {
       method: "POST",
       body: JSON.stringify({ action }),
-      headers: { Cookie: cookie, "Content-Type": "application/json", "x-ui-token": app.uiSecret },
+      headers: { "Content-Type": "application/json" },
     });
   // A second DevTools client, opened before any dialog (attaching while one is open blocks).
   let human: import("playwright").CDPSession;
@@ -38,7 +37,6 @@ describe("dialog hardening", () => {
   beforeAll(async () => {
     fx = await startFixtureServer();
     app = await startTestApp();
-    cookie = `bt_ui=${encodeURIComponent(app.uiSecret)}`;
     c = await connectClient(app);
     await c.call("browser_open", { ...s, profileId: "default", url: `${fx.url}dialogs.html` });
     human = await page().context().newCDPSession(page());
@@ -138,7 +136,7 @@ describe("dialog pending across an agent reconnect", () => {
       const p = await a.call("browser_click", { sessionId: "default", target: { role: "button", name: "Count and ask" } });
       expect(p.status).toBe("DIALOG_PENDING");
       await a.close();
-      const b = await connectClient(app, undefined, { run: a.run });
+      const b = await connectClient(app, { run: a.run });
       const st = await b.call("test_run_status", { run: a.run });
       expect(JSON.stringify(st)).toContain(p.dialog);
       expect(await b.call("browser_click", { sessionId: "default", target: { role: "button", name: "Count and ask" } })).toMatchObject({ status: "BLOCKED", reason: "DIALOG_PENDING" });

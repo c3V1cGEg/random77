@@ -96,7 +96,6 @@ describe("replay UI", () => {
   beforeEach(() => {
     calls = [];
     routes = {};
-    document.head.innerHTML = `<meta name="bt-ui-token" content="tok123" data-header="x-ui-token">`;
     vi.stubGlobal("EventSource", FakeEventSource);
     vi.stubGlobal(
       "fetch",
@@ -144,7 +143,7 @@ describe("replay UI", () => {
     await waitFor(() => expect(location.pathname).toBe("/runs/r_2"));
     const start = posts("/replays")[0]!;
     expect(start.body).toEqual({ revision: 1, params: { amount: "42" } });
-    expect(start.headers!["x-ui-token"]).toBe("tok123");
+    expect(start.headers!["Content-Type"]).toBe("application/json");
     expect(await screen.findByText("sc_1 r1")).toBeTruthy();
   });
 
@@ -238,7 +237,7 @@ describe("replay UI", () => {
     fireEvent.click(confirm);
     await waitFor(() => expect(posts("/checkpoint")).toHaveLength(1));
     expect(posts("/checkpoint")[0]!.body).toEqual({ stepId: "cp", note: "Approved it", variables: { ticket: "T-1" } });
-    expect(posts("/checkpoint")[0]!.headers!["x-ui-token"]).toBe("tok123");
+    expect(posts("/checkpoint")[0]!.headers!["Content-Type"]).toBe("application/json");
     // The replay's source and scenario are linked from the run.
     expect(screen.getByText("sc_1 r1").getAttribute("href")).toBe("/scenarios/sc_1");
   });

@@ -25,20 +25,10 @@ export class ApiError extends Error {
   }
 }
 
-/** CSRF token injected by the server into the UI shell; sent as a header on every mutation. */
-function uiToken(): { header: string; value: string } {
-  const meta = document.querySelector<HTMLMetaElement>('meta[name="bt-ui-token"]');
-  return { header: meta?.dataset.header ?? "x-ui-token", value: meta?.content ?? "" };
-}
-
 async function request<T>(path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
-  if (body !== undefined) {
-    const t = uiToken();
-    headers["Content-Type"] = "application/json";
-    headers[t.header] = t.value;
-  }
-  const res = await fetch(`/api/${path}`, { method: body === undefined ? "GET" : "POST", headers, credentials: "same-origin", ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const res = await fetch(`/api/${path}`, { method: body === undefined ? "GET" : "POST", headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string; preflight?: PreflightResult };
   if (!res.ok) throw new ApiError(res.status, data.error ?? `request failed (${res.status})`, data.code, data.preflight);
   return data as T;

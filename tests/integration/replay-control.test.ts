@@ -11,11 +11,10 @@ import { startFixtureServer, type FixtureServer } from "../helpers/fixtureServer
 describe("run control during replay", () => {
   let fx: FixtureServer;
   let app: App;
-  let cookie: string;
   let scenarioId: string;
   const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const api = (p: string, init: RequestInit = {}) =>
-    fetch(`${app.url}api/${p}`, { ...init, headers: { Cookie: cookie, ...(init.body ? { "Content-Type": "application/json", "x-ui-token": app.uiSecret } : {}) } });
+    fetch(`${app.url}api/${p}`, { ...init, headers: { ...(init.body ? { "Content-Type": "application/json" } : {}) } });
   const control = async (runId: string, action: string) => {
     const r = await api(`runs/${runId}/control`, { method: "POST", body: JSON.stringify({ action }) });
     return { status: r.status, ...((await r.json()) as { run: { control: string }; error?: string }) };
@@ -32,7 +31,6 @@ describe("run control during replay", () => {
   beforeAll(async () => {
     fx = await startFixtureServer();
     app = await startTestApp(testConfig({ timeouts: { navigationMs: 15_000 } }));
-    cookie = `bt_ui=${encodeURIComponent(app.uiSecret)}`;
     const c = await connectClient(app);
     const suiteId = app.runs.store.get(c.run).suiteId;
     await c.call("test_run_finish", { run: c.run });
@@ -74,7 +72,7 @@ describe("run control during replay", () => {
     const t0 = Date.now();
     while (Date.now() - t0 < 800) {
       const s = Date.now();
-      const [runs, detail, ui] = await Promise.all([api("runs"), api(`runs/${h.runId}`), fetch(app.url, { headers: { Cookie: cookie } })]);
+      const [runs, detail, ui] = await Promise.all([api("runs"), api(`runs/${h.runId}`), fetch(app.url, {})]);
       expect([runs.status, detail.status, ui.status]).toEqual([200, 200, 200]);
       latencies.push(Date.now() - s);
       await delay(50);

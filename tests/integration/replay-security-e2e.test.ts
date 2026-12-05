@@ -33,7 +33,6 @@ function allText(dir: string): string {
 describe("replay security end to end", () => {
   let fx: FixtureServer;
   let app: App;
-  let cookie: string;
   let scenarioId: string;
   let base: Scenario;
   let rev = 1;
@@ -41,7 +40,7 @@ describe("replay security end to end", () => {
   const api = async (p: string, init: { method?: string; body?: unknown } = {}) => {
     const res = await fetch(`${app.url}api/${p}`, {
       method: init.method ?? "GET",
-      headers: { Cookie: cookie, ...(init.body !== undefined ? { "Content-Type": "application/json", "x-ui-token": app.uiSecret } : {}) },
+      headers: { ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}) },
       ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     });
     const text = await res.text();
@@ -72,7 +71,6 @@ describe("replay security end to end", () => {
     process.env[SECRET_ENV] = SECRET;
     fx = await startFixtureServer();
     app = await startTestApp(testConfig({ timeouts: { actionMs: 2000, operationMs: 4000 }, replay: { secretEnv: [SECRET_ENV] } }));
-    cookie = `bt_ui=${encodeURIComponent(app.uiSecret)}`;
     const c = await connectClient(app);
     const s = { sessionId: "main" };
     await c.call("browser_open", { ...s, profileId: "default", url: `${fx.url}form.html` });
@@ -208,7 +206,7 @@ describe("replay security end to end", () => {
     expect(r.status, r.text).toBe(202);
     const run = await waitDone(r.body.run.id);
     expect(run.cases[0]!.result).toBe("PASS");
-    const c = await connectClient(app, app.mcpToken, { run: false });
+    const c = await connectClient(app, { run: false });
     expect((await c.call("test_run_report", { run: run.id, json: true })).status).toBe("OK");
     await c.close();
     const served = [await api(`runs/${run.id}`), await api(`runs/${run.id}/events`), await api(`runs/${run.id}/replay`), await api(`scenarios/${scenarioId}/revisions/${rev}`)].map((x) => x.text).join("\n");
@@ -250,7 +248,7 @@ describe("replay security end to end", () => {
     expect(note.data?.note).toContain("<script>window.__pwned=2</script>");
     expect(note.data?.note).not.toContain("leakyTOKEN998877");
     // The report escapes markup from the scenario and the note.
-    const c = await connectClient(app, app.mcpToken, { run: false });
+    const c = await connectClient(app, { run: false });
     await c.call("test_run_report", { run: runId });
     await c.close();
     const md = fs.readFileSync(path.join(app.runs.store.runDir(runId), "report.md"), "utf8");

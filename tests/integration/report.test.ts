@@ -14,7 +14,7 @@ describe("report generation from the recorded run", () => {
   beforeAll(async () => {
     fx = await startFixtureServer();
     app = await startTestApp();
-    c = await connectClient(app, undefined, { run: false });
+    c = await connectClient(app, { run: false });
     run = (await c.call("test_run_start", { name: "Request form | validation", suite: "Reports", mode: "autonomous", environment: "local fixture", task: "Check the request form" })).run;
     const s = { run, sessionId: "req" };
     await c.call("test_run_event", {

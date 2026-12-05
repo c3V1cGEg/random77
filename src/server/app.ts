@@ -5,7 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AppConfig } from "./config/index.js";
 import { BrowserSessionManager, DialogManager, EvidenceRegistry, RefRegistry, type BrowserSession, type RecordingFile, type TrackedPage, type WindowFocusManager } from "./browser/index.js";
 import { OperationScheduler } from "./execution/index.js";
-import { createApiRouter, startHttpServer, loadOrCreateMcpToken, randomToken, type RunningHttpServer } from "./http/index.js";
+import { createApiRouter, startHttpServer, type RunningHttpServer } from "./http/index.js";
 import { createMcpEndpoint, type McpEndpoint } from "./mcp/endpoint.js";
 import { SERVER_INSTRUCTIONS } from "./mcp/instructions.js";
 import { registerTools } from "./mcp/tools/index.js";
@@ -40,9 +40,6 @@ export class App {
   readonly config: AppConfig;
   readonly scheduler: OperationScheduler;
   readonly sessions: BrowserSessionManager;
-  readonly uiSecret = randomToken();
-  readonly mcpToken: string;
-  readonly mcpTokenFile: string;
   http?: RunningHttpServer;
   mcp?: McpEndpoint;
   private stopping?: Promise<void>;
@@ -145,9 +142,6 @@ export class App {
           this.recordSessionEvent(sessionId, `the browser of session ${sessionId} closed outside the server (window closed or crashed); reopen it with browser_open`);
       },
     });
-    const tok = loadOrCreateMcpToken(this.config.dataDir);
-    this.mcpToken = tok.token;
-    this.mcpTokenFile = tok.file;
   }
 
   createMcpServer(clientSessionId: () => string | undefined): McpServer {
@@ -189,8 +183,6 @@ export class App {
       host: this.config.server.host,
       port: this.config.server.port,
       uiDir: this.opts.uiDir,
-      uiSecret: this.uiSecret,
-      mcpToken: this.mcpToken,
       mcpRouter: this.mcp.router,
       apiRouter: createApiRouter({
         runs: this.runs,

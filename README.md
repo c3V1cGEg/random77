@@ -25,7 +25,6 @@ Startup prints these:
 ```
 Browser testing UI:  http://127.0.0.1:47821/
 MCP endpoint:        http://127.0.0.1:47821/mcp
-MCP token file:      <dataDir>/mcp-token
 ```
 
 The application listens on loopback only. It keeps running on its own: connecting or disconnecting an agent never starts or stops it, and never closes the browsers.
@@ -42,21 +41,11 @@ Configuration is read from `--config`, from the `BROWSER_TESTING_CONFIG` env var
 
 ## Connect Claude Code
 
-The repository's `.mcp.json` points Claude Code at the running endpoint. It does not spawn a server:
+The repository's `.mcp.json` points Claude Code at the running endpoint. It does not spawn a server, and there is nothing to log in to:
 
 ```json
-{ "mcpServers": { "browser-testing": { "type": "http", "url": "http://127.0.0.1:47821/mcp",
-  "headers": { "Authorization": "Bearer ${BROWSER_TESTING_MCP_TOKEN}" } } } }
+{ "mcpServers": { "browser-testing": { "type": "http", "url": "http://127.0.0.1:47821/mcp" } } }
 ```
-
-Export the per-installation token before starting Claude Code. The token is created on first start with mode 0600:
-
-```bash
-export BROWSER_TESTING_MCP_TOKEN="$(cat .browser-testing/mcp-token)"
-claude
-```
-
-On Windows PowerShell, use `$env:BROWSER_TESTING_MCP_TOKEN = Get-Content .browser-testing\mcp-token`.
 
 If you changed `server.port`, update the URL in `.mcp.json` to match. Approve the project MCP server when Claude Code asks, then check it with `/mcp`.
 

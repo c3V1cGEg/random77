@@ -36,7 +36,7 @@ describe("replay interruption and recovery", () => {
   const reconcile = async (app: App, runId: string, summary: string) => {
     const r = await fetch(`${app.url}api/runs/${runId}/reconcile`, {
       method: "POST",
-      headers: { Cookie: `bt_ui=${encodeURIComponent(app.uiSecret)}`, "Content-Type": "application/json", "x-ui-token": app.uiSecret },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ summary }),
     });
     return r.status;

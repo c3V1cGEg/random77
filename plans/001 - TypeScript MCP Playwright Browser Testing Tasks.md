@@ -58,7 +58,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 
 ## M3 — HTTP server, MCP transport and core tools (§2, §6, §8, §11 Phase 3)
 
-- [x] **T16** Embedded HTTP server (`src/server/http/`): loopback-only bind, configurable port, prints actual bound URL; Host/Origin validation; per-instance session secret / CSRF protection for mutating UI endpoints; serves bundled React assets.
+- [x] **T16** Embedded HTTP server (`src/server/http/`): loopback-only bind, configurable port, prints actual bound URL; Host/Origin validation; cross-site protection for mutating UI endpoints (no authentication, see D2); serves bundled React assets.
   Done when: non-loopback Host/Origin and missing-secret requests rejected in tests.
 - [x] **T17** MCP Streamable HTTP endpoint (`/mcp`) in the same process using the official SDK: DNS-rebinding protection, authorized local client access (per T01), server instructions text (§7 Layer 1). Client connect/disconnect never starts or stops the app, UI or browsers.
   Done when: Claude Code (or SDK client in tests) connects, disconnects and reconnects while the app keeps running.
@@ -142,7 +142,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 - [x] **T53** Concurrency and race suite: concurrent MCP + HTTP requests, pause/step/stop vs queued and in-flight operations, no overlapping mutations, UI responsiveness.
 - [x] **T54** Dialog hardening: unexpected dialogs, consecutive dialogs, manual resolution in the browser, stale dialog refs, pause/step/stop and agent reconnect during a pending dialog; original action never replayed; no deadlock.
 - [x] **T55** Recovery: browser crash/closed window, controlled context recovery after uncertain state, agent disconnect/lease expiry during action, replacement client, explicit shutdown and restart with unfinished runs.
-- [x] **T56** Security review and tests: loopback-only binding, Host/Origin/DNS-rebinding, CSRF, unauthorized MCP client, artifact path confinement, redaction in logs/reports, no secrets over HTTP, page content treated as untrusted.
+- [x] **T56** Security review and tests: loopback-only binding, Host/Origin/DNS-rebinding, cross-site requests, artifact path confinement, redaction in logs/reports, no secrets over HTTP, page content treated as untrusted.
 - [x] **T57** Optional Playwright traces and video recording per run (configurable, stored in run artifacts).
 - [ ] **T58** Cross-platform verification on Windows and macOS (persistence, recovery, run control).
 - [x] **T59** Complete documentation: README (install, start/stop, connect agent, config, troubleshooting), decisions, assumptions, unresolved dependencies, corporate approval requirements.
@@ -158,7 +158,7 @@ Order: milestones M0–M5 deliver the single-session end-to-end core workflow an
 ## Review notes (found while deriving tasks)
 
 - **R1 — Result status mismatch.** §9 lists `PASS, FAIL, BLOCKED, NOT TESTED`; the skill (§14 evidence-reporting.md) uses `PASS, FAIL, BLOCKED, SKIPPED, NOT_RUN`, and §6/§9 report counts mention "skipped". Pick one set in T01 and align plan, contracts and skill.
-- **R2 — MCP client authorization unspecified.** §8 requires "authorized local MCP access" but no mechanism is defined. A per-instance bearer token passed through `.mcp.json` headers is a likely option; decide in T01.
+- **R2 — MCP client authorization unspecified.** §8 requires "authorized local MCP access" but no mechanism is defined. A per-instance bearer token passed through `.mcp.json` headers is a likely option; decide in T01. *Revised: the server is a local tool and has no authentication; loopback binding and Host/Origin checks remain (D2).*
 - **R3 — Tab ID vs deferred tab management.** Logs/reports require tab IDs (§7, §9) while general tab management is deferred (§4, §6). Treat tab/page ID as optional, defaulting to the primary page, until extended.
 - **R4 — Provisional names.** Run-coordination tool names in §6 and the skill are provisional; T38 must reconcile the skill text with the final schemas before the bundle is built.
 - **R5 — Environment for validation.** Real-Chrome, manual SSO/MFA and Windows/macOS focus validation (T42, T48, T50–T52, T58) need a machine with Google Chrome and a desktop; the current Linux container has Node/npm but no Chrome installed.

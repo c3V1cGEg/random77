@@ -16,7 +16,6 @@ describe("MCP Streamable HTTP endpoint", () => {
       const b = await connectClient(app);
       expect(app.mcp!.clientCount()).toBe(1);
       await b.close();
-      await expect(connectClient(app, "wrong-token-xxxxxxxxxxxx")).rejects.toThrow();
     } finally {
       await app.shutdown();
     }

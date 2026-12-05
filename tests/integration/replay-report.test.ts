@@ -83,7 +83,7 @@ describe("replay report", () => {
 
   it("covers source and new run, revision, environment, steps with locators, expected versus observed, generated data, checkpoints and cleanup", async () => {
     const eventsBefore = app.runs.store.events(replayRun).length;
-    const c = await connectClient(app, app.mcpToken, { run: false });
+    const c = await connectClient(app, { run: false });
     const r = await c.call("test_run_report", { run: replayRun, json: true });
     await c.close();
     expect(r.status).toBe("OK");
@@ -129,20 +129,20 @@ describe("replay report", () => {
     expect(dataSection).not.toContain(generated);
 
     // Generating the replay's report and comparing it left the source run exactly as it was.
-    expect((await fetch(`${app.url}api/runs/${replayRun}/compare`, { headers: { Cookie: `bt_ui=${encodeURIComponent(app.uiSecret)}` } })).status).toBe(200);
+    expect((await fetch(`${app.url}api/runs/${replayRun}/compare`)).status).toBe(200);
     expect(tree(app.runs.store.runDir(sourceRun))).toEqual(sourceBefore);
   });
 
   it("writes the report over HTTP for the human, once the run has finished", async () => {
-    const post = (id: string) => fetch(`${app.url}api/runs/${id}/report`, { method: "POST", headers: { Cookie: `bt_ui=${encodeURIComponent(app.uiSecret)}`, "x-ui-token": app.uiSecret, "Content-Type": "application/json" }, body: "{}" });
+    const post = (id: string) => fetch(`${app.url}api/runs/${id}/report`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     const res = await post(replayRun);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ path: "report.md", jsonPath: "report.json", counts: { FAIL: 1 } });
     const active = await connectClient(app);
     expect((await post(active.run)).status).toBe(409);
     await active.close();
-    // Without the CSRF header a cross-site form cannot trigger it.
-    expect((await fetch(`${app.url}api/runs/${replayRun}/report`, { method: "POST", headers: { Cookie: `bt_ui=${encodeURIComponent(app.uiSecret)}` } })).status).toBe(403);
+    // A cross-site form (not JSON) cannot trigger it.
+    expect((await fetch(`${app.url}api/runs/${replayRun}/report`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" })).status).toBe(415);
   });
 
   it("says so when the scenario revision cannot be read, and still lists checkpoints from the events", () => {

@@ -21,10 +21,10 @@ describe("adaptive replay repairs", () => {
   let clickId: string;
   let checkId: string;
   let fillId: string;
-  const cookie = () => `bt_ui=${encodeURIComponent(app.uiSecret)}`;
-  const post = (p: string, body: unknown, csrf = true) =>
-    fetch(`${app.url}api/${p}`, { method: "POST", headers: { Cookie: cookie(), ...(csrf ? { "x-ui-token": app.uiSecret } : {}), "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const get = (p: string) => fetch(`${app.url}api/${p}`, { headers: { Cookie: cookie() } });
+  /** `form`: sent as a cross-site form could send it (a plain-text body). */
+  const post = (p: string, body: unknown, form = false) =>
+    fetch(`${app.url}api/${p}`, { method: "POST", headers: { "Content-Type": form ? "text/plain" : "application/json" }, body: JSON.stringify(body) });
+  const get = (p: string) => fetch(`${app.url}api/${p}`);
 
   beforeAll(async () => {
     fx = await startFixtureServer();
@@ -65,7 +65,7 @@ describe("adaptive replay repairs", () => {
       ["TC-02", "FAIL"],
       ["TC-03", "BLOCKED"],
     ]);
-    agent = await connectClient(app, app.mcpToken, { run: false });
+    agent = await connectClient(app, { run: false });
   }, 60_000);
   afterAll(async () => {
     await agent?.close();
@@ -129,7 +129,7 @@ describe("adaptive replay repairs", () => {
     const r3doc = structuredClone(app.scenarios.read(scenarioId, 2).scenario) as Scenario;
     r3doc.title = "Form, after the redesign";
     app.scenarios.addRevision(scenarioId, { doc: r3doc, note: "title", createdBy: "lead" });
-    expect(await post(`runs/${replayRun}/repairs/${id}/approve`, {}, false).then((x) => x.status)).toBe(403);
+    expect(await post(`runs/${replayRun}/repairs/${id}/approve`, {}, true).then((x) => x.status)).toBe(415);
     const stale = await post(`runs/${replayRun}/repairs/${id}/approve`, { author: "lead" });
     expect(stale.status).toBe(409);
     expect(await stale.json()).toMatchObject({ code: "STALE" });

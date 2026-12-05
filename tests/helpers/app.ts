@@ -23,8 +23,8 @@ export interface TestClient {
   close(): Promise<void>;
 }
 
-export async function connectClient(app: App, token = app.mcpToken, opts: { run?: string | false } = {}): Promise<TestClient> {
-  const transport = new StreamableHTTPClientTransport(new URL(app.mcpUrl), { requestInit: { headers: { Authorization: `Bearer ${token}` } } });
+export async function connectClient(app: App, opts: { run?: string | false } = {}): Promise<TestClient> {
+  const transport = new StreamableHTTPClientTransport(new URL(app.mcpUrl));
   const client = new Client({ name: "test-client", version: "1.0.0" });
   await client.connect(transport);
   const parse = (r: Awaited<ReturnType<Client["callTool"]>>): Record<string, any> => {

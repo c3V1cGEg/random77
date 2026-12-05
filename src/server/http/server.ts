@@ -2,17 +2,15 @@ import express, { type Express, type Router } from "express";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
-import { loopbackGuard, requireBearer, requireUiSecret, uiCookieHeader, UI_HEADER } from "./security.js";
+import { loopbackGuard, requireJsonMutations } from "./security.js";
 
 export interface HttpServerOptions {
   host: string;
   port: number;
   uiDir: string;
-  uiSecret: string;
-  mcpToken: string;
-  /** Mounted at /mcp behind loopback and bearer checks. */
+  /** Mounted at /mcp behind the loopback checks. */
   mcpRouter?: Router;
-  /** Mounted at /api behind loopback and UI-secret checks. */
+  /** Mounted at /api behind the loopback checks; mutations must be JSON. */
   apiRouter?: Router;
   log?: (msg: string) => void;
 }
@@ -23,10 +21,6 @@ export interface RunningHttpServer {
   url: string;
   port: number;
   close(): Promise<void>;
-}
-
-function escapeAttr(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
 /** Single loopback-only HTTP server for MCP, the local API and the bundled React UI (§2, §8). */
@@ -43,8 +37,8 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<RunningH
     next();
   });
 
-  if (opts.mcpRouter) app.use("/mcp", requireBearer(opts.mcpToken), opts.mcpRouter);
-  if (opts.apiRouter) app.use("/api", requireUiSecret(opts.uiSecret), express.json({ limit: "256kb" }), opts.apiRouter);
+  if (opts.mcpRouter) app.use("/mcp", opts.mcpRouter);
+  if (opts.apiRouter) app.use("/api", requireJsonMutations(), express.json({ limit: "256kb" }), opts.apiRouter);
   app.use("/api", (_req, res) => res.status(404).json({ error: "not found" }));
 
   const indexFile = path.join(opts.uiDir, "index.html");
@@ -53,10 +47,7 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<RunningH
       res.status(503).type("text/plain").send("UI bundle not built; run `npm run build`.");
       return;
     }
-    const html = fs
-      .readFileSync(indexFile, "utf8")
-      .replace("</head>", `<meta name="bt-ui-token" content="${escapeAttr(opts.uiSecret)}" data-header="${UI_HEADER}"></head>`);
-    res.set("Set-Cookie", uiCookieHeader(opts.uiSecret));
+    const html = fs.readFileSync(indexFile, "utf8");
     res.set("Cache-Control", "no-store");
     res.set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
     res.type("html").send(html);

@@ -23,11 +23,11 @@ describe("MCP client disconnect without DELETE", () => {
   });
 
   it("a new agent attaches right after the previous one exited: attach waits for the release", async () => {
-    const a = await connectClient(app, undefined, { run: false });
+    const a = await connectClient(app, { run: false });
     const { run } = await a.call("test_run_start", { name: "Exit without DELETE", mode: "autonomous" });
     await sleep(100); // let the client open its event stream
     await a.client.close(); // process exit: connections drop, no DELETE
-    const b = await connectClient(app, undefined, { run: false });
+    const b = await connectClient(app, { run: false });
     const t0 = Date.now();
     expect(await b.call("test_run_attach", { run })).toMatchObject({ status: "OK", attached: true });
     expect(Date.now() - t0).toBeGreaterThan(500); // it waited for the grace period, no takeover
@@ -39,10 +39,10 @@ describe("MCP client disconnect without DELETE", () => {
   });
 
   it("a connected holder is not displaced: attach fails at once", async () => {
-    const a = await connectClient(app, undefined, { run: false });
+    const a = await connectClient(app, { run: false });
     const { run } = await a.call("test_run_start", { name: "Still connected", mode: "autonomous" });
     await sleep(100);
-    const b = await connectClient(app, undefined, { run: false });
+    const b = await connectClient(app, { run: false });
     const t0 = Date.now();
     expect(await b.call("test_run_attach", { run })).toMatchObject({ code: "ATTACHED_ELSEWHERE" });
     expect(Date.now() - t0).toBeLessThan(500);

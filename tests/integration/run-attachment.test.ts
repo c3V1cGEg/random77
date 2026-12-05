@@ -20,8 +20,8 @@ describe("single-agent run attachment", () => {
   const open = (c: TestClient, run: string, sessionId: string) => c.call("browser_open", { run, sessionId, profileId: "default", url: `${fx.url}form.html` });
 
   it("replaces an agent only by explicit takeover and rejects the stale agent", async () => {
-    const a = await connectClient(app, undefined, { run: false });
-    const b = await connectClient(app, undefined, { run: false });
+    const a = await connectClient(app, { run: false });
+    const b = await connectClient(app, { run: false });
     const { run } = await a.call("test_run_start", { name: "Replace", mode: "autonomous" });
     expect((await b.call("test_run_attach", { run })).code).toBe("ATTACHED_ELSEWHERE");
     const took = await b.call("test_run_attach", { run, takeover: true });
@@ -38,7 +38,7 @@ describe("single-agent run attachment", () => {
   });
 
   it("executes at most one run: attaching another run interrupts the previous one", async () => {
-    const a = await connectClient(app, undefined, { run: false });
+    const a = await connectClient(app, { run: false });
     const r1 = (await a.call("test_run_start", { name: "First", mode: "autonomous" })).run;
     const r2 = await a.call("test_run_start", { name: "Second", mode: "autonomous" });
     expect(r2.interrupted).toBe(r1);
@@ -52,7 +52,7 @@ describe("single-agent run attachment", () => {
   });
 
   it("lease expiry stops admission and leaves the run interrupted and resumable", async () => {
-    const a = await connectClient(app, undefined, { run: false });
+    const a = await connectClient(app, { run: false });
     const { run } = await a.call("test_run_start", { name: "Lease", mode: "autonomous" });
     await sleep(2200);
     expect(await a.call("browser_snapshot", { run, sessionId: "default" })).toMatchObject({ status: "BLOCKED", reason: "RUN_NOT_ACTIVE" });
@@ -66,7 +66,7 @@ describe("single-agent run attachment", () => {
   });
 
   it("disconnect during a mutation: admission stops, the action settles and is recorded, browsers stay open", async () => {
-    const a = await connectClient(app, undefined, { run: false });
+    const a = await connectClient(app, { run: false });
     const { run } = await a.call("test_run_start", { name: "Disconnect", mode: "autonomous" });
     expect((await open(a, run, "keep")).status).toBe("OK");
     const nav = a.call("browser_navigate", { run, sessionId: "keep", url: `${fx.url}slow-page?ms=1500` }).catch(() => undefined);
@@ -82,7 +82,7 @@ describe("single-agent run attachment", () => {
     expect(navEvents[0]!.status).toBe("OK");
     expect(app.sessions.has("keep")).toBe(true);
 
-    const b = await connectClient(app, undefined, { run: false });
+    const b = await connectClient(app, { run: false });
     const att = await b.call("test_run_attach", { run });
     expect(att).toMatchObject({ status: "OK", lifecycle: "active" });
     const snap = await b.call("browser_snapshot", { run, sessionId: "keep" });

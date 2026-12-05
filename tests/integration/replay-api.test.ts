@@ -22,12 +22,11 @@ function raw(port: number, opts: { method?: string; path: string; headers?: Reco
 describe("replay HTTP API", () => {
   let fx: FixtureServer;
   let app: App;
-  let cookie: string;
   let suiteId: string;
   const api = async (p: string, body?: unknown, method = body === undefined ? "GET" : "POST") => {
     const r = await fetch(`${app.url}api/${p}`, {
       method,
-      headers: { Cookie: cookie, ...(method !== "GET" ? { "Content-Type": "application/json", "x-ui-token": app.uiSecret } : {}) },
+      headers: { ...(method !== "GET" ? { "Content-Type": "application/json" } : {}) },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     return { status: r.status, body: (await r.json()) as Record<string, any> };
@@ -48,7 +47,6 @@ describe("replay HTTP API", () => {
   beforeAll(async () => {
     fx = await startFixtureServer();
     app = await startTestApp(testConfig());
-    cookie = `bt_ui=${encodeURIComponent(app.uiSecret)}`;
     const c = await connectClient(app);
     suiteId = app.runs.store.get(c.run).suiteId;
     await c.call("test_run_finish", { run: c.run });
@@ -140,7 +138,7 @@ describe("replay HTTP API", () => {
     expect((await api(`runs/${runId}/replay/resume`, {})).body).toMatchObject({ code: "NOT_RESUMABLE" });
   });
 
-  it("applies the loopback, token and CSRF rules to the replay routes", async () => {
+  it("applies the loopback, origin and JSON rules to the replay routes", async () => {
     const port = Number(new URL(app.url).port);
     const id = app.scenarios.list({ suiteId })[0]!.id;
     const runId = app.runs.store.listRuns().find((r) => r.mode === "replay")!.id;
@@ -148,22 +146,17 @@ describe("replay HTTP API", () => {
     const json = { "content-type": "application/json" };
     const posts = [`/api/scenarios/${id}/replays`, `/api/scenarios/${id}/preflight`, `/api/runs/${runId}/checkpoint`, `/api/runs/${runId}/replay/resume`];
     for (const p of posts) {
-      // No UI cookie, no CSRF token, a wrong token, a foreign origin or host: refused before the handler.
-      expect((await raw(port, { method: "POST", path: p, headers: json, body })).status).toBe(401);
-      expect((await raw(port, { method: "POST", path: p, headers: { ...json, cookie }, body })).status).toBe(403);
-      expect((await raw(port, { method: "POST", path: p, headers: { ...json, cookie, "x-ui-token": "wrong-secret-value-12345" }, body })).status).toBe(403);
-      expect((await raw(port, { method: "POST", path: p, headers: { ...json, cookie, "x-ui-token": app.uiSecret, origin: "http://evil.example" }, body })).status).toBe(403);
-      expect((await raw(port, { method: "POST", path: p, headers: { ...json, cookie, "x-ui-token": app.uiSecret, host: "evil.example" }, body })).status).toBe(403);
-      // The MCP bearer token is not a UI credential.
-      expect((await raw(port, { method: "POST", path: p, headers: { ...json, authorization: `Bearer ${app.mcpToken}` }, body })).status).toBe(401);
+      // Not JSON (a cross-site form), a foreign origin or host: refused before the handler.
+      expect((await raw(port, { method: "POST", path: p, headers: { "content-type": "text/plain" }, body })).status).toBe(415);
+      expect((await raw(port, { method: "POST", path: p, headers: { ...json, origin: "http://evil.example" }, body })).status).toBe(403);
+      expect((await raw(port, { method: "POST", path: p, headers: { ...json, host: "evil.example" }, body })).status).toBe(403);
     }
     for (const p of [`/api/runs/${runId}/replay`, `/api/scenarios`, `/api/scenarios/${id}/revisions/1`]) {
-      expect((await raw(port, { path: p })).status).toBe(401);
-      expect((await raw(port, { path: p, headers: { cookie, host: "evil.example" } })).status).toBe(403);
-      expect((await raw(port, { path: p, headers: { cookie } })).status).toBe(200);
+      expect((await raw(port, { path: p, headers: { host: "evil.example" } })).status).toBe(403);
+      expect((await raw(port, { path: p })).status).toBe(200);
     }
     const before = app.runs.store.listRuns().length;
-    await raw(port, { method: "POST", path: `/api/scenarios/${id}/replays`, headers: { ...json, cookie, origin: "http://evil.example" }, body });
+    await raw(port, { method: "POST", path: `/api/scenarios/${id}/replays`, headers: { ...json, origin: "http://evil.example" }, body });
     expect(app.runs.store.listRuns()).toHaveLength(before);
   });
 });

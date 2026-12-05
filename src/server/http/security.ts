@@ -1,5 +1,4 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { safeEqual } from "./secrets.js";
 
 const LOOPBACK_NAMES = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -11,7 +10,7 @@ function splitHost(hostHeader: string): { name: string; port: string } | undefin
 
 /**
  * Loopback-only Host and Origin validation (§8). Protects MCP and UI/API against DNS rebinding and
- * cross-site requests. `port()` returns the actually bound port.
+ * cross-site requests from web pages. `port()` returns the actually bound port.
  */
 export function loopbackGuard(port: () => number): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -39,52 +38,17 @@ export function loopbackGuard(port: () => number): RequestHandler {
   };
 }
 
-/** Bearer token check for the MCP endpoint (decision D2). */
-export function requireBearer(token: string): RequestHandler {
-  return (req, res, next) => {
-    const auth = req.headers.authorization ?? "";
-    const m = /^Bearer\s+(.+)$/i.exec(auth);
-    if (!m || !safeEqual(m[1]!.trim(), token)) {
-      res.status(401).set("WWW-Authenticate", "Bearer").json({ error: "missing or invalid MCP bearer token" });
-      return;
-    }
-    next();
-  };
-}
-
-export const UI_COOKIE = "bt_ui";
-export const UI_HEADER = "x-ui-token";
-
-function readCookie(req: Request, name: string): string | undefined {
-  for (const part of (req.headers.cookie ?? "").split(";")) {
-    const [k, ...v] = part.trim().split("=");
-    if (k === name) return decodeURIComponent(v.join("="));
-  }
-  return undefined;
-}
-
 /**
- * UI/API protection: every /api request needs the SameSite=Strict UI cookie; mutating requests also
- * need the same secret in the x-ui-token header (double submit, CSRF protection).
+ * Mutating /api requests must be JSON. A page on another site cannot send that to the local server
+ * without a CORS preflight, which is never answered, so with the Origin check above a web page cannot
+ * change runs (CSRF). This is not authentication: the server is a local tool for the user who starts it.
  */
-export function requireUiSecret(secret: string): RequestHandler {
+export function requireJsonMutations(): RequestHandler {
   return (req, res, next) => {
-    const cookie = readCookie(req, UI_COOKIE);
-    if (!cookie || !safeEqual(cookie, secret)) {
-      res.status(401).json({ error: "missing UI session; reload the UI page" });
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) && !(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      res.status(415).json({ error: "send JSON (Content-Type: application/json)" });
       return;
-    }
-    if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
-      const header = req.headers[UI_HEADER];
-      if (typeof header !== "string" || !safeEqual(header, secret)) {
-        res.status(403).json({ error: "missing or invalid CSRF token" });
-        return;
-      }
     }
     next();
   };
-}
-
-export function uiCookieHeader(secret: string): string {
-  return `${UI_COOKIE}=${encodeURIComponent(secret)}; Path=/; HttpOnly; SameSite=Strict`;
 }

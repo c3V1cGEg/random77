@@ -58,11 +58,10 @@ describe("optional traces and video", () => {
       const ev = app.runs.store.events(run2, { types: ["evidence"] });
       expect(ev.map((e) => e.evidence?.[0])).toEqual(expect.arrayContaining([`traces/${files(path.join(dir2, "traces"))[0]}`, `videos/${videos[0]}`]));
       // Videos are served to the UI; traces (full page snapshots and network data) are not.
-      const cookie = `bt_ui=${encodeURIComponent(app.uiSecret)}`;
-      const v = await fetch(`${app.url}api/runs/${run2}/files/videos/${videos[0]}`, { headers: { Cookie: cookie } });
+      const v = await fetch(`${app.url}api/runs/${run2}/files/videos/${videos[0]}`, {});
       expect(v.status).toBe(200);
       expect(v.headers.get("content-type")).toBe("video/webm");
-      expect((await fetch(`${app.url}api/runs/${run2}/files/traces/${files(path.join(dir2, "traces"))[0]}`, { headers: { Cookie: cookie } })).status).toBe(415);
+      expect((await fetch(`${app.url}api/runs/${run2}/files/traces/${files(path.join(dir2, "traces"))[0]}`, {})).status).toBe(415);
       // Nothing is left in the temporary folder.
       expect(files(path.join(config.dataDir, "recordings"))).toEqual([]);
       await c.close();

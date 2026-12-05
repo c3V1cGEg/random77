@@ -30,7 +30,7 @@ describe("skill source tree", () => {
   let c: TestClient;
   beforeAll(async () => {
     app = await startTestApp();
-    c = await connectClient(app, undefined, { run: false });
+    c = await connectClient(app, { run: false });
   });
   afterAll(async () => {
     await c.close();

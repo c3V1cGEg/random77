@@ -13,7 +13,7 @@ describe("get_testing_skill", () => {
   let c: TestClient;
   beforeAll(async () => {
     app = await startTestApp();
-    c = await connectClient(app, undefined, { run: false });
+    c = await connectClient(app, { run: false });
   });
   afterAll(async () => {
     await c.close();
@@ -46,7 +46,7 @@ describe("get_testing_skill", () => {
     const small = new App({ ...app.opts, config: testConfig(), maxSkillBundleBytes: 5_000 });
     await small.start();
     try {
-      const d = await connectClient(small, undefined, { run: false });
+      const d = await connectClient(small, { run: false });
       const r = await d.client.callTool({ name: "get_testing_skill", arguments: { mode: "bundle" } });
       expect(r.isError).toBe(true);
       expect(JSON.parse((r.content as { text: string }[])[0]!.text)).toMatchObject({ status: "ERROR", code: "BUNDLE_TOO_LARGE" });

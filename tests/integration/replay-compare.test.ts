@@ -14,7 +14,7 @@ describe("run comparison of a replay with its source run", () => {
   let scenarioId: string;
   let replay1: string;
   const get = async (p: string) => {
-    const r = await fetch(`${app.url}api/${p}`, { headers: { Cookie: `bt_ui=${encodeURIComponent(app.uiSecret)}` } });
+    const r = await fetch(`${app.url}api/${p}`, {});
     return { status: r.status, body: (await r.json()) as Record<string, any> };
   };
   const compare = async (runId: string, withRun?: string) => (await get(`runs/${runId}/compare${withRun ? `?with=${withRun}` : ""}`)).body.comparison as RunComparison;
@@ -133,6 +133,5 @@ describe("run comparison of a replay with its source run", () => {
     await other.close();
     const r = await get(`runs/${replay1}/compare?with=${other.run}`);
     expect(r).toMatchObject({ status: 409, body: { code: "NOT_COMPARABLE" } });
-    expect((await fetch(`${app.url}api/runs/${replay1}/compare`)).status).toBe(401);
   });
 });

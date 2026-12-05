@@ -13,7 +13,7 @@ describe("manual intervention and reconciliation", () => {
   beforeAll(async () => {
     fx = await startFixtureServer();
     app = await startTestApp();
-    c = await connectClient(app, undefined, { run: false });
+    c = await connectClient(app, { run: false });
     run = (await c.call("test_run_start", { name: "Intervention", suite: "Manual", mode: "autonomous" })).run;
   });
   afterAll(async () => {

@@ -35,7 +35,7 @@ async function main(): Promise<void> {
     throw e;
   }
   // Concise startup output; diagnostics go to STDERR (§9).
-  process.stdout.write(`Browser testing UI:  ${app.url}\nMCP endpoint:        ${app.mcpUrl}\nMCP token file:      ${app.mcpTokenFile}\nPress Ctrl+C to shut down (closes all browser sessions).\n`);
+  process.stdout.write(`Browser testing UI:  ${app.url}\nMCP endpoint:        ${app.mcpUrl}\nPress Ctrl+C to shut down (closes all browser sessions).\n`);
   let signals = 0;
   const stop = (sig: string) => {
     if (++signals > 1) process.exit(1);

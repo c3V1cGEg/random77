@@ -7,18 +7,17 @@ describe("scenarios over MCP and the HTTP API", () => {
   let app: App;
   let c: TestClient;
   let fx: Awaited<ReturnType<typeof startFixtureServer>>;
-  let cookie: string;
-  const api = (p: string, init: RequestInit & { csrf?: boolean } = {}) => {
-    const { csrf = true, ...rest } = init;
-    const headers: Record<string, string> = { Cookie: cookie, ...(rest.body ? { "Content-Type": "application/json" } : {}), ...(csrf && rest.method && rest.method !== "GET" ? { "x-ui-token": app.uiSecret } : {}) };
+  /** `form`: sent as a cross-site form could send it (a plain-text body). */
+  const api = (p: string, init: RequestInit & { form?: boolean } = {}) => {
+    const { form = false, ...rest } = init;
+    const headers: Record<string, string> = rest.body ? { "Content-Type": form ? "text/plain" : "application/json" } : {};
     return fetch(`${app.url}api/${p}`, { ...rest, headers });
   };
-  const post = (p: string, body: unknown, csrf = true) => api(p, { method: "POST", body: JSON.stringify(body), csrf });
+  const post = (p: string, body: unknown, form = false) => api(p, { method: "POST", body: JSON.stringify(body), form });
 
   beforeAll(async () => {
     fx = await startFixtureServer();
     app = await startTestApp();
-    cookie = `bt_ui=${encodeURIComponent(app.uiSecret)}`;
     c = await connectClient(app);
     const s = { sessionId: "default" };
     await c.call("browser_open", { ...s, profileId: "default", url: `${fx.url}form.html` });
@@ -80,13 +79,13 @@ describe("scenarios over MCP and the HTTP API", () => {
     expect(r2).toMatchObject({ status: "OK", revision: 2, state: "draft" });
     expect(r2.gaps.map((g: { code: string }) => g.code)).toContain("POSITIONAL");
 
-    expect((await post(`scenarios/${id}/revisions/2/approve`, {}, false)).status).toBe(403);
+    expect((await post(`scenarios/${id}/revisions/2/approve`, {}, true)).status).toBe(415);
     const refused = await post(`scenarios/${id}/revisions/2/approve`, {});
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ code: "NOT_APPROVABLE" });
 
     // Over HTTP the human submits a fixed revision and approves it.
-    expect((await post(`scenarios/${id}/revisions`, { document: doc, note: "back to the named button" }, false)).status).toBe(403);
+    expect((await post(`scenarios/${id}/revisions`, { document: doc, note: "back to the named button" }, true)).status).toBe(415);
     expect((await post(`scenarios/${id}/revisions`, { document: doc })).status).toBe(400);
     const r3 = await post(`scenarios/${id}/revisions`, { document: doc, note: "back to the named button", author: "lead" });
     expect(r3.status).toBe(201);
@@ -102,7 +101,6 @@ describe("scenarios over MCP and the HTTP API", () => {
   });
 
   it("reads scenarios over HTTP and rejects bad IDs and revisions", async () => {
-    expect((await fetch(`${app.url}api/scenarios`)).status).toBe(401);
     const list = await (await api("scenarios")).json();
     expect(list.scenarios).toHaveLength(1);
     const id = list.scenarios[0].id as string;

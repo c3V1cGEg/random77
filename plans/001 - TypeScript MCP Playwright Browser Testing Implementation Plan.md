@@ -361,7 +361,7 @@ Example: create a request as `requester`, switch to `approver` and approve it, t
 
 # 8. Security and Corporate Environment Constraints
 
-Maintain security boundaries from initial implementation; validate organization-specific policies later before corporate deployment. Bind both MCP and embedded UI/API only to loopback, validate Host/Origin as applicable (including MCP DNS-rebinding protections), require authorized local MCP access, protect mutating UI endpoints against CSRF and unauthorized local requests with a per-instance session secret or equivalent mechanism, and serve only validated run-scoped artifacts. Escape untrusted page text, notes and Markdown; do not render arbitrary active HTML. Never expose authentication cookies, profiles or secrets through HTTP.
+Maintain security boundaries from initial implementation; validate organization-specific policies later before corporate deployment. Bind both MCP and embedded UI/API only to loopback, validate Host/Origin as applicable (including MCP DNS-rebinding protections), and protect mutating UI endpoints against cross-site requests from web pages. The server is a local tool for the user who starts it: no authentication, tokens or session secrets for MCP, the UI or the API; and serve only validated run-scoped artifacts. Escape untrusted page text, notes and Markdown; do not render arbitrary active HTML. Never expose authentication cookies, profiles or secrets through HTTP.
 
 Enforce mandatory restrictions programmatically, not only through AI instructions.
 

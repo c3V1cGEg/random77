@@ -57,7 +57,6 @@ describe("UI", () => {
   let routes: Record<string, unknown>;
   beforeEach(() => {
     calls = [];
-    document.head.innerHTML = `<meta name="bt-ui-token" content="tok123" data-header="x-ui-token">`;
     routes = {};
     vi.stubGlobal("EventSource", FakeEventSource);
     vi.stubGlobal(
@@ -134,7 +133,7 @@ describe("UI", () => {
     await waitFor(() => expect(calls.some((c) => c.url === "/api/runs/r_1/plan")).toBe(true));
     const post = calls.find((c) => c.url === "/api/runs/r_1/plan")!;
     expect(JSON.parse(String(post.init!.body))).toEqual({ decision: "approve", revision: 2 });
-    expect((post.init!.headers as Record<string, string>)["x-ui-token"]).toBe("tok123");
+    expect((post.init!.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
 
     fireEvent.click(screen.getByText("Pause"));
     await waitFor(() => expect(calls.some((c) => c.url === "/api/runs/r_1/control" && JSON.parse(String(c.init!.body)).action === "pause")).toBe(true));

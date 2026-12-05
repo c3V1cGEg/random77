@@ -6,11 +6,10 @@ Resolves the open points from the task list review (T01). Later tasks reference 
 Case results use exactly: `PASS`, `FAIL`, `BLOCKED`, `SKIPPED`, `NOT_RUN`.
 The plan's §9 "NOT TESTED" maps to `NOT_RUN`. Reports count all five separately; `BLOCKED`/`SKIPPED` never count as passed.
 
-## D2 — MCP client authorization (review R2)
-- The application generates a random per-instance **MCP bearer token** on first start and stores it in `<dataDir>/mcp-token` (file mode 0600). It is stable across restarts until deleted, so `.mcp.json` does not need editing every start.
-- Claude Code sends it via `.mcp.json` headers using environment expansion: `"Authorization": "Bearer ${BROWSER_TESTING_MCP_TOKEN}"`. The token is never committed.
-- `/mcp` rejects requests without the exact token (401), with non-loopback `Host`, or with a foreign `Origin` (403, DNS-rebinding protection).
-- The embedded UI uses a **separate** per-process UI secret injected into the served `index.html`; all mutating `/api` requests must carry it in the `x-ui-token` header (CSRF protection). Cross-origin pages cannot read it.
+## D2 — No authentication (review R2, revised)
+- The server is a local tool: the user starts it on their own machine and uses it there. Like a local stdio MCP server or a local dev server, it has no login, token or session secret. Claude Code connects with the URL only, and the UI and the test results open without credentials.
+- An earlier version required an MCP bearer token and a UI session secret. They were removed: they protected against other programs of the same user, which can read that user's files anyway, and they made setup harder.
+- What stays, because it needs no setup: the server listens on loopback only; every request needs a loopback `Host` with the server's port and, if it has an `Origin`, the same loopback origin (403 otherwise). This stops web pages from reaching it through DNS rebinding or cross-site requests. `/api` mutations must be JSON (415 otherwise), which a form on another site cannot send.
 
 ## D3 — Runtime versions
 - Node.js `>=24` (active LTS line); `.nvmrc` pins `26` (current LTS, used for development). npm `>=11`.

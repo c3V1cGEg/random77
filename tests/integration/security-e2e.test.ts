@@ -44,14 +44,12 @@ describe("security review end to end", () => {
   let c: TestClient;
   let fx: Awaited<ReturnType<typeof startFixtureServer>>;
   let port: number;
-  let cookie: string;
-  const api = (p: string) => fetch(`${app.url}api/${p}`, { headers: { Cookie: cookie } });
+  const api = (p: string) => fetch(`${app.url}api/${p}`);
 
   beforeAll(async () => {
     fx = await startFixtureServer();
     app = await startTestApp();
     port = Number(new URL(app.url).port);
-    cookie = `bt_ui=${encodeURIComponent(app.uiSecret)}`;
     c = await connectClient(app);
     expect((await c.call("browser_open", { sessionId: "s", profileId: "default", url: `${fx.url}hostile.html` })).status).toBe("OK");
   });
@@ -67,30 +65,20 @@ describe("security review end to end", () => {
     expect(new URL(app.mcpUrl).port).toBe(String(port));
   });
 
-  it("rejects DNS rebinding and cross-site requests on MCP and the API, even with valid credentials", async () => {
+  it("rejects DNS rebinding and cross-site requests on MCP and the API", async () => {
     const init = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "x", version: "1" } } });
-    const mcpHeaders = { authorization: `Bearer ${app.mcpToken}`, "content-type": "application/json", accept: "application/json, text/event-stream" };
+    const mcpHeaders = { "content-type": "application/json", accept: "application/json, text/event-stream" };
     expect((await raw(port, { method: "POST", path: "/mcp", headers: { ...mcpHeaders, host: `rebind.example:${port}` }, body: init })).status).toBe(403);
     expect((await raw(port, { method: "POST", path: "/mcp", headers: { ...mcpHeaders, origin: "https://evil.example" }, body: init })).status).toBe(403);
-    expect((await raw(port, { path: "/api/suites", headers: { cookie, host: `rebind.example:${port}` } })).status).toBe(403);
-    const csrf = { cookie, "x-ui-token": app.uiSecret, "content-type": "application/json" };
-    expect((await raw(port, { method: "POST", path: `/api/runs/${c.run}/control`, headers: { ...csrf, origin: "https://evil.example" }, body: '{"action":"pause"}' })).status).toBe(403);
-    // A cross-site form post carries the cookie (if the browser sent it at all) but never the header.
-    expect((await raw(port, { method: "POST", path: `/api/runs/${c.run}/control`, headers: { cookie, "content-type": "application/json" }, body: '{"action":"pause"}' })).status).toBe(403);
+    expect((await raw(port, { path: "/api/suites", headers: { host: `rebind.example:${port}` } })).status).toBe(403);
+    const json = { "content-type": "application/json" };
+    expect((await raw(port, { method: "POST", path: `/api/runs/${c.run}/control`, headers: { ...json, origin: "https://evil.example" }, body: '{"action":"pause"}' })).status).toBe(403);
+    // A cross-site form can only send form or plain-text bodies.
+    expect((await raw(port, { method: "POST", path: `/api/runs/${c.run}/control`, headers: { "content-type": "text/plain" }, body: '{"action":"pause"}' })).status).toBe(415);
     expect(app.runs.store.get(c.run).control).not.toBe("PAUSED");
     // No CORS: other origins cannot read responses.
     const pre = await raw(port, { method: "OPTIONS", path: "/api/suites", headers: { origin: `http://127.0.0.1:${port + 1}`, "access-control-request-method": "GET" } });
     expect(pre.headers["access-control-allow-origin"]).toBeUndefined();
-  });
-
-  it("keeps the MCP token and the UI secret apart, and refuses MCP clients without the token", async () => {
-    const init = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "x", version: "1" } } });
-    const h = { "content-type": "application/json", accept: "application/json, text/event-stream" };
-    expect((await raw(port, { method: "POST", path: "/mcp", headers: h, body: init })).status).toBe(401);
-    expect((await raw(port, { method: "POST", path: "/mcp", headers: { ...h, authorization: `Bearer ${app.uiSecret}` }, body: init })).status).toBe(401);
-    expect((await raw(port, { method: "POST", path: "/mcp", headers: { ...h, cookie }, body: init })).status).toBe(401);
-    expect((await raw(port, { path: "/api/suites", headers: { authorization: `Bearer ${app.mcpToken}` } })).status).toBe(401);
-    expect((await raw(port, { path: "/api/suites", headers: { cookie: `bt_ui=${app.mcpToken}` } })).status).toBe(401);
   });
 
   it("offers no tool that runs scripts or shell commands, or reads cookies and storage", async () => {
@@ -138,7 +126,7 @@ describe("security review end to end", () => {
     }
     const all = bodies.join("\n");
     expect(all).toContain("secret shown");
-    for (const s of [...SECRETS, app.mcpToken, app.uiSecret]) expect(all).not.toContain(s);
+    for (const s of SECRETS) expect(all).not.toContain(s);
     // Browser profiles and the server's own files are outside every run folder.
     expect(all).not.toContain(app.config.profilesRoot);
     for (const p of ["..%2F..%2Fprofiles%2Fdefault%2FDefault%2FCookies", "..%5C..%5Cmcp-token", "%2Fetc%2Fpasswd.txt", "C:%5Cx.txt"]) {
@@ -153,7 +141,7 @@ describe("security review end to end", () => {
     const text = allText(app.runs.store.runDir(c.run));
     expect(text).toContain("report.md");
     expect(text).toContain("[REDACTED]");
-    for (const s of [...SECRETS, app.mcpToken, app.uiSecret]) {
+    for (const s of SECRETS) {
       const i = text.indexOf(s);
       expect(i < 0 ? "" : text.slice(Math.max(0, i - 300), i + 60).replace(/\s+/g, " ")).toBe("");
     }

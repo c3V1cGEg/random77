@@ -185,14 +185,14 @@ describe("replay preflight", () => {
     }
 
     const url = `${app.url}api/scenarios/${id}/preflight`;
-    const headers = { Cookie: `bt_ui=${encodeURIComponent(app.uiSecret)}`, "Content-Type": "application/json" };
-    expect((await fetch(url, { method: "POST", headers, body: "{}" })).status).toBe(403);
-    const res = await fetch(url, { method: "POST", headers: { ...headers, "x-ui-token": app.uiSecret }, body: JSON.stringify({ params: {} }) });
+    const headers = { "Content-Type": "application/json" };
+    expect((await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" })).status).toBe(415);
+    const res = await fetch(url, { method: "POST", headers, body: JSON.stringify({ params: {} }) });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { preflight: PreflightResult };
     expect(body.preflight).toEqual(app.replays.preflight({ scenarioId: id }));
     expect(body.preflight.ok).toBe(true);
-    const bad = await fetch(`${app.url}api/scenarios/sc_missing00/preflight`, { method: "POST", headers: { ...headers, "x-ui-token": app.uiSecret }, body: "{}" });
+    const bad = await fetch(`${app.url}api/scenarios/sc_missing00/preflight`, { method: "POST", headers: { ...headers }, body: "{}" });
     expect(bad.status).toBe(404);
   });
 });

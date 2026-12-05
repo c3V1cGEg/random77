@@ -32,7 +32,7 @@ cp <repo>/examples/e2e/project-CLAUDE.md CLAUDE.md   # or multi/ or replay/
 }
 ```
 
-Start the server with `node <repo>/dist/server/main.js --config browser-testing.config.json`, then connect Claude Code as in the README (`.mcp.json` with `Bearer ${BROWSER_TESTING_MCP_TOKEN}`, the token read from `.browser-testing/mcp-token`). Install the skill with `npx browser-testing install-skill`, or ask Claude Code to install it with `get_testing_skill`.
+Start the server with `node <repo>/dist/server/main.js --config browser-testing.config.json`, then put the repository's `.mcp.json` into the folder (change the port to 47901) and start Claude Code there. Install the skill with `npx browser-testing install-skill`, or ask Claude Code to install it with `get_testing_skill`.
 
 ## 2. Run a scenario
 

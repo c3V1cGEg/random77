@@ -18,7 +18,7 @@ describe("restart recovery and resumption", () => {
   it("resumes a selected unfinished run after restart without duplicating completed steps", async () => {
     const config = testConfig();
     const app1 = await startTestApp(config);
-    const a = await connectClient(app1, undefined, { run: false });
+    const a = await connectClient(app1, { run: false });
     const done = (await a.call("test_run_start", { name: "Done", suite: "Restart", mode: "autonomous" })).run;
     await a.call("test_run_finish", { run: done, outcome: "ok" });
     const { run, suite } = await a.call("test_run_start", { name: "Resume me", suite: "Restart", mode: "autonomous" });
@@ -35,7 +35,7 @@ describe("restart recovery and resumption", () => {
     await app1.shutdown();
 
     app2 = await startTestApp(config);
-    const b = await connectClient(app2, undefined, { run: false });
+    const b = await connectClient(app2, { run: false });
     const list = await b.call("test_run_list", {});
     expect(list.runs.map((r: { run: string }) => r.run)).toEqual([run]);
     expect(list.runs[0]).toMatchObject({ lifecycle: "interrupted", resumable: true, suiteId: suite.id });
@@ -77,7 +77,7 @@ describe("restart recovery and resumption", () => {
   it("reopens authorized sessions at their entry URL after restart and attributes events to session roles", async () => {
     const config = testConfig({ profiles: [{ id: "requester", role: "Requester", reopenAfterRestart: true }, { id: "approver", role: "Approver" }] });
     const app1 = await startTestApp(config);
-    const a = await connectClient(app1, undefined, { run: false });
+    const a = await connectClient(app1, { run: false });
     const { run } = await a.call("test_run_start", { name: "Two users", suite: "Restart roles", mode: "autonomous" });
     await a.call("test_run_event", { run, type: "plan", plan: "# Plan", cases: [{ id: "TC-01", title: "Requester and approver" }] });
     expect((await a.call("browser_open", { run, sessionId: "req", profileId: "requester", url: `${fx.url}form.html?token=secret` })).status).toBe("OK");
@@ -102,7 +102,7 @@ describe("restart recovery and resumption", () => {
 
     const app = await startTestApp(config);
     try {
-      const b = await connectClient(app, undefined, { run: false });
+      const b = await connectClient(app, { run: false });
       const att = await b.call("test_run_attach", { run });
       expect(att.reconcileRequired).toBe(true);
       expect(att.sessions).toEqual([

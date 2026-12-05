@@ -110,7 +110,7 @@ describe("explicit shutdown with work in flight", () => {
       await a.close().catch(() => {});
 
       app2 = await startTestApp(config);
-      const b = await connectClient(app2, undefined, { run: false });
+      const b = await connectClient(app2, { run: false });
       const listed = (await b.call("test_run_list", {})).runs.find((r: { run: string }) => r.run === a.run);
       expect(listed).toMatchObject({ lifecycle: "interrupted", resumable: true });
       const actions = app2.runs.store.events(a.run, { types: ["action"] });

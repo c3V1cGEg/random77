@@ -11,7 +11,7 @@ The application was built and tested on an ordinary development computer (Linux 
 - **Test accounts.** The accounts used in profiles are test accounts. Traces and videos, when turned on, contain whatever those accounts see.
 - **The agent is Claude Code** with Streamable HTTP MCP support and the browser-testing skill. Other MCP clients should work but were not tested.
 - **Node.js 24 or later** is available, and `npm ci` can install the locked dependencies.
-- **Local disk is private to the user.** The MCP token file is created with mode 0600. On Windows, the file inherits the folder's permissions, so the data folder has to be inside the user's profile.
+- **A single-user workstation.** The server has no authentication (decision D2): it is a local tool for the person who starts it. Do not run it on a shared host.
 
 ## Decisions
 

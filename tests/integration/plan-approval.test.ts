@@ -14,7 +14,7 @@ describe("plan approval workflow", () => {
   beforeAll(async () => {
     fx = await startFixtureServer();
     app = await startTestApp();
-    c = await connectClient(app, undefined, { run: false });
+    c = await connectClient(app, { run: false });
     run = (await c.call("test_run_start", { name: "Interactive", suite: "Plans", mode: "interactive" })).run;
   });
   afterAll(async () => {
@@ -74,7 +74,7 @@ describe("plan approval workflow", () => {
   });
 
   it("autonomous runs approve plans automatically, including an initial plan", async () => {
-    const d = await connectClient(app, undefined, { run: false });
+    const d = await connectClient(app, { run: false });
     const st = await d.call("test_run_start", { name: "Auto", suite: "Plans", mode: "autonomous", plan: "# Auto plan" });
     expect(st.plan).toEqual({ state: "approved", revision: 1 });
     expect(fs.existsSync(path.join(app.runs.store.runDir(st.run), "plan.r1.md"))).toBe(true);

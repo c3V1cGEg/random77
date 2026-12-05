@@ -12,7 +12,6 @@
 
 | Symptom | Cause and fix |
 |---|---|
-| `/mcp` shows the server as failed, or 401 | `BROWSER_TESTING_MCP_TOKEN` is not set in the shell that started Claude Code, or it holds an old token. Export it from `<dataDir>/mcp-token` and start Claude Code again. Deleting the token file creates a new token at the next start. |
 | 403 `forbidden host` or `forbidden origin` | The request did not come to a loopback address with the configured port, for example through a proxy or a different host name. Use the URL printed at start. Set `NO_PROXY=127.0.0.1,localhost` if a proxy is configured. |
 | Connection refused | The application is not running, or listens on another port. Claude Code does not start it. |
 | The tools are missing in Claude Code | The project's `.mcp.json` was not approved. Check with `/mcp`. |
@@ -46,7 +45,6 @@
 
 | Symptom | Cause and fix |
 |---|---|
-| The UI shows `401` | The UI page was opened from an old tab after a restart. Reload it from the URL printed at start. |
 | A run is `interrupted` after a restart | Expected. The agent continues it with `test_run_list` and `test_run_attach`; nothing is replayed. |
 | A run stays `active` without an agent | The agent disconnected. Its hold ends after `timeouts.attachmentLeaseMs`; the human can also stop the run in the UI. |
 | The report has no screenshots or traces | Screenshots are taken when the agent asks for them. Traces and video are off by default (`evidence`). Traces are not linked in the UI; open them with `npx playwright show-trace <run folder>/traces/<file>`. |

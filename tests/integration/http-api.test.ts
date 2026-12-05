@@ -8,11 +8,11 @@ import { connectClient, startTestApp, type TestClient } from "../helpers/app.js"
 import { startFixtureServer } from "../helpers/fixtureServer.js";
 
 /** Minimal SSE reader over node:http so Last-Event-ID can be set explicitly. */
-function openStream(base: string, runId: string, cookie: string, lastEventId?: number) {
+function openStream(base: string, runId: string, lastEventId?: number) {
   const messages: { id?: number; data: any }[] = [];
   let waiters: (() => void)[] = [];
   let buf = "";
-  const req = http.get(`${base}api/runs/${runId}/stream`, { headers: { Cookie: cookie, ...(lastEventId !== undefined ? { "Last-Event-ID": String(lastEventId) } : {}) } });
+  const req = http.get(`${base}api/runs/${runId}/stream`, { headers: { ...(lastEventId !== undefined ? { "Last-Event-ID": String(lastEventId) } : {}) } });
   const ready = new Promise<http.IncomingMessage>((resolve) => req.on("response", resolve));
   req.on("response", (res) => {
     res.setEncoding("utf8");
@@ -59,18 +59,17 @@ describe("HTTP API and SSE", () => {
   let app: App;
   let c: TestClient;
   let fx: Awaited<ReturnType<typeof startFixtureServer>>;
-  let cookie: string;
-  const api = (p: string, init: RequestInit & { csrf?: boolean } = {}) => {
-    const { csrf = true, ...rest } = init;
-    const headers: Record<string, string> = { Cookie: cookie, ...(rest.body ? { "Content-Type": "application/json" } : {}), ...(csrf && rest.method && rest.method !== "GET" ? { "x-ui-token": app.uiSecret } : {}) };
+  /** `form`: sent as a cross-site form could send it (a plain-text body). */
+  const api = (p: string, init: RequestInit & { form?: boolean } = {}) => {
+    const { form = false, ...rest } = init;
+    const headers: Record<string, string> = rest.body ? { "Content-Type": form ? "text/plain" : "application/json" } : {};
     return fetch(`${app.url}api/${p}`, { ...rest, headers });
   };
-  const post = (p: string, body: unknown, csrf = true) => api(p, { method: "POST", body: JSON.stringify(body), csrf });
+  const post = (p: string, body: unknown, form = false) => api(p, { method: "POST", body: JSON.stringify(body), form });
 
   beforeAll(async () => {
     fx = await startFixtureServer();
     app = await startTestApp();
-    cookie = `bt_ui=${encodeURIComponent(app.uiSecret)}`;
     c = await connectClient(app);
     await c.call("browser_open", { sessionId: "default", profileId: "default", url: `${fx.url}form.html` });
   });
@@ -81,7 +80,6 @@ describe("HTTP API and SSE", () => {
   });
 
   it("lists suites and runs and returns run detail and paged events", async () => {
-    expect((await fetch(`${app.url}api/suites`)).status).toBe(401);
     const suites = await (await api("suites")).json();
     expect(suites.suites).toEqual([expect.objectContaining({ name: "tests", runCount: 1 })]);
     const suite = await (await api(`suites/${suites.suites[0].id}`)).json();
@@ -97,10 +95,10 @@ describe("HTTP API and SSE", () => {
     expect((await api("runs/r_missing")).status).toBe(404);
   });
 
-  it("rejects mutations without the CSRF header and validates bodies", async () => {
-    const res = await post(`runs/${c.run}/control`, { action: "pause" }, false);
-    expect(res.status).toBe(403);
-    expect((await res.json()).error).toContain("CSRF");
+  it("rejects mutations that are not JSON (a cross-site form) and validates bodies", async () => {
+    const res = await post(`runs/${c.run}/control`, { action: "pause" }, true);
+    expect(res.status).toBe(415);
+    expect((await res.json()).error).toContain("JSON");
     expect(app.runs.store.get(c.run).control).toBe("RUNNING");
     const bad = await post(`runs/${c.run}/control`, { action: "explode" });
     expect(bad.status).toBe(400);
@@ -108,7 +106,7 @@ describe("HTTP API and SSE", () => {
   });
 
   it("streams the timeline and replays exactly the missed events on reconnect", async () => {
-    const s1 = openStream(app.url, c.run, cookie);
+    const s1 = openStream(app.url, c.run);
     const res = await s1.ready;
     expect(res.headers["content-type"]).toContain("text/event-stream");
     const last = app.runs.store.get(c.run).lastSeq;
@@ -128,7 +126,7 @@ describe("HTTP API and SSE", () => {
     const now = app.runs.store.get(c.run).lastSeq;
     expect(now).toBeGreaterThan(seen + 1);
 
-    const s2 = openStream(app.url, c.run, cookie, seen);
+    const s2 = openStream(app.url, c.run, seen);
     await s2.ready;
     await s2.until(() => s2.events().some((e) => e.seq === now));
     expect(s2.events().map((e) => e.seq)).toEqual(Array.from({ length: now - seen }, (_, i) => seen + 1 + i));

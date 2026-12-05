@@ -102,7 +102,7 @@ describe("run-coordination tools", () => {
 
     // While one client waits, other tools (including browser_list) stay responsive.
     const waiting = c.call("test_run_wait_for_resume", { run, timeoutMs: 20_000 });
-    const other = await connectClient(app, undefined, { run: false });
+    const other = await connectClient(app, { run: false });
     expect((await other.call("browser_list", {})).status).toBe("OK");
     expect((await other.call("test_run_status", { run })).control).toBe("PAUSED");
     expect((await c.call("browser_snapshot", { run, sessionId: "default" })).reason).toBe("PAUSED");
@@ -115,7 +115,7 @@ describe("run-coordination tools", () => {
     const { run } = await c.call("test_run_start", { name: "Attachable", suite: "Forms" });
     expect((await c.call("test_run_detach", { run })).status).toBe("OK");
     expect((await c.call("test_run_status", { run })).attached).toBe(false);
-    const other = await connectClient(app, undefined, { run: false });
+    const other = await connectClient(app, { run: false });
     const att = await other.call("test_run_attach", { run });
     expect(att).toMatchObject({ status: "OK", run, lifecycle: "active", attached: true });
     expect(att.hint).toContain("do not repeat");

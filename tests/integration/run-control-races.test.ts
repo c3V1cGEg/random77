@@ -13,12 +13,11 @@ describe("run control and request races", () => {
   let fx: FixtureServer;
   let app: App;
   let c: TestClient;
-  let cookie: string;
   const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const api = (p: string, init: RequestInit = {}) =>
     fetch(`${app.url}api/${p}`, {
       ...init,
-      headers: { Cookie: cookie, ...(init.body ? { "Content-Type": "application/json", "x-ui-token": app.uiSecret } : {}) },
+      headers: { ...(init.body ? { "Content-Type": "application/json" } : {}) },
     });
   const control = async (action: string) => (await (await api(`runs/${c.run}/control`, { method: "POST", body: JSON.stringify({ action }) })).json()) as { run: { control: string }; error?: string };
   const value = (sessionId: string) => app.sessions.primaryPage(sessionId).getByLabel("Name").inputValue();
@@ -31,7 +30,6 @@ describe("run control and request races", () => {
   beforeAll(async () => {
     fx = await startFixtureServer();
     app = await startTestApp(testConfig({ profiles: [{ id: "a" }, { id: "b" }], timeouts: { navigationMs: 15_000 } }));
-    cookie = `bt_ui=${encodeURIComponent(app.uiSecret)}`;
     c = await connectClient(app);
     for (const id of ["a", "b"]) expect((await c.call("browser_open", { sessionId: id, profileId: id, url: `${fx.url}form.html` })).status).toBe("OK");
   });
@@ -42,7 +40,7 @@ describe("run control and request races", () => {
   });
 
   it("HTTP, the UI and a second MCP client stay responsive while a browser operation runs", async () => {
-    const other = await connectClient(app, undefined, { run: false });
+    const other = await connectClient(app, { run: false });
     try {
       const busy = slowNav("a", 2000);
       const queued = fill("b", "queued behind the slow navigation");
@@ -53,7 +51,7 @@ describe("run control and request races", () => {
         const [runs, detail, ui, status] = await Promise.all([
           api("runs"),
           api(`runs/${c.run}`),
-          fetch(app.url, { headers: { Cookie: cookie } }),
+          fetch(app.url, {}),
           other.call("test_run_status", { run: c.run }),
         ]);
         expect([runs.status, detail.status, ui.status]).toEqual([200, 200, 200]);

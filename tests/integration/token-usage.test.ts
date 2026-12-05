@@ -52,7 +52,7 @@ describe("token usage of a representative workflow", () => {
       if (init?.method === "POST") wire.received += (await res.clone().arrayBuffer()).byteLength;
       return res;
     };
-    transport = new StreamableHTTPClientTransport(new URL(app.mcpUrl), { fetch: metered, requestInit: { headers: { Authorization: `Bearer ${app.mcpToken}` } } });
+    transport = new StreamableHTTPClientTransport(new URL(app.mcpUrl), { fetch: metered });
     client = new Client({ name: "token-meter", version: "1.0.0" });
     await client.connect(transport);
     const { tools } = await client.listTools();
