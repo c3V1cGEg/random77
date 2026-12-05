@@ -24,6 +24,8 @@ import { draftFromRun } from "../replay/drafts.js";
 import type { PreflightInput } from "../replay/preflight.js";
 import { PreflightRequestSchema, type PreflightResult } from "../../shared/preflight.js";
 import { ScenarioRepoError, type ScenarioRepoErrorCode, type ScenarioRepository, type ScenarioRevision } from "../replay/repository.js";
+import { ReplayError, type ReplayErrorCode, type ReplayHandle, type ReplayStartInput } from "../replay/engine.js";
+import { CheckpointError, type CheckpointConfirmation } from "../replay/checkpoint.js";
 
 export interface ApiDeps {
   runs: RunManager;
@@ -32,6 +34,13 @@ export interface ApiDeps {
   executing(runId: string): boolean;
   /** The replay preflight of a scenario revision. */
   preflight(input: PreflightInput): PreflightResult;
+  /** Replay execution: start, resume after reconciliation, checkpoint confirmation. */
+  replays: {
+    start(input: ReplayStartInput): Promise<ReplayHandle>;
+    resume(runId: string): Promise<ReplayHandle>;
+    confirmCheckpoint(runId: string, c: CheckpointConfirmation, stepId?: string): { stepId: string };
+    isRunning(runId: string): boolean;
+  };
   /** Pending JavaScript dialog payload for the run's sessions, if any. */
   pendingDialog(runId: string): unknown;
   heartbeatMs?: number;
@@ -74,6 +83,30 @@ const ReviseRequestSchema = zod
   })
   .strict();
 const ApproveRequestSchema = zod.object({ author: AuthorSchema }).strict();
+const ReplayStartRequestSchema = PreflightRequestSchema;
+const CheckpointConfirmRequestSchema = zod
+  .object({
+    /** The checkpoint step being confirmed; refused when the replay waits at another one. */
+    stepId: zod.string().min(1).max(64).optional(),
+    note: zod.string().max(1000),
+    variables: zod.record(zod.string().max(64), zod.string().max(500)).optional(),
+    author: AuthorSchema,
+  })
+  .strict();
+
+const REPLAY_STATUS: Record<ReplayErrorCode, number> = {
+  NOT_APPROVED: 409,
+  MISSING_PARAMS: 422,
+  REPLAY_BUSY: 409,
+  SUITE_NOT_FOUND: 404,
+  SCENARIO_NOT_FOUND: 404,
+  INVALID_DATA: 400,
+  PREFLIGHT_FAILED: 422,
+  RUN_NOT_FOUND: 404,
+  NOT_RESUMABLE: 409,
+  RECONCILE_REQUIRED: 409,
+  SCENARIO_CHANGED: 409,
+};
 
 class HttpError extends Error {
   constructor(
@@ -116,19 +149,19 @@ export function createApiRouter(deps: ApiDeps): Router {
     return runs.store.get(id);
   };
 
-  /** Wraps a handler: maps domain errors to HTTP status codes; never leaks stack traces. */
-  const h =
-    (fn: (req: Request, res: Response) => unknown) =>
-    (req: Request, res: Response): void => {
-      try {
-        const out = fn(req, res);
-        if (out !== undefined && !res.headersSent) res.json(out);
-      } catch (e) {
-        const status =
-          e instanceof HttpError
-            ? e.status
-            : e instanceof ScenarioRepoError
-              ? SCENARIO_STATUS[e.code]
+  /** Maps domain errors to HTTP status codes; never leaks stack traces. */
+  const fail = (res: Response, e: unknown): void => {
+    const status =
+      e instanceof HttpError
+        ? e.status
+        : e instanceof ScenarioRepoError
+          ? SCENARIO_STATUS[e.code]
+          : e instanceof ReplayError
+            ? REPLAY_STATUS[e.code]
+            : e instanceof CheckpointError
+              ? e.code === "NO_CHECKPOINT"
+                ? 409
+                : 400
               : e instanceof GateError || e instanceof AttachError
                 ? 409
                 : e instanceof PolicyError
@@ -136,12 +169,28 @@ export function createApiRouter(deps: ApiDeps): Router {
                   : e instanceof RangeError
                     ? 400
                     : 500;
-        if (status === 500) console.error(e);
-        if (!res.headersSent)
-          res.status(status).json({
-            error: status === 500 ? "internal error" : (e as Error).message,
-            ...(e instanceof ScenarioRepoError ? { code: e.code, ...(e.issues.length ? { issues: e.issues.slice(0, 50) } : {}) } : {}),
-          });
+    if (status === 500) console.error(e);
+    if (!res.headersSent)
+      res.status(status).json({
+        error: status === 500 ? "internal error" : (e as Error).message,
+        ...(e instanceof ScenarioRepoError ? { code: e.code, ...(e.issues.length ? { issues: e.issues.slice(0, 50) } : {}) } : {}),
+        ...(e instanceof ReplayError || e instanceof CheckpointError ? { code: e.code } : {}),
+        ...(e instanceof ReplayError && e.preflight ? { preflight: e.preflight } : {}),
+      });
+  };
+  /** Wraps a handler (sync or async). */
+  const h =
+    (fn: (req: Request, res: Response) => unknown) =>
+    (req: Request, res: Response): void => {
+      const send = (out: unknown) => {
+        if (out !== undefined && !res.headersSent) res.json(out);
+      };
+      try {
+        const out = fn(req, res);
+        if (out instanceof Promise) out.then(send, (e: unknown) => fail(res, e));
+        else send(out);
+      } catch (e) {
+        fail(res, e);
       }
     };
 
@@ -362,6 +411,66 @@ export function createApiRouter(deps: ApiDeps): Router {
       const b = parse(PreflightRequestSchema, req.body ?? {});
       scenarios.meta(String(req.params.id));
       return { preflight: deps.preflight({ scenarioId: String(req.params.id), ...b } as PreflightInput) };
+    }),
+  );
+
+  // --- Replays (RD6): start after the preflight, status, checkpoints, resume after reconciliation ---
+
+  /** Starts a replay of a scenario revision; refused (with the preflight) unless the preflight passes. Control is the run's /control. */
+  router.post(
+    "/scenarios/:id/replays",
+    h(async (req, res) => {
+      const b = parse(ReplayStartRequestSchema, req.body ?? {});
+      scenarios.meta(String(req.params.id));
+      const handle = await deps.replays.start({ scenarioId: String(req.params.id), ...b } as ReplayStartInput);
+      res.status(202);
+      return { run: summary(runs.store.get(handle.runId)), replay: replayStatus(runs.store.get(handle.runId)) };
+    }),
+  );
+
+  const replayStatus = (r: RunRecord) => {
+    if (!r.replay) throw new HttpError(404, `run ${r.id} is not a replay`);
+    const { vars: _vars, ...info } = r.replay;
+    return {
+      ...info,
+      /** Names of the variables captured so far (values are in the run's events). */
+      captured: Object.keys(r.replay.vars ?? {}),
+      executing: deps.replays.isRunning(r.id),
+      lifecycle: r.lifecycle,
+      control: r.control,
+      ...(r.currentCaseId ? { currentCase: r.currentCaseId } : {}),
+      counts: countResults(r.cases),
+      reconcileRequired: r.reconcileRequired,
+      uncertain: r.uncertain,
+      ...(r.outcome ? { outcome: r.outcome } : {}),
+    };
+  };
+
+  router.get(
+    "/runs/:id/replay",
+    h((req) => ({ replay: replayStatus(runOf(req)) })),
+  );
+
+  /** The human confirms the checkpoint the replay waits at, with a note and the values it provides. */
+  router.post(
+    "/runs/:id/checkpoint",
+    h((req) => {
+      const r = runOf(req);
+      const b = parse(CheckpointConfirmRequestSchema, req.body);
+      const out = deps.replays.confirmCheckpoint(r.id, { note: b.note, ...(b.variables ? { variables: b.variables } : {}), by: b.author ?? "human" }, b.stepId);
+      return { confirmed: out.stepId, replay: replayStatus(runs.store.get(r.id)) };
+    }),
+  );
+
+  /** Continues a replay a restart interrupted; refused until the human recorded a reconciliation. */
+  router.post(
+    "/runs/:id/replay/resume",
+    h(async (req, res) => {
+      const r = runOf(req);
+      parse(zod.object({}).strict(), req.body ?? {});
+      await deps.replays.resume(r.id);
+      res.status(202);
+      return { run: summary(runs.store.get(r.id)), replay: replayStatus(runs.store.get(r.id)) };
     }),
   );
 

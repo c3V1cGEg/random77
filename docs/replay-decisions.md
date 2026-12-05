@@ -98,6 +98,25 @@ A graceful shutdown leaves the run the same way. A human inspects the state and 
 
 A cleanup that was interrupted is not repeated. Nothing resumes automatically.
 
+**HTTP API.** The replay routes sit behind the same loopback Host and Origin checks, UI session cookie and CSRF token as the rest of `/api`. The MCP bearer token is not accepted there.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/scenarios?suiteId=` | List scenarios. |
+| `GET /api/scenarios/:id` | Scenario details. |
+| `GET /api/scenarios/:id/revisions/:rev` | One revision. |
+| `POST /api/scenarios/:id/revisions` | Add a revision. |
+| `POST /api/scenarios/:id/revisions/:rev/approve` | Approve a revision. |
+| `POST /api/scenarios/:id/preflight` | Run the preflight. Body: `{revision?, params?, data?}`. |
+| `POST /api/scenarios/:id/replays` | Start a replay. Same body as the preflight. Returns 202 with the run, or the error `code` and the failed preflight. |
+| `GET /api/runs/:id/replay` | Replay status: revision, parameters, position, pending checkpoint, generated data, captured variable names, counts, uncertain operations, outcome. |
+| `POST /api/runs/:id/control` | Pause, Resume, Step or Stop. This is the existing run control. |
+| `POST /api/runs/:id/checkpoint` | Confirm the pending checkpoint. Body: `{note, variables?, stepId?, author?}`. |
+| `POST /api/runs/:id/reconcile` | Record the reconciliation after an interruption. |
+| `POST /api/runs/:id/replay/resume` | Resume an interrupted replay. |
+
+Errors carry a stable `code`: `NOT_APPROVED`, `MISSING_PARAMS`, `REPLAY_BUSY`, `RECONCILE_REQUIRED`, `NOT_RESUMABLE`, `NO_CHECKPOINT`, `INVALID_ARGS`, and others.
+
 - the role's session must still be open with its profile;
 - a fresh snapshot replaces the refs taken before;
 - every postcondition must hold, or the case is BLOCKED;
