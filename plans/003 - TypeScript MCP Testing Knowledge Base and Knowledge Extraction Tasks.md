@@ -114,7 +114,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## M6 — Validation and documentation (§14.6, §15)
 
-- [ ] **T21** An end-to-end test on fake repositories: an empty knowledge repository → the test acts as the user and checks out a branch → bootstrap → runs of two suites without knowledge → extraction writes into the working tree → the test acts as the user (commits and pushes to the fake remote) and as the reviewer (merges) → a second clone (the second team member) retrieves the new rule in the next task. The agent steps are tool calls from the test, not an agent.
+- [x] **T21** An end-to-end test on fake repositories: an empty knowledge repository → the test acts as the user and checks out a branch → bootstrap → runs of two suites without knowledge → extraction writes into the working tree → the test acts as the user (commits and pushes to the fake remote) and as the reviewer (merges) → a second clone (the second team member) retrieves the new rule in the next task. The agent steps are tool calls from the test, not an agent.
   Done when: the test passes and covers the acceptance criteria of §15 that need no real client.
 - [ ] **T22** Documentation: `docs/knowledge-base.md` (setup with the user's own repository, workflow, limits), the `knowledge` section in `docs/configuration.md`, and a manual check in `docs/manual-testing.md`.
   Done when: the docs match the implemented behavior.
