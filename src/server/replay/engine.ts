@@ -39,7 +39,7 @@ export interface ReplayHandle {
 type StepOutcome =
   | { kind: "ok"; result?: ToolResult }
   | { kind: "fail"; note: string }
-  | { kind: "blocked"; note: string }
+  | { kind: "blocked"; note: string; /** Diagnostics were already recorded. */ diagnosed?: boolean }
   | { kind: "stopped" }
   | { kind: "uncertain"; note: string };
 
@@ -47,7 +47,6 @@ type StepOutcome =
 class StepBlocked extends Error {}
 
 const ELEMENT_ACTIONS = new Set<Step["op"]>(["click", "fill", "select", "press", "capture"]);
-const WAIT_FOR_HUMAN_MS = 24 * 3600_000;
 
 /**
  * Deterministic replay of an approved scenario revision, without an LLM (RD6, RD10). A replay is a
@@ -150,19 +149,24 @@ export class ReplayEngine {
       app.runs.startCase(runId, c.id, c.title);
       let result: CaseResult = "PASS";
       let note: string | undefined;
-      for (const step of c.steps) {
+      let uncertain = false;
+      for (const [i, step] of c.steps.entries()) {
         app.runs.store.update(runId, (r) => {
           if (r.replay) r.replay.position = { caseId: c.id, stepId: step.id };
         });
         app.runs.setStep(runId, step.id);
+        const session = step.role ?? scenario.roles[0]!.id;
         let out: StepOutcome;
         try {
           out = await this.step(ctx, step);
         } catch (e) {
           out = e instanceof StepBlocked ? { kind: "blocked", note: e.message } : { kind: "blocked", note: `engine error: ${(e as Error).message}` };
-        } finally {
-          app.runs.setStep(runId, undefined);
         }
+        // A dialog the scenario does not answer in its next step: never guess an answer.
+        if (out.kind === "ok" && ctx.pendingDialog && c.steps[i + 1]?.op !== "dialog")
+          out = { kind: "blocked", note: `a ${ctx.pendingDialog.type} dialog opened ("${truncate(ctx.pendingDialog.message, 120)}") and the scenario does not answer it` };
+        if (out.kind !== "ok" && out.kind !== "stopped" && !(out.kind === "blocked" && out.diagnosed)) await this.diagnose(ctx, step, session, out.kind, out.note);
+        app.runs.setStep(runId, undefined);
         if (out.kind === "ok") continue;
         if (out.kind === "stopped") {
           stopped = true;
@@ -170,19 +174,83 @@ export class ReplayEngine {
         }
         result = out.kind === "fail" ? "FAIL" : "BLOCKED";
         note = `step ${step.id} (${step.op}): ${out.note}`;
-        if (out.kind === "uncertain") stopped = true;
+        uncertain = out.kind === "uncertain";
         break;
       }
       if (!stopped || result !== "PASS") app.runs.setCaseResult(runId, c.id, stopped && result === "PASS" ? "NOT_RUN" : result, note);
       if (stopped) break;
+      if (uncertain) {
+        const w = await this.waitForReconcile(ctx, note!);
+        if (w !== "continue") {
+          if (w === "timeout") ctx.halt = `no reconciliation within ${Math.round(app.config.timeouts.humanWaitMs / 1000)} s after an operation with an unknown outcome`;
+          break;
+        }
+      }
+      if (ctx.pendingDialog) {
+        ctx.halt = `a ${ctx.pendingDialog.type} dialog is still open; the remaining cases were not run`;
+        break;
+      }
+      if (ctx.halt) break;
     }
     app.runs.store.update(runId, (r) => {
       if (r.replay) delete r.replay.position;
     });
     const rec = app.runs.store.get(runId);
     if (app.runs.gate(runId).state === "STOPPED") return this.end(runId, "stopped by the human");
-    if (rec.reconcileRequired) return this.end(runId, "ended after an operation with an unknown outcome; remaining cases were not run");
+    if (ctx.halt) return this.end(runId, ctx.halt);
     return this.end(runId, `replay of scenario ${scenario.id} revision ${rec.replay?.scenarioRevision} finished`);
+  }
+
+  /**
+   * After an operation with an unknown outcome the replay pauses: the human inspects the browser,
+   * records a reconciliation and resumes (or stops). A resume without reconciliation pauses again.
+   */
+  private async waitForReconcile(ctx: RunCtx, why: string): Promise<"continue" | "stopped" | "timeout"> {
+    const { runs } = this.app;
+    const gate = runs.gate(ctx.runId);
+    runs.event(ctx.runId, {
+      type: "uncertain",
+      actor: "replay",
+      status: "paused",
+      summary: truncate(`replay paused: ${why}. Inspect the browser, record a reconciliation, then resume or stop the run.`, 500),
+    });
+    gate.pause();
+    const deadline = Date.now() + this.app.config.timeouts.humanWaitMs;
+    for (;;) {
+      const left = deadline - Date.now();
+      const woke = left > 0 && (await gate.waitFor((s) => s.control === "STOPPED" || s.control === "RUNNING", left, ctx.signal));
+      if (ctx.signal.aborted || gate.state === "STOPPED") return "stopped";
+      if (!woke) return "timeout";
+      if (!runs.store.get(ctx.runId).reconcileRequired) return "continue";
+      gate.pause();
+      runs.event(ctx.runId, { type: "control", actor: "replay", status: gate.state, summary: "resume refused: reconcile the uncertain operation before resuming the replay" });
+    }
+  }
+
+  /** Records what the page showed when a step failed or was blocked: URL, title and a screenshot. */
+  private async diagnose(ctx: RunCtx, step: Step, session: string, kind: string, note: string): Promise<void> {
+    const { runs, config } = this.app;
+    // The page of an uncertain or dialog-blocked operation may not respond; record without inspecting it.
+    const inspect = kind !== "uncertain" && !this.app.dialogs.current(session);
+    const seen = inspect
+      ? await this.observe(ctx, session, config.timeouts.actionMs + 5_000, async (page) => {
+          const { file, rel } = runs.store.artifactPath(ctx.runId, "screenshots", `${step.id}-${kind}-${session}`, "png");
+          await page.screenshot({ path: file, timeout: config.timeouts.actionMs });
+          return { rel, url: page.url(), title: await page.title() };
+        })
+      : undefined;
+    const ok = seen && seen !== "stopped" && !("error" in seen) ? seen : undefined;
+    runs.event(ctx.runId, {
+      type: "observation",
+      actor: "replay",
+      status: kind,
+      summary: truncate(`step ${step.id} (${step.op}) ${kind === "fail" ? "failed" : kind}: ${note}`, 500),
+      caseId: runs.store.get(ctx.runId).currentCaseId,
+      stepId: step.id,
+      sessionId: session,
+      ...(ok ? { evidence: [ok.rel] } : {}),
+      data: { diagnostics: ok ? { url: redact(ok.url), title: truncate(ok.title, 200) } : { inspected: false } },
+    });
   }
 
   /** Executes one step. Anything but success ends its case. */
@@ -311,7 +379,7 @@ export class ReplayEngine {
       ...(r.diagnostics.screenshot ? { evidence: [r.diagnostics.screenshot] } : {}),
       data: { diagnostics: diagnosticsData(r.diagnostics) },
     });
-    return { kind: "blocked", note: r.message };
+    return { kind: "blocked", note: r.message, diagnosed: true };
   }
 
   /** After an assertion: does its target match several elements? */
@@ -354,7 +422,8 @@ export class ReplayEngine {
       }
       if (r.reason === "STOPPED") return "stopped";
       if (r.reason !== "PAUSED" && r.reason !== "PAUSE_REQUESTED") return r;
-      const resumed = await gate.waitFor((s) => s.control === "STOPPED" || (s.control === "RUNNING" && (!s.stepMode || s.stepPermits > 0)), WAIT_FOR_HUMAN_MS, ctx.signal);
+      const resumed = await gate.waitFor((s) => s.control === "STOPPED" || (s.control === "RUNNING" && (!s.stepMode || s.stepPermits > 0)), this.app.config.timeouts.humanWaitMs, ctx.signal);
+      if (!resumed && !ctx.signal.aborted && gate.state !== "STOPPED") ctx.halt = `the run stayed paused for more than ${Math.round(this.app.config.timeouts.humanWaitMs / 1000)} s`;
       if (!resumed || gate.state === "STOPPED") return "stopped";
     }
   }
@@ -437,6 +506,8 @@ interface RunCtx {
   signal: AbortSignal;
   /** A dialog the last step opened; the next step must answer it. */
   pendingDialog: { dialog: string; type: string; message: string } | undefined;
+  /** Why the replay ends before its last case, when not stopped by the human. */
+  halt?: string;
 }
 
 /** What a fill or select records as the kind of its input (RD3), so values stay protected. */

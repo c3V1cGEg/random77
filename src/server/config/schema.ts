@@ -61,6 +61,8 @@ export const ConfigSchema = z
         operationMs: z.number().int().min(100).max(600_000).default(60_000),
         waitForResumeMaxMs: z.number().int().min(100).max(600_000).default(25_000),
         attachmentLeaseMs: z.number().int().min(1000).max(3_600_000).default(300_000),
+        /** How long a replay waits for a human (paused run, reconciliation) before it ends. */
+        humanWaitMs: z.number().int().min(100).max(7 * 86_400_000).default(86_400_000),
       })
       .strict()
       .prefault({}),

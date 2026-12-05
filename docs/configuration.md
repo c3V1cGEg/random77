@@ -72,6 +72,7 @@ The human signs in once per profile; the profile keeps the sign-in between runs.
 | `operationMs` | `60000` | Longest a tool call may take before the caller gets `UNCERTAIN`. After this plus a grace period, a stuck session is closed. Also the bound for waiting at shutdown. |
 | `waitForResumeMaxMs` | `25000` | Longest single wait of `test_run_wait_for_resume`. The agent calls it again while the run stays paused. |
 | `attachmentLeaseMs` | `300000` | How long a run stays held by an agent that stopped responding before another agent may take it over. |
+| `humanWaitMs` | `86400000` | How long a replay waits for the human (a paused replay, a reconciliation after an uncertain operation) before it ends with the remaining cases not run. |
 
 ## `snapshot`
 

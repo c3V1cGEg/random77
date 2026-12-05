@@ -6,6 +6,7 @@ import {
   ControlRequestSchema,
   InstructionRequestSchema,
   InterventionRequestSchema,
+  ReconcileRequestSchema,
   NoteRequestSchema,
   PlanDecisionSchema,
   type RunDetail,
@@ -308,6 +309,17 @@ export function createApiRouter(deps: ApiDeps): Router {
       const i = parse(InterventionRequestSchema, req.body);
       if (i.sessionId && !r.sessions.some((s) => s.sessionId === i.sessionId)) throw new HttpError(400, `session ${i.sessionId} is not part of this run`);
       return { event: runs.intervene(r.id, i.description, i.sessionId) };
+    }),
+  );
+
+  router.post(
+    "/runs/:id/reconcile",
+    h((req) => {
+      const r = runOf(req);
+      const i = parse(ReconcileRequestSchema, req.body);
+      if (!r.reconcileRequired) throw new HttpError(409, "nothing to reconcile");
+      runs.reconcile(r.id, i.summary, i.operationIds, "human");
+      return { run: summary(runs.store.get(r.id)) };
     }),
   );
 

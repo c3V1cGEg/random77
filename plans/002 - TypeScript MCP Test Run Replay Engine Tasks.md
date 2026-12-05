@@ -72,7 +72,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
   Done when: tests pass for reordered rows, a changed viewport, a missing target and an ambiguous target; the last two never click.
 - [x] **T10** `ReplayEngine` core, no LLM: a replay creates a new run in the same suite (`replayOf`, `scenarioId`, `scenarioRevision`, mode `replay`), holds the run as an internal client, executes steps through `execute()` and the gate, records events with actor `replay`, and sets case results from its own assertions. The source run is not touched.
   Done when: a single-session fixture scenario replays to a new linked run with correct PASS and FAIL results; the source run folder is byte-identical before and after.
-- [ ] **T11** Error classification without blind retries: a failed step fails or blocks its case with diagnostics; `UNCERTAIN` pauses the replay with reconciliation required; no side-effecting step is retried; all waits are bounded.
+- [x] **T11** Error classification without blind retries: a failed step fails or blocks its case with diagnostics; `UNCERTAIN` pauses the replay with reconciliation required; no side-effecting step is retried; all waits are bounded.
   Done when: tests cover a failing assertion, a missing target, a timeout after input and a dialog during replay.
 
 ## M3 — Test data, variables, preflight and cleanup (§5, §11.3)

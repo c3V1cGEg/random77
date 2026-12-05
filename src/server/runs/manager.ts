@@ -382,7 +382,8 @@ export class RunManager implements RunBinding {
   }
 
   /** Records the agent's reconciliation of actual state: clears uncertain operations and the reconcile block. */
-  reconcile(runId: string, summary: string, operationIds?: string[]): RunEvent {
+  reconcile(runId: string, summary: string, operationIds?: string[], actor: Actor = this.actorFor(runId)): RunEvent {
+    if (this.isTerminal(runId)) throw new GateError(`run is ${this.store.get(runId).lifecycle}`);
     const before = this.store.get(runId);
     const cleared = operationIds?.length ? before.uncertain.filter((u) => operationIds.includes(u.operationId)) : before.uncertain;
     const rec = this.store.update(runId, (r) => {
@@ -391,7 +392,7 @@ export class RunManager implements RunBinding {
     });
     return this.event(runId, {
       type: "reconciled",
-      actor: this.actorFor(runId),
+      actor,
       summary,
       ...(cleared.length ? { data: { operations: cleared.map((c) => c.operationId) } } : {}),
       status: rec.reconcileRequired ? "partial" : "reconciled",
