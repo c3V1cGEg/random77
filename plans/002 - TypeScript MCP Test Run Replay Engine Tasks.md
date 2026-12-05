@@ -107,7 +107,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
   Done when: tests cover equivalent and non-equivalent cases; no regression is claimed for non-equivalent ones.
 - [x] **T23** Replay report: source and new run, scenario revision, environment, actual steps, expected versus observed, generated data, locators, checkpoints, cleanup. Built from recorded events without rerunning.
   Done when: report tests pass; source artifacts are unchanged.
-- [ ] **T24** Security for replay: refuses prohibited URLs, unauthorized roles, invalid operations, unsafe paths and secrets in scenario files; scenario text and notes are data, never code. Extend `docs/security.md`.
+- [x] **T24** Security for replay: refuses prohibited URLs, unauthorized roles, invalid operations, unsafe paths and secrets in scenario files; scenario text and notes are data, never code. Extend `docs/security.md`.
   Done when: a security test suite like `security-e2e.test.ts` passes for replay.
 - [ ] **T25** Documentation and acceptance: `docs/replay.md` (recording guidance, scenario format, running a replay, limits), an acceptance checklist for §12 with evidence, and a real-client run: Claude Code records the approval workflow, a scenario is created and approved, and it is replayed without an LLM.
   Done when: documents committed; the checklist lists anything not met.

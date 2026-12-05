@@ -20,10 +20,31 @@ Review of the security requirements of the plan (§8) against the implementation
 
 ## Findings of this review
 
-Both are fixed and covered by tests:
+All are fixed and covered by tests:
 
 1. **Case notes and the run outcome were saved without redaction.** Event text was redacted, but the note of a `case_result` and the outcome given to `test_run_finish` were stored in `run.json` as written, and from there reached the API and the report. Both now go through `redact()`.
 2. **Input was possible on pages outside the allowed domains.** Only the URL given to `browser_open` and `browser_navigate` was checked. After a redirect or a link to another domain, clicks and typing worked there. State-changing tools now check the page's current URL.
+3. **Replay: revision and approval notes were stored without redaction.** They now go through `redact()`.
+4. **Replay: the preflight checked only the environment origins.** A navigation to another domain was refused only when the replay reached that step, after earlier steps had run. The preflight now checks literal and parameter navigation targets too.
+
+## Replay
+
+Replay runs scenario files without an agent. They are checked as untrusted input, at three points:
+- when the file is saved;
+- in the preflight, before the replay's run exists;
+- by the same MCP tool code an agent's call goes through.
+
+The end-to-end checks are in `tests/integration/replay-security-e2e.test.ts`.
+
+| Requirement | How it is enforced | Tests |
+|---|---|---|
+| Scenario files | Strict schema: unknown operations (`UNKNOWN_OP`) and extra fields (`SCHEMA`) are refused, so there is no place for a script or command. Revisions that fail are never written. Each revision file is written once, and its sha256 is checked on every read: a revision changed on disk cannot be replayed, approved or compared. | `unit/scenarioValidator`, `unit/scenarioRepository`, `replay-security-e2e` |
+| Prohibited URLs | Only `http` and `https` (`UNSAFE_URL`). A URL is a literal, a parameter, or starts with a literal scheme. The preflight refuses a replay whose environment origins or known navigation targets are outside `policy.allowedDomains`. Known targets are literals, parameter values and literal prefixes that fix the host. A target known only at run time (built from a captured value) is refused by `browser_navigate`, and the step is blocked. Production rules are the same as for agents. | `replay-preflight`, `replay-security-e2e` |
+| Roles and profiles | Each role is mapped to a configured profile, one profile per role, never a path. Profile IDs follow the session ID pattern. A step for an undeclared role is a gap (`UNKNOWN_ROLE`), and a revision with gaps cannot be approved. Only approved revisions are replayed. | `replay-preflight`, `replay-security-e2e` |
+| Operations | A replay calls tools only through `ToolInvoker`, which offers the replay tool list: navigation, input, waits, assertions, captures, screenshots, dialogs and snapshots. It has no upload, script, cookie, storage, run or scenario tool. | `replay-security-e2e` |
+| Paths | Scenario and suite IDs are generated IDs, and revision numbers are integers. Folders are resolved with `confinePath`. Screenshot names are plain file names. Scenario routes refuse traversal. | `unit/scenarioRepository`, `replay-security-e2e` |
+| Secrets | Literal values, notes, titles, target texts and parameter defaults that look like credentials are refused (`LITERAL_SECRET`). Use `{ "secret": NAME }`, read at run time only from environment variables listed in `replay.secretEnv`, of at least the minimum length. The preflight refuses unknown or unset secrets. Secret values are registered for redaction and are never written to events, run files, reports, the API or scenario files. Notes of revisions, approvals and checkpoints are redacted before they are stored. Generated data is redacted in the UI and in reports. | `replay-data`, `replay-security-e2e` |
+| Text is data | Scenario titles, step notes, checkpoint instructions and human notes are stored and returned as text. They are never evaluated, interpolated or given to a shell: values are typed literally, and only `{param}`, `{var}`, `{generate}` and `{secret}` objects are resolved. The UI renders them as text, and reports escape `<` and `>`. | `replay-security-e2e`, `ui/replay` |
 
 ## Limits
 

@@ -11,7 +11,7 @@ import {
   type ScenarioRevisionMeta,
 } from "../../shared/scenario.js";
 import { writeFileAtomic } from "../runs/store.js";
-import { confinePath } from "../security/index.js";
+import { confinePath, redact } from "../security/index.js";
 import { BLOCKING_ISSUES, validateScenario, type ScenarioIssue } from "./validator.js";
 
 export const SCENARIO_DIR = "scenarios";
@@ -212,7 +212,7 @@ export class ScenarioRepository {
     const { meta, revision: rev } = this.read(scenarioId, revision);
     if (rev.gaps.length) throw new ScenarioRepoError(`revision ${revision} has ${rev.gaps.length} open gap(s); resolve them in a new revision`, "NOT_APPROVABLE");
     if (rev.state === "approved") return rev;
-    const approved: ScenarioRevisionMeta = { ...rev, state: "approved", approvedAt: now.toISOString(), approvedBy };
+    const approved: ScenarioRevisionMeta = { ...rev, state: "approved", approvedAt: now.toISOString(), approvedBy: redact(approvedBy).slice(0, 100) };
     this.saveMeta({ ...meta, revisions: meta.revisions.map((r) => (r.revision === revision ? approved : r)) });
     return approved;
   }
@@ -250,7 +250,7 @@ export class ScenarioRepository {
   }
 
   private revMeta(n: number, at: string, input: SaveInput, text: string, gaps: ScenarioGap[]): ScenarioRevisionMeta {
-    return { revision: n, state: "draft", createdAt: at, createdBy: input.createdBy.slice(0, 100), sha256: sha256(text), gaps, ...(input.note ? { note: input.note.slice(0, 1000) } : {}) };
+    return { revision: n, state: "draft", createdAt: at, createdBy: redact(input.createdBy).slice(0, 100), sha256: sha256(text), gaps, ...(input.note ? { note: redact(input.note).slice(0, 1000) } : {}) };
   }
 
   private dir(suiteId: string, scenarioId: string, create = false): string {

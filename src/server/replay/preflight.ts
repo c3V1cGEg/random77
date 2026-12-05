@@ -1,7 +1,7 @@
 import { PREFLIGHT_CHECKS, type PreflightCheck, type PreflightCheckId, type PreflightResult } from "../../shared/preflight.js";
 import type { Scenario, Step } from "../../shared/scenario.js";
 import type { App } from "../app.js";
-import { isProductionUrl, isUrlAllowed, MIN_SECRET_LENGTH } from "../security/index.js";
+import { isProductionUrl, isUrlAllowed, MIN_SECRET_LENGTH, safeUrlForLog } from "../security/index.js";
 import { ScenarioRepoError } from "./repository.js";
 import { validateScenario } from "./validator.js";
 
@@ -107,7 +107,18 @@ export function preflight(app: App, input: PreflightInput): PreflightResult {
   result.environment.origins = scenario.environment.origins;
   const blocked = scenario.environment.origins.filter((o) => !isUrlAllowed(o, policy.allowedDomains));
   if (blocked.length) set("environment", "fail", `not allowed by policy.allowedDomains: ${blocked.join(", ")}`);
-  else set("environment", "pass", `${scenario.environment.origins.length} allowed origin(s)`);
+  // Navigation targets known before the run (literals, parameters, literal prefixes) must be allowed
+  // too; the tool refuses the others at run time.
+  for (const st of steps) {
+    if (st.op !== "navigate") continue;
+    const v = st.url;
+    const first = "concat" in v ? v.concat[0] : undefined;
+    // A concatenation fixes the host only when its literal head already ends the authority.
+    const prefix = first && "literal" in first ? /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+[/?#]/i.exec(first.literal)?.[0] : undefined;
+    const head = "literal" in v ? v.literal : "param" in v ? (input.params?.[v.param] ?? scenario.params.find((p) => p.name === v.param)?.default) : prefix;
+    if (head !== undefined && !isUrlAllowed(head, policy.allowedDomains)) set("environment", "fail", `step ${st.id} navigates to a URL not allowed by policy.allowedDomains: ${safeUrlForLog(head)}`);
+  }
+  set("environment", "pass", `${scenario.environment.origins.length} allowed origin(s)`);
   result.environment.production = scenario.environment.origins.filter((o) => isProductionUrl(o, policy.productionDomains));
   if (!result.environment.production.length) set("production", "pass", "no production origins");
   else if (result.mutatingSteps === 0) set("production", "warn", `production origin(s) ${result.environment.production.join(", ")}; the scenario only reads`);
