@@ -69,6 +69,7 @@ Press Ctrl+C, or send SIGTERM. Shutdown rejects new work and lets in-flight oper
 - `docs/execution-workflow.md` — from task to report: plan approval, human controls, results, reconnecting.
 - `docs/example-prompts.md` — example testing prompts.
 - `docs/skill-installation.md` — how the agent installs and updates the browser-testing skill.
+- `docs/knowledge-base.md` — the team's knowledge base: setup with your own repository, workflow, limits.
 
 ## Reference
 

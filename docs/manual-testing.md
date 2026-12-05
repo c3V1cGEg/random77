@@ -57,4 +57,16 @@ Change a target in a new revision (for example the button name), approve it and 
 
 After a session, run `node examples/e2e/transcript-stats.mjs ~/.claude/projects/<project>/<session>.jsonl` and compare with `docs/token-efficiency.md`.
 
+## 6. Knowledge base
+
+Use a test repository on your Git host, not the team's repository. Give it one commit on `main` and clone it to `/tmp/bt-knowledge`. Add `"knowledge": { "repoPath": "/tmp/bt-knowledge", "application": "demo-orders" }` to the configuration and restart the server.
+
+1. Open the Knowledge page. Check the state `empty`, the path and the approved revision.
+2. Run the one-user scenario. On the run page, select "Include in knowledge extraction". Check that nothing starts.
+3. In the clone, run `git checkout -b knowledge/first-rules`.
+4. Ask Claude Code: "Run knowledge extraction on the selected runs. Focus: order quantity." Check that the agent asks before the bootstrap and before it writes, and that it does not turn the planted defect into a rule.
+5. Edit `README.md` in the clone yourself before you agree. Check that the agent reads it first and keeps your edit.
+6. On the Knowledge page, check the changed rules, the uncommitted files and the pull request draft. Check that no run ID, local path or screenshot is in `git diff`.
+7. Commit, push, open the pull request and merge it. Start a new task. Check that `knowledge_status` shows the new revision and that the agent finds the new rule.
+
 Record what you ran (Claude Code version, platform, browser) and the result in `docs/acceptance.md`.

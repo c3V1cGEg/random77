@@ -85,7 +85,18 @@ The human signs in once per profile; the profile keeps the sign-in between runs.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `toolsets` | `[]` | Optional tool groups that every agent sees from the start: `replay`, `diagnostics`, `input`, `windows`, `skill`, or `"all"`. With the default, an agent sees only the core tools and enables a group with `tools_enable` when it needs it. Use `"all"` for a client that does not reload its tool list on `notifications/tools/list_changed`. |
+| `toolsets` | `[]` | Optional tool groups that every agent sees from the start: `replay`, `diagnostics`, `input`, `windows`, `skill`, `knowledge`, or `"all"`. With the default, an agent sees only the core tools and enables a group with `tools_enable` when it needs it. Use `"all"` for a client that does not reload its tool list on `notifications/tools/list_changed`. |
+
+## `knowledge`
+
+The user's clone of the team's knowledge repository (`docs/knowledge-base.md`). Without `repoPath`, the knowledge features report `unavailable`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `repoPath` | none | Path of the clone. A relative path resolves against the configuration file's folder. The server never creates, clones or initializes it. |
+| `remote` | `origin` | The remote that holds the approved knowledge. |
+| `defaultBranch` | detected | The protected default branch. Without a value, the server reads `<remote>/HEAD`, then uses `main`. |
+| `application` | none | The application ID: the folder under `applications/`. Without it, the agent gives the application to each search. |
 
 ## `snapshot`
 
