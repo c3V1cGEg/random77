@@ -105,6 +105,11 @@ export type ScenarioOp = (typeof SCENARIO_OPS)[number];
 
 export const CHECKS = ["visible", "hidden", "enabled", "disabled", "checked", "unchecked", "text", "exactText", "value", "count", "url", "title"] as const;
 
+/** A check of the page state after a checkpoint, like an assert step. */
+export const PostconditionSchema = z
+  .object({ check: z.enum(CHECKS), target: ScenarioTargetSchema.optional(), expected: z.union([ValueSchema, z.number()]).optional() })
+  .strict();
+
 const stepBase = {
   id: StepIdSchema,
   /** Role whose session the step runs in; defaults to the case's (or scenario's) first role. */
@@ -136,7 +141,16 @@ export const StepSchema = z.discriminatedUnion("op", [
   }),
   step("switch_session", {}),
   step("screenshot", { name: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/, "expected a plain file name without path") }),
-  step("checkpoint", { instruction: Text(500), expectedState: Text(500) }),
+  /**
+   * A manual step: the replay waits with the browsers open until a human did it and confirmed. Then
+   * the postconditions are checked, and the human supplies the values of `provides`.
+   */
+  step("checkpoint", {
+    instruction: Text(500),
+    expectedState: Text(500),
+    postconditions: z.array(PostconditionSchema).max(10).optional(),
+    provides: z.array(NameSchema).max(10).optional(),
+  }),
   /** Answers the JavaScript dialog the previous step opened. */
   step("dialog", {
     action: z.enum(["accept", "dismiss"]),

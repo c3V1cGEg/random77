@@ -90,7 +90,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
 
 - [x] **T16** Multi-session replay: sessions opened per role mapping, steps routed to their session, variables shared explicitly. The requester creates a record, the approver finds it by the captured ID, the requester checks its status.
   Done when: an integration test with the approval fixture passes; events are attributed to the right session.
-- [ ] **T17** `CheckpointManager`: the replay stops at each checkpoint with its original instructions, keeps the browsers open, and continues only after the human confirms with a note. Before continuing: refs invalidated, fresh snapshot, role and postconditions checked, new variables captured; the intervention is recorded in the new run.
+- [x] **T17** `CheckpointManager`: the replay stops at each checkpoint with its original instructions, keeps the browsers open, and continues only after the human confirms with a note. Before continuing: refs invalidated, fresh snapshot, role and postconditions checked, new variables captured; the intervention is recorded in the new run.
   Done when: tests cover a checkpoint passed, a failed postcondition, and a new variable supplied at a checkpoint.
 - [ ] **T18** Run control during replay: Pause, Step and Stop with queued and in-flight operations, reusing the gate; waiting for the human happens outside the browser queue.
   Done when: race tests like `run-control-races.test.ts` pass for a replay.

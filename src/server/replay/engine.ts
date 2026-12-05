@@ -11,6 +11,8 @@ import { LocatorResolver, type ResolveDiagnostics } from "./locator.js";
 import { ToolInvoker, type ReplayTool } from "./invoker.js";
 import { DataError, TestDataProvider } from "./data.js";
 import { preflight } from "./preflight.js";
+import { CheckpointManager, type CheckpointConfirmation } from "./checkpoint.js";
+import { isCaptureType } from "../mcp/tools/capture.js";
 import { CLEANUP_MUTATING, ownedVars } from "./validator.js";
 import type { PreflightCheckId, PreflightResult } from "../../shared/preflight.js";
 
@@ -77,6 +79,8 @@ const ELEMENT_ACTIONS = new Set<Step["op"]>(["click", "fill", "select", "press",
 export class ReplayEngine {
   private readonly resolver = new LocatorResolver();
   private readonly running = new Map<string, AbortController>();
+  /** Checkpoints replays are waiting at for a human. */
+  readonly checkpoints = new CheckpointManager();
 
   constructor(private readonly app: App) {}
 
@@ -119,6 +123,11 @@ export class ReplayEngine {
       .catch((e: unknown) => this.abortRun(runId, `replay engine error: ${(e as Error).message}`))
       .finally(() => this.running.delete(runId));
     return { runId, done };
+  }
+
+  /** Continues a replay waiting at a checkpoint; refused when the confirmation is incomplete or invalid. */
+  confirmCheckpoint(runId: string, c: CheckpointConfirmation, stepId?: string): { stepId: string } {
+    return { stepId: this.checkpoints.confirm(runId, c, stepId) };
   }
 
   /** Cancels waits of running replays (application shutdown). */
@@ -318,6 +327,128 @@ export class ReplayEngine {
     }
   }
 
+  /**
+   * A manual step. The replay records the original instruction and waits, outside the browser queue
+   * and with the browsers open, until a human confirms with a note (bounded by humanWaitMs; Stop
+   * ends it). Then: the role's session must still be open with its profile, a fresh snapshot
+   * replaces refs taken before, the postconditions are checked and the values the human supplied
+   * become variables. Everything is recorded in the new run.
+   */
+  private async checkpoint(ctx: RunCtx, step: Extract<Step, { op: "checkpoint" }>): Promise<StepOutcome> {
+    const { runs, config } = this.app;
+    const role = ctx.role;
+    const provides = step.provides ?? [];
+    const decls = new Map(ctx.scenario.variables.map((v) => [v.name, v]));
+    const waitMs = config.timeouts.humanWaitMs;
+    const since = new Date();
+    const record = (status: string, summary: string, extra: Partial<NewRunEvent> = {}) =>
+      runs.event(ctx.runId, { type: "checkpoint", actor: "replay", status, stepId: step.id, sessionId: role, summary: truncate(summary, 500), ...extra });
+    runs.store.update(ctx.runId, (r) => {
+      if (r.replay)
+        r.replay.checkpoint = {
+          caseId: ctx.caseId ?? "cleanup",
+          stepId: step.id,
+          role,
+          instruction: step.instruction,
+          expectedState: step.expectedState,
+          provides,
+          since: since.toISOString(),
+          until: new Date(since.getTime() + waitMs).toISOString(),
+        };
+    });
+    record("waiting", `waiting for the human (${role}): ${step.instruction}`, {
+      expected: step.expectedState,
+      data: { checkpoint: { instruction: step.instruction, expectedState: step.expectedState, sessionId: role, provides } },
+    });
+
+    const check = (c: CheckpointConfirmation): string | undefined => {
+      const vars = c.variables ?? {};
+      const extra = Object.keys(vars).filter((n) => !provides.includes(n));
+      if (extra.length) return `this checkpoint does not take ${extra.join(", ")}${provides.length ? `; it takes ${provides.join(", ")}` : ""}`;
+      const missing = provides.filter((n) => typeof vars[n] !== "string" || !vars[n]);
+      if (missing.length) return `give a value for ${missing.join(", ")}`;
+      for (const n of provides) {
+        const v = vars[n]!;
+        const type = decls.get(n)!.type;
+        if (v.length > 500 || !isCaptureType(type, v)) return `${n} is not a valid ${type}`;
+        if (redact(v) !== v) return `${n} looks like a credential; credentials are never stored as variables`;
+      }
+      return undefined;
+    };
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), waitMs);
+    const onAbort = () => ac.abort();
+    ctx.signal.addEventListener("abort", onAbort, { once: true });
+    const gate = runs.gate(ctx.runId);
+    void gate.waitFor((g) => g.control === "STOPPED", waitMs, ac.signal).then((stop) => stop && ac.abort());
+    let c: CheckpointConfirmation | undefined;
+    try {
+      c = await this.checkpoints.wait(ctx.runId, step.id, check, ac.signal);
+    } finally {
+      clearTimeout(timer);
+      ctx.signal.removeEventListener("abort", onAbort);
+      ac.abort();
+      runs.store.update(ctx.runId, (r) => {
+        if (r.replay) delete r.replay.checkpoint;
+      });
+    }
+    if (!c) {
+      if (ctx.signal.aborted || gate.state === "STOPPED") {
+        record("stopped", `checkpoint ${step.id} ended: the run was stopped`);
+        return { kind: "stopped" };
+      }
+      const note = `checkpoint ${step.id} was not confirmed within ${Math.round(waitMs / 1000)} s`;
+      record("timeout", note);
+      ctx.halt = note;
+      return { kind: "blocked", note, diagnosed: true };
+    }
+    runs.event(ctx.runId, {
+      type: "intervention",
+      actor: "human",
+      status: "confirmed",
+      stepId: step.id,
+      sessionId: role,
+      summary: truncate(`checkpoint ${step.id}: ${redact(c.note)}`, 500),
+      data: { checkpoint: step.id, note: redact(c.note).slice(0, 1000), ...(c.by ? { by: c.by.slice(0, 100) } : {}), ...(provides.length ? { variables: c.variables } : {}) },
+    });
+
+    // The human may have changed anything: check the role's session, then take a fresh snapshot,
+    // which replaces the refs of the page.
+    const profile = ctx.scenario.roles.find((r) => r.id === role)?.profileId;
+    const session = runs.store.get(ctx.runId).sessions.find((x) => x.sessionId === role);
+    if (!session || session.profileId !== profile) {
+      const note = `after checkpoint ${step.id} the session of role ${role} is not open with profile ${profile}`;
+      record("failed", note);
+      return { kind: "blocked", note };
+    }
+    const snap = await this.call(ctx, "browser_snapshot", { sessionId: role, maxChars: 2000 });
+    if (snap === "stopped") return { kind: "stopped" };
+    if (snap.status !== "OK") {
+      const note = `after checkpoint ${step.id} the ${role} session could not be inspected: ${snap.error ?? snap.status}`;
+      record("failed", note);
+      return { kind: "blocked", note };
+    }
+    for (const [i, p] of (step.postconditions ?? []).entries()) {
+      const assert = { op: "assert", id: step.id, ...(step.role ? { role: step.role } : {}), check: p.check, ...(p.target ? { target: p.target } : {}), ...(p.expected !== undefined ? { expected: p.expected } : {}) } as Step;
+      const out = await this.step(ctx, assert);
+      if (out.kind === "stopped") return out;
+      if (out.kind !== "ok") {
+        const note = `checkpoint ${step.id}: postcondition ${i + 1} (${p.check}) does not hold after the manual step: ${out.note}`;
+        record("failed", note);
+        return { kind: "blocked", note };
+      }
+    }
+    for (const n of provides) {
+      const why = ctx.vars.set(n, c.variables![n]!, this.site(ctx));
+      if (why) {
+        record("failed", `checkpoint ${step.id}: ${n} was refused: ${why}`);
+        return { kind: "blocked", note: `variable ${n} supplied at checkpoint ${step.id} was refused: ${why}` };
+      }
+    }
+    record("passed", `checkpoint ${step.id} confirmed${step.postconditions?.length ? `; ${step.postconditions.length} postcondition(s) hold` : ""}${provides.length ? `; supplied ${provides.join(", ")}` : ""}`);
+    return { kind: "ok" };
+  }
+
   /** Records what the page showed when a step failed or was blocked: URL, title and a screenshot. */
   private async diagnose(ctx: RunCtx, step: Step, session: string, kind: string, note: string): Promise<void> {
     const { runs, config } = this.app;
@@ -426,7 +557,7 @@ export class ReplayEngine {
         return this.outcome(ctx, r);
       }
       case "checkpoint":
-        return { kind: "blocked", note: `manual checkpoint "${truncate(step.instruction, 200)}" is not supported by this replay engine version` };
+        return this.checkpoint(ctx, step);
     }
   }
 

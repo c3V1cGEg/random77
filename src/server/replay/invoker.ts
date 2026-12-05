@@ -18,6 +18,7 @@ export const REPLAY_TOOLS = [
   "browser_switch",
   "browser_screenshot",
   "browser_handle_dialog",
+  "browser_snapshot",
 ] as const;
 export type ReplayTool = (typeof REPLAY_TOOLS)[number];
 

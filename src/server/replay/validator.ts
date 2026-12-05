@@ -214,6 +214,18 @@ export function validateScenario(raw: unknown): ValidationResult {
       case "checkpoint":
         secretText(`${path}.instruction`, s.instruction);
         secretText(`${path}.expectedState`, s.expectedState);
+        (s.postconditions ?? []).forEach((p, i) => {
+          const pp = `${path}.postconditions.${i}`;
+          if (!PAGE_CHECKS.has(p.check) && !p.target) add(`${pp}.target`, "MISSING_FIELD", `check ${p.check} needs a target`);
+          if (p.target) checkTarget(`${pp}.target`, p.target, s.confirmed);
+          if (NEEDS_EXPECTED.has(p.check) && p.expected === undefined) add(`${pp}.expected`, "MISSING_FIELD", `check ${p.check} needs expected`);
+          if (p.expected !== undefined && typeof p.expected !== "number") checkValue(`${pp}.expected`, p.expected);
+        });
+        // Values the human supplies count as captured by the checkpoint's role.
+        (s.provides ?? []).forEach((name, i) => {
+          if (!declaredVars.has(name)) add(`${path}.provides.${i}`, "UNDECLARED_VAR", `variable ${name} is not declared`);
+          captured.set(name, role);
+        });
         break;
       case "dialog":
         if (s.promptText) {

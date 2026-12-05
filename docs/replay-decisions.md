@@ -52,7 +52,7 @@ Plan 002 §7 lists its own states. They map onto the Phase 1 run model, with one
 |---|---|
 | CREATED, VALIDATING, READY | Preflight, before the run exists. The run is created only when preflight passes and the human confirms. |
 | RUNNING, PAUSE_REQUESTED, PAUSED, STOPPED, REPLAN_REQUIRED | `control`, unchanged. |
-| WAITING_FOR_MANUAL_CHECKPOINT | `control: PAUSED` plus `replay.checkpoint` on the run record: the checkpoint waiting for the human. |
+| WAITING_FOR_MANUAL_CHECKPOINT | `replay.checkpoint` on the run record: the checkpoint waiting for the human, with its deadline. The gate stays as it is; Stop ends the wait. |
 | COMPLETED, FAILED | `lifecycle: completed`; the case results say whether anything failed. An engine error that ends the replay sets the outcome and marks the remaining cases `NOT_RUN`. |
 
 **Preflight.** One read-only check produces the result that MCP (`scenario_preflight`), the HTTP API (`POST /api/scenarios/:id/preflight`) and the UI all use. `ReplayEngine.start` runs the same check and refuses to start if any check fails.
@@ -72,6 +72,15 @@ Plan 002 §7 lists its own states. They map onto the Phase 1 run model, with one
 The result also lists the source run, origins, the role-to-profile mapping, parameter values, generated values and secret names (never their values), checkpoints, the cleanup policy and the number of steps that change data.
 
 **Cleanup and collisions.** A variable marked `owned` identifies data the scenario creates (e.g. the new order's ID). A cleanup step that clicks, fills, selects or presses must target owned data: either its target has `within.hasText` of an owned variable, or the role's last cleanup navigation went to a URL containing one. Otherwise the validator records a `CLEANUP_NOT_OWNED` gap, which blocks approval. At replay, cleanup runs after the cases, and each step is recorded as a `cleanup` event (`done`, `skipped`, `failed` or `uncertain`) with the owned values it touched. A step whose owned variable was not captured in this run is skipped, so data from earlier runs or other people is never removed. Cleanup does not run after an early end. A failed step ends a `required` cleanup and is skipped under `best_effort`. An operation with an unknown outcome ends any cleanup and is never retried. Fresh generated values never repeat a value that an earlier replay of the same scenario recorded. A collision is regenerated up to 20 times before the step is blocked (`NOT_UNIQUE`). A deliberate reproduction with a seed reuses the recorded values.
+
+**Checkpoints.** A `checkpoint` step has an `instruction` and an `expectedState`. It can also have `postconditions` (checks like `assert`) and `provides` (declared variables the human supplies). The replay records the original instruction as a `checkpoint` event (`waiting`), sets `replay.checkpoint`, and waits with the browsers open. The wait happens outside the browser queue and is bounded by `timeouts.humanWaitMs`. A confirmation needs a note. It is refused immediately, and the replay keeps waiting, when the note is missing or the supplied values are missing, undeclared, of the wrong type or look like credentials. A confirmation is recorded as an `intervention` by the human, with the note and the supplied values. Before the next step:
+
+- the role's session must still be open with its profile;
+- a fresh snapshot replaces the refs taken before;
+- every postcondition must hold, or the case is BLOCKED;
+- the supplied values become variables of the checkpoint's role.
+
+A timeout ends the replay, and Stop ends the wait.
 
 The run record gets an optional `replay` object: source run, scenario ID and revision, parameters (non-secret), the position of the next step, and the pending checkpoint. The plan of a replay run is generated from the scenario and approved by the scenario's approval, so `PLAN_NOT_APPROVED` does not apply.
 

@@ -70,6 +70,20 @@ export const ReplayInfoSchema = z
     params: z.record(z.string(), z.string().max(500)).default({}),
     /** Next step to execute. */
     position: z.object({ caseId: z.string(), stepId: z.string() }).strict().optional(),
+    /** The checkpoint the replay is waiting at for a human. */
+    checkpoint: z
+      .object({
+        caseId: z.string(),
+        stepId: z.string(),
+        role: z.string(),
+        instruction: z.string().max(500),
+        expectedState: z.string().max(500),
+        provides: z.array(z.string()).default([]),
+        since: z.string(),
+        until: z.string(),
+      })
+      .strict()
+      .optional(),
     /** Test data of the replay: what reproduces its generated values, and the values it generated. */
     data: ReplayDataSchema.optional(),
   })
