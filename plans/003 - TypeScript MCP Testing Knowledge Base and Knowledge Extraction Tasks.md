@@ -63,7 +63,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 - [x] **T02** The `knowledge` configuration section and a status check: `unavailable` (no path or no folder), `not-a-clone`, `no-default-branch` (the remote has no initial commit), `empty` (initialized, zero rules), `ready`, `fetch-failed`; `invalid` comes with the validator (T06). Print the knowledge path and status at startup.
   Done when: unit tests cover each status with fake repositories.
-- [ ] **T03** The rule schema in `src/shared/knowledge.ts`: frontmatter (`id`, `title`, `application`, `kind`, `scope`, `tags`, `related` with `relates_to | depends_on | refines | exception_to`), a parser for Markdown with YAML frontmatter, and the glossary entry format (preferred term, definition, aliases, scope).
+- [x] **T03** The rule schema in `src/shared/knowledge.ts`: frontmatter (`id`, `title`, `application`, `kind`, `scope`, `tags`, `related` with `relates_to | depends_on | refines | exception_to`), a parser for Markdown with YAML frontmatter, and the glossary entry format (preferred term, definition, aliases, scope).
   Done when: unit tests cover valid documents and each rejection.
 - [ ] **T04** Bootstrap templates in `resources/knowledge-bootstrap/`: `README.md`, `CONTRIBUTING.md` (the writing protocol of §5 and the PR workflow of §8), an empty `glossary.md`, `schemas/`, and `tooling/` with the validation entry point. Zero application rules. Examples are marked as illustrative and kept outside `applications/`.
   Done when: the templates pass their own validation (T06).
