@@ -17,6 +17,7 @@ import { ReplayRepairs } from "./replay/repairs.js";
 import { ReplayEngine } from "./replay/engine.js";
 import type { PendingDialog, ToolResult } from "../shared/tools.js";
 import { truncate } from "./security/index.js";
+import { KnowledgeService } from "./knowledge/service.js";
 
 export const APP_VERSION = "0.1.0";
 
@@ -51,6 +52,7 @@ export class App {
   readonly repairs: ReplayRepairs;
   readonly evidence: EvidenceRegistry;
   readonly dialogs: DialogManager;
+  readonly knowledge: KnowledgeService;
   /** Final results of dialog-suspended operations, keyed by operation ID. */
   readonly suspendedOps = new Map<string, Promise<ToolResult>>();
   readonly refs = new RefRegistry();
@@ -92,6 +94,7 @@ export class App {
     this.repairs = new ReplayRepairs(this.runs, this.scenarios);
     this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
     this.dialogs = new DialogManager(this.log);
+    this.knowledge = new KnowledgeService(this.config.knowledge, this.config.dataDir, this.log);
     this.pageHooks.push((session, tracked) => this.dialogs.attach(session.sessionId, tracked.pageId, tracked.page));
     // Dialogs nobody's operation triggered, and dialogs the human closed in Chrome, go on the timeline
     // of the runs using that session (triggered ones are recorded by the operation itself).

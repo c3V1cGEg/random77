@@ -23,6 +23,7 @@ export const TOOLSETS = {
   input: { tools: ["browser_hover", "browser_scroll", "browser_upload_file"], purpose: "hover, scroll, file upload" },
   windows: { tools: ["browser_switch", "browser_focus"], purpose: "mark the active session, raise its window for the human" },
   skill: { tools: ["get_testing_skill"], purpose: "install or update the browser-testing skill, when the human asks" },
+  knowledge: { tools: ["knowledge_status", "knowledge_search", "knowledge_read"], purpose: "approved business rules and UI standards, before planning" },
 } as const satisfies Record<string, { tools: readonly string[]; purpose: string }>;
 
 export type ToolsetName = keyof typeof TOOLSETS;

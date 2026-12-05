@@ -83,7 +83,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## M3 — Retrieval and test planning (§10, §11, §14.3)
 
-- [ ] **T10** MCP tools in the optional `knowledge` toolset: status (with approved revision), search (by ID, term, scope, tags, kind), and read (a rule with its references, bounded depth, cycle detection). An empty knowledge base returns an explicit zero-rule result.
+- [x] **T10** MCP tools in the optional `knowledge` toolset: status (with approved revision), search (by ID, term, scope, tags, kind), and read (a rule with its references, bounded depth, cycle detection). An empty knowledge base returns an explicit zero-rule result.
   Done when: integration tests cover search, read with cycles, and the empty and unavailable states; the toolset budget test passes.
 - [ ] **T11** Rule links in runs: optional `rules: [ids]` on plan cases, assertions and defects; the knowledge revision in the run record; the UI shows the IDs. Old runs stay valid.
   Done when: tests show the fields are stored, shown and optional.

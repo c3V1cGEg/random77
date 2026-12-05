@@ -1,0 +1,117 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { ApplicationIdSchema, RuleIdSchema, RuleKindSchema, ScopeSchema, TagSchema } from "../../../shared/knowledge.js";
+import type { ToolResult } from "../../../shared/tools.js";
+import type { Snapshot } from "../../knowledge/service.js";
+import { defineTool, type ToolDeps } from "./runtime.js";
+
+/** What the agent does in each state (plan §10). */
+const NOTES: Record<string, string> = {
+  unavailable: "No knowledge repository is configured or found. Plan from the task only and say that knowledge was not available.",
+  "not-a-clone": "The configured folder is not a usable clone. Plan from the task only and tell the human.",
+  "no-default-branch": "The knowledge repository has no approved baseline yet. Plan from the task only.",
+  "fetch-failed": "The approved knowledge could not be updated; results are from the last fetched revision. Say so in the report.",
+  invalid: "The approved revision has validation errors; results may be incomplete. Say so in the report.",
+  empty: "The knowledge base has zero approved rules. Plan from the task only; do not report deviations from rules that do not exist.",
+};
+
+function head(s: Snapshot): Record<string, unknown> {
+  const st = s.status;
+  return {
+    state: st.state,
+    ...(st.revision ? { revision: st.revision.slice(0, 12) } : {}),
+    ...(st.ruleFiles !== undefined ? { rules: st.ruleFiles } : {}),
+    ...(NOTES[st.state] ? { note: NOTES[st.state] } : {}),
+  };
+}
+
+/** knowledge_status, knowledge_search, knowledge_read (docs/knowledge-decisions.md KD10). Read-only. */
+export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void {
+  const k = () => deps.app.knowledge;
+
+  defineTool(
+    server,
+    "knowledge_status",
+    "Knowledge base state (ready, empty, unavailable, ...), approved revision and rule count. Fetches the approved branch first (at most once a minute).",
+    {},
+    async (): Promise<ToolResult> => {
+      const s = await k().load({ fetch: true, fresh: true });
+      const st = s.status;
+      return {
+        status: "OK",
+        ...head(s),
+        ...(st.reason ? { detail: st.reason } : {}),
+        ...(st.location ? { approved: st.location.approvedRef } : {}),
+        ...(st.branch ? { branch: st.branch } : {}),
+        ...(k().application ? { application: k().application } : {}),
+        ...(s.validation && !s.validation.ok ? { errors: s.validation.errors.slice(0, 5).map((e) => `${e.file ?? ""}${e.line ? `:${e.line}` : ""} ${e.code}: ${e.message}`) } : {}),
+      };
+    },
+  );
+
+  defineTool(
+    server,
+    "knowledge_search",
+    "Search approved rules by words, ID, ID prefix, scope, tags or kind. Default application: the configured one. Returns IDs, titles and summaries, plus matching glossary terms; read a rule with knowledge_read.",
+    {
+      query: z.string().max(200).optional().describe("words from the task: features, components, terms"),
+      id: RuleIdSchema.optional(),
+      prefix: z.string().max(64).regex(/^[A-Z][A-Z0-9.-]*$/).optional().describe("ID prefix, e.g. BR-008 or UX-TABLE"),
+      application: ApplicationIdSchema.optional(),
+      scope: ScopeSchema.optional(),
+      tags: z.array(TagSchema).max(10).optional(),
+      kind: RuleKindSchema.optional(),
+      limit: z.number().int().min(1).max(50).default(10),
+    },
+    async (a): Promise<ToolResult> => {
+      const s = await k().load();
+      const application = a.application ?? k().application;
+      const r = k().search(s, {
+        ...(a.query ? { query: a.query } : {}),
+        ...(a.id ? { id: a.id } : {}),
+        ...(a.prefix ? { prefix: a.prefix } : {}),
+        ...(application ? { application } : {}),
+        ...(a.scope ? { scope: a.scope } : {}),
+        ...(a.tags ? { tags: a.tags } : {}),
+        ...(a.kind ? { kind: a.kind } : {}),
+        limit: a.limit,
+      });
+      return { status: "OK", ...head(s), total: r.total, results: r.rules, ...(r.glossary.length ? { glossary: r.glossary } : {}) };
+    },
+  );
+
+  defineTool(
+    server,
+    "knowledge_read",
+    "Read one approved rule with the rules it links to and that link to it (depth 0-3, each rule once), or the glossary (glossary: true, optional term filter).",
+    {
+      id: RuleIdSchema.optional(),
+      depth: z.number().int().min(0).max(3).default(1),
+      glossary: z.boolean().optional(),
+      term: z.string().max(100).optional(),
+    },
+    async (a): Promise<ToolResult> => {
+      const s = await k().load();
+      if (a.glossary) {
+        const t = a.term?.toLowerCase();
+        const entries = (s.validation?.glossary ?? [])
+          .filter((g) => !t || [g.term, ...g.aliases].some((x) => x.toLowerCase().includes(t)))
+          .slice(0, 100)
+          .map((g) => ({ term: g.term, definition: g.definition, ...(g.aliases.length ? { aliases: g.aliases } : {}), scope: g.scope }));
+        return { status: "OK", ...head(s), entries };
+      }
+      if (!a.id) return { status: "ERROR", error: "give a rule id, or glossary: true" };
+      const r = k().read(s, a.id, a.depth);
+      if (!r.rule) {
+        const retired = s.validation?.retired.find((x) => x.id === a.id);
+        return {
+          status: "ERROR",
+          ...head(s),
+          error: retired ? `${a.id} is retired${retired.replacedBy ? `; read ${retired.replacedBy}` : ""}: ${retired.reason}` : `no approved rule has the ID ${a.id}`,
+        };
+      }
+      const { id, title, kind, scope, tags, path: file, body, related } = r.rule;
+      return { status: "OK", ...head(s), rule: { id, title, kind, scope, tags, path: file, related, body }, linked: r.linked, ...(r.truncated ? { truncated: true } : {}) };
+    },
+  );
+}

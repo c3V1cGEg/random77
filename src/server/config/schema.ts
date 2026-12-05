@@ -82,7 +82,7 @@ export const ConfigSchema = z
          * agent enables a group with tools_enable. Use "all" for a client that does not refresh its tool
          * list on notifications/tools/list_changed.
          */
-        toolsets: z.array(z.enum(["all", "replay", "diagnostics", "input", "windows", "skill"])).default([]),
+        toolsets: z.array(z.enum(["all", "replay", "diagnostics", "input", "windows", "skill", "knowledge"])).default([]),
       })
       .strict()
       .prefault({}),

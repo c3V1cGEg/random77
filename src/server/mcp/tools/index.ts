@@ -11,6 +11,7 @@ import { registerRunTools } from "./runs.js";
 import { registerSkillTools } from "./skill.js";
 import { registerScenarioTools } from "./scenarios.js";
 import { registerRepairTools } from "./repairs.js";
+import { registerKnowledgeTools } from "./knowledge.js";
 
 export type { ToolDeps } from "./runtime.js";
 
@@ -26,4 +27,5 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
   registerSkillTools(server, deps);
   registerScenarioTools(server, deps);
   registerRepairTools(server, deps);
+  registerKnowledgeTools(server, deps);
 }
