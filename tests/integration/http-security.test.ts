@@ -46,6 +46,16 @@ describe("embedded HTTP server security", () => {
     expect(r.headers["set-cookie"]).toBeUndefined();
   });
 
+  it.each(["/suites/s_1", "/runs/r_1", "/scenarios/sc_1", "/knowledge", "/knowledge/"])("serves the UI shell for the client route %s", async (p) => {
+    const r = await raw(srv.port, { path: p });
+    expect(r.status).toBe(200);
+    expect(r.body).toContain("ui");
+  });
+
+  it("does not serve the UI shell for unknown paths", async () => {
+    expect((await raw(srv.port, { path: "/knowledgebase" })).status).toBe(404);
+  });
+
   it.each([
     [{ host: "evil.example:80" }, 403],
     [{ host: "127.0.0.1:1" }, 403],

@@ -2,6 +2,7 @@ import express, { type Express, type Router } from "express";
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
+import { UI_ROUTE } from "../../shared/routes.js";
 import { loopbackGuard, requireJsonMutations } from "./security.js";
 
 export interface HttpServerOptions {
@@ -55,8 +56,7 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<RunningH
   app.get("/", sendIndex);
   app.get("/index.html", sendIndex);
   app.use(express.static(opts.uiDir, { index: false }));
-  // Client-side routes (suites/runs) fall back to the UI shell.
-  app.get(/^\/(suites|runs)(\/.*)?$/, sendIndex);
+  app.get(UI_ROUTE, sendIndex);
 
   const server = http.createServer(app);
   await new Promise<void>((resolve, reject) => {
