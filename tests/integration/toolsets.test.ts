@@ -49,6 +49,13 @@ describe("toolsets", () => {
     await other.close();
   });
 
+  it("let the user decide who signs in: no text forbids the agent to type credentials", async () => {
+    const fill = (await agent.client.listTools()).tools.find((t) => t.name === "browser_fill")!;
+    const texts = [fill.description ?? "", agent.client.getInstructions() ?? ""];
+    for (const t of texts) expect(t).not.toMatch(/never (request, )?type|logins are manual|sign-in is manual/i);
+    expect(agent.client.getInstructions()).toContain("Sign in as the user's instructions say");
+  });
+
   it("can all be listed from the start by configuration", async () => {
     // The config accepts every group name.
     expect(() => testConfig({ mcp: { toolsets: [...TOOLSET_NAMES] } })).not.toThrow();

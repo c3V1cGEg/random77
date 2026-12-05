@@ -49,6 +49,6 @@ The end-to-end checks are in `tests/integration/replay-security-e2e.test.ts`.
 
 ## Limits
 
-- Redaction is pattern based. It catches common credential formats and `name=value` pairs with names like password, token or secret, but not every secret (for example a password typed into a free-text field and echoed by the page). The agent is told never to type credentials, and logins are manual.
+- Redaction is pattern based. It catches common credential formats and `name=value` pairs with names like password, token or secret, but not every secret (for example a password typed into a free-text field and echoed by the page). The agent types credentials only when the user lets it sign in; give it test accounts, not personal ones.
 - Any program on the machine can reach the loopback port and use the server, as with any local development server. It is meant for a single-user workstation; do not run it on a shared host.
 - The browser itself is not sandboxed beyond Chrome's own sandbox. The server does not restrict where the human browses in the visible window.

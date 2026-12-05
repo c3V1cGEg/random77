@@ -27,8 +27,10 @@ start it.
 
 ## Authentication procedure
 
-- Sign-in uses <SSO provider / username+password / MFA>. I sign in manually in the visible Chrome
-  window; you never type, request or store credentials.
+- Sign-in uses <SSO provider / username+password / MFA>. Choose one and delete the other:
+  - I sign in manually in the visible Chrome window; you do not type credentials.
+  - You sign in with the test account <account>; the password is <where to get it>. Never write it
+    into notes, events or reports.
 - After `browser_open`, if the page shows the login screen, pause the run, tell me which session and
   role to sign in, then wait with `test_run_wait_for_resume`.
 - Before any role-sensitive step, verify the signed-in account from the page (for example the user

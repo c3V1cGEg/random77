@@ -95,7 +95,7 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
       }, { intentArgs: { button: a.button, double: a.double } }),
   );
 
-  defineTool(server, "browser_fill", "Clear and fill one input/textarea/contenteditable. Never type credentials; logins are manual.", { ...base, target, value: z.string().max(5000), input: InputKindSchema.optional() }, async (a) =>
+  defineTool(server, "browser_fill", "Clear and fill one input/textarea/contenteditable. Password values are not recorded.", { ...base, target, value: z.string().max(5000), input: InputKindSchema.optional() }, async (a) =>
     action("browser_fill", a, `fill ${describeTarget(a.target)}`, async (loc) => loc!.fill(a.value, { timeout: actionMs() }), {
       intentArgs: { value: a.value },
       protect: { key: "value", value: a.value },

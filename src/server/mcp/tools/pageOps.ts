@@ -57,7 +57,7 @@ export function guardMutation(app: App, tracked: TrackedPage, target?: Target, o
       `state-changing operations are not allowed on ${safeUrlForLog(url)}: it is outside policy.allowedDomains`,
       "BLOCKED",
       undefined,
-      "The page left the allowed domains (redirect, link or popup). Sign-ins are done by the human; otherwise navigate back to an allowed URL.",
+      "The page left the allowed domains (redirect, link or popup). For a sign-in there, the human signs in, or the user adds the domain to policy.allowedDomains; otherwise navigate back to an allowed URL.",
       "POLICY",
     );
   if (!policy.allowProductionMutations && isProductionUrl(url, policy.productionDomains))

@@ -6,7 +6,7 @@ The application was built and tested on an ordinary development computer (Linux 
 
 - **One user, one computer.** The application, Chrome and the agent run on the same computer, for one person. It is not a shared service and listens on loopback only.
 - **Google Chrome is installed** and may be automated with Playwright through the Chrome DevTools Protocol. Chromium-based browsers only; other engines are out of scope.
-- **Sign-in is manual.** The human signs in to every profile, including SSO and MFA. The application never types, reads or stores credentials. Profiles keep the sign-in as long as the site and corporate policy allow.
+- **Sign-in follows the user's instructions.** The human signs in in the visible window (SSO, MFA), or lets the agent type credentials the user gives. The application never stores credentials: password fields and values that look like credentials are redacted in run files and recordings. Profiles keep the sign-in as long as the site and corporate policy allow.
 - **Test environments only.** The agent works on test and staging environments listed in `policy.allowedDomains`. Production is read-only (`policy.productionDomains`) and normally not listed at all.
 - **Test accounts.** The accounts used in profiles are test accounts. Traces and videos, when turned on, contain whatever those accounts see.
 - **The agent is Claude Code** with Streamable HTTP MCP support and the browser-testing skill. Other MCP clients should work but were not tested.

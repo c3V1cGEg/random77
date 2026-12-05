@@ -110,7 +110,7 @@ Proposals and decisions are events of the replay run (`repair.proposed`, `repair
   - password fields are redacted;
   - positional targets must be confirmed.
 - **Data:** generated values are unique within a replay and reproducible from seed and clock. Uniqueness against data already in the application is not checked. Cleanup only removes data through the application's UI, as the scenario describes it.
-- **Sign-in:** the replay never types credentials. A profile that is not signed in needs a checkpoint, or a person who signs in when asked.
+- **Sign-in:** the replay types a credential only from a `secret` value (an environment variable in `replay.secretEnv`); the scenario never stores it. Otherwise a profile that is not signed in needs a checkpoint, or a person who signs in when asked.
 - **One replay at a time:** like agent runs, at most one replay executes. It holds the run, and an agent cannot attach to it while it executes.
 - **Adaptive repair:** nothing is repaired automatically. Only a step's target can be repaired, and only after the step's target failed to resolve. A failed assertion, a changed value, URL, role or check, or a skipped step is never a repair: those need a reviewed revision. A repair is refused when a newer revision is still a draft or changed that step. The probe needs the role's browser session to be open, and a `within.hasText` built from generated or concatenated values cannot be probed outside a replay.
 - **Platforms:** replay has been verified on Linux. Windows and macOS are still to be verified (task T27).
