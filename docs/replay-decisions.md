@@ -141,3 +141,20 @@ The recorder lists everything it could not turn into a reliable step: a ref with
 ## RD10 — The replay executor holds the run
 
 A replay holds its run like an agent, under the internal client ID `replay:<runId>`, and records its events with the new actor `replay`. Phase 1 executes at most one run at a time, so an agent run and a replay never execute together. Replay steps go through the same `execute()` path as MCP tool calls: the gate, the scheduler, dialogs, `UNCERTAIN` and event recording are the same. Positional targets (`nth`) are refused in scenarios unless a human marked the step as confirmed; `within` (container scope) replaces most of them.
+
+## UI
+
+- **Suite page:** lists the suite's scenarios. In the run list, a replay run has a `replay` label, a link to the scenario revision it ran, and a link to its source run.
+- **Finished run:** "Replay…" opens the scenario recorded from that run. If none exists yet, it drafts one first.
+- **Scenario page:**
+  - shows the revisions, their gaps and approval;
+  - shows the preflight: source run, revision, environment (including production origins), roles and profile availability, test data (kinds of generated values, secret names, seed and clock), checkpoints, risks (the number of steps that change data, and the cleanup policy) and gaps;
+  - each failed or warning check is shown together with what the human can do about it;
+  - parameters and the seed and clock are entered there, and "Check again" re-runs the preflight;
+  - "Start replay" stays disabled until the preflight passes and the human ticks the confirmation;
+  - if the server refuses the start, the page shows the preflight the server returned.
+- **Replay run page:**
+  - links the scenario revision and the source run;
+  - while the replay waits at a checkpoint, it shows the instruction, the expected state and the role, with fields for the note and the values the checkpoint provides;
+  - generated values are shown redacted (their first two characters only), and captured variables by name only;
+  - an interrupted replay first asks for a reconciliation, then offers "Resume replay".

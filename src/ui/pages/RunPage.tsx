@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { ControlAction, RunDetail } from "../../shared/api.js";
 import type { RunEvent } from "../../shared/events.js";
+import type { RunRecord } from "../../shared/run.js";
 import { api } from "../api.js";
 import { Markdown } from "../components/Markdown.js";
 import { countsText, fmtClock, fmtTime, tone } from "../format.js";
-import { Link } from "../router.js";
+import { Link, navigate } from "../router.js";
 import { useRunStream } from "../useRunStream.js";
 
 type Act = (label: string, fn: () => Promise<unknown>) => Promise<boolean>;
@@ -86,6 +87,21 @@ export function RunPage({ runId }: { runId: string }) {
           {run.endedAt && <> · ended {fmtTime(run.endedAt)}</>} · {countsText(counts)}
           {run.environment && <> · {run.environment}</>}
         </p>
+        {run.replay && (
+          <p>
+            <span className="badge neutral">replay</span> of scenario{" "}
+            <Link to={`/scenarios/${encodeURIComponent(run.replay.scenarioId)}`}>
+              {run.replay.scenarioId} r{run.replay.scenarioRevision}
+            </Link>
+            {run.replay.replayOf && (
+              <>
+                {" "}
+                · source run <Link to={`/runs/${encodeURIComponent(run.replay.replayOf)}`}>{run.replay.replayOf}</Link>
+              </>
+            )}
+          </p>
+        )}
+        {terminal && <ReplayButton run={run} busy={busy} act={act} />}
         {run.outcome && <p>Outcome: {run.outcome}</p>}
       </header>
       {error && (
@@ -101,11 +117,14 @@ export function RunPage({ runId }: { runId: string }) {
           {run.uncertain.length > 0 && <> (uncertain: {run.uncertain.map((u) => `${u.operationId} ${u.tool}`).join(", ")})</>}.
         </p>
       )}
+      {run.replay && <ReplayBlockers run={run} busy={busy} act={act} />}
+      {run.replay?.checkpoint && !terminal && <CheckpointPanel run={run} busy={busy} act={act} />}
 
       <div className="grid">
         <div className="col">
           <PlanPanel detail={detail} terminal={terminal} busy={busy} act={act} />
           <CasesPanel detail={detail} />
+          {run.replay && <ReplayDataPanel run={run} />}
           {!terminal && <InstructPanel detail={detail} busy={busy} act={act} />}
           {!terminal && control === "PAUSED" && !executing && <InterventionPanel detail={detail} busy={busy} act={act} />}
         </div>
@@ -149,6 +168,151 @@ function Controls(p: { runId: string; control: string; stepMode: boolean; execut
       {control === "PAUSED" && <span className="muted">Paused: no new browser actions will start.</span>}
       {control === "REPLAN_REQUIRED" && <span className="muted">A revised plan needs approval before execution continues.</span>}
     </div>
+  );
+}
+
+/** Replay of a finished run: opens its scenario, drafting one from the run when there is none yet. */
+function ReplayButton({ run, busy, act }: { run: RunRecord; busy?: string; act: Act }) {
+  const go = async () => {
+    if (run.replay) return navigate(`/scenarios/${encodeURIComponent(run.replay.scenarioId)}`);
+    const own = (await api.scenarios(run.suiteId)).scenarios.filter((s) => s.sourceRun === run.id).at(-1);
+    const id = own?.id ?? (await api.draftFromRun(run.id)).scenario.id;
+    navigate(`/scenarios/${encodeURIComponent(id)}`);
+  };
+  return (
+    <button type="button" disabled={busy !== undefined} onClick={() => void act("Replay", go)} title="Open the preflight of a replay of this run">
+      Replay…
+    </button>
+  );
+}
+
+/** What stops an interrupted replay, and what the human does about it. */
+function ReplayBlockers({ run, busy, act }: { run: RunRecord; busy?: string; act: Act }) {
+  const [summary, setSummary] = useState("");
+  const it = run.replay?.interrupted;
+  if (!it && !run.reconcileRequired) return null;
+  return (
+    <section className="panel blockers" aria-label="Replay blockers">
+      <h2>
+        Replay blocked <span className="badge warn">{run.lifecycle}</span>
+      </h2>
+      {it && (
+        <p>
+          An application restart interrupted the replay at case <span className="mono">{it.caseId}</span>, step <span className="mono">{it.stepId}</span>
+          {it.uncertain && <> while it changed data; its outcome is unknown and it is never retried</>}. Resuming marks that case blocked and continues with the next one.
+        </p>
+      )}
+      {run.reconcileRequired ? (
+        <form
+          className="stack"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act("Reconcile", () => api.reconcile(run.id, summary.trim())).then((ok) => ok && setSummary(""));
+          }}
+        >
+          <label htmlFor="reconcile-summary">Check the application and describe its actual state</label>
+          <textarea id="reconcile-summary" value={summary} maxLength={4000} onChange={(e) => setSummary(e.target.value)} placeholder="e.g. the request was not submitted; nothing to clean up" />
+          <button type="submit" disabled={busy !== undefined || !summary.trim()}>
+            Record reconciliation
+          </button>
+        </form>
+      ) : (
+        it && (
+          <button type="button" className="primary" disabled={busy !== undefined} onClick={() => void act("Resume replay", () => api.resumeReplay(run.id))}>
+            Resume replay
+          </button>
+        )
+      )}
+    </section>
+  );
+}
+
+/** The checkpoint the replay waits at: the original instruction, the expected state, and the human's confirmation. */
+function CheckpointPanel({ run, busy, act }: { run: RunRecord; busy?: string; act: Act }) {
+  const cp = run.replay!.checkpoint!;
+  const [note, setNote] = useState("");
+  const [vars, setVars] = useState<Record<string, string>>({});
+  const missing = cp.provides.filter((n) => !vars[n]?.trim());
+  return (
+    <section className="panel checkpoint" aria-label="Checkpoint">
+      <h2>
+        Checkpoint <span className="mono">{cp.stepId}</span> <span className="badge warn">waiting for you</span>
+      </h2>
+      <p>
+        <strong>{cp.instruction}</strong>
+      </p>
+      <p>
+        Expected afterwards: {cp.expectedState}
+        <span className="muted small">
+          {" "}
+          · case {cp.caseId} · role {cp.role} · waiting since {fmtTime(cp.since)} · until {fmtTime(cp.until)}
+        </span>
+      </p>
+      <p className="muted small">The browser stays open: do the step there, then confirm. The replay checks the session and the expected state before it continues.</p>
+      <form
+        className="stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const values = Object.fromEntries(cp.provides.map((n) => [n, vars[n]!.trim()]));
+          void act("Confirm checkpoint", () => api.confirmCheckpoint(run.id, cp.stepId, note.trim(), values)).then((ok) => ok && (setNote(""), setVars({})));
+        }}
+      >
+        {cp.provides.map((n) => (
+          <label key={n}>
+            {n} <input value={vars[n] ?? ""} maxLength={200} onChange={(e) => setVars({ ...vars, [n]: e.target.value })} />
+          </label>
+        ))}
+        <label htmlFor="checkpoint-note">What did you do?</label>
+        <textarea id="checkpoint-note" value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} />
+        <button type="submit" className="primary" disabled={busy !== undefined || !note.trim() || missing.length > 0}>
+          Confirm checkpoint
+        </button>
+      </form>
+    </section>
+  );
+}
+
+/** Shows a generated value's shape without the value itself. */
+export function redactValue(v: string): string {
+  return v.length <= 4 ? "••••" : `${v.slice(0, 2)}${"•".repeat(Math.min(v.length - 2, 10))}`;
+}
+
+function ReplayDataPanel({ run }: { run: RunRecord }) {
+  const r = run.replay!;
+  const params = Object.entries(r.params ?? {});
+  const vars = Object.entries(r.vars ?? {});
+  if (!r.data && !params.length && !vars.length) return null;
+  return (
+    <section className="panel" aria-label="Test data">
+      <h2>Test data</h2>
+      {params.length > 0 && (
+        <p>
+          Parameters:{" "}
+          {params.map(([k, v]) => (
+            <span key={k} className="mono">
+              {k}={v}{" "}
+            </span>
+          ))}
+        </p>
+      )}
+      {r.data && (
+        <>
+          <p className="small">
+            seed <span className="mono">{r.data.seed}</span> · clock <span className="mono">{r.data.clock}</span> · namespace <span className="mono">{r.data.namespace}</span>
+          </p>
+          {r.data.values.length > 0 && (
+            <ul className="small">
+              {r.data.values.map((v) => (
+                <li key={v.stepId}>
+                  <span className="mono">{v.stepId}</span> {v.rule}: <span className="mono" title="redacted">{redactValue(v.value)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      {vars.length > 0 && <p className="small">Captured: {vars.map(([k, v]) => `${k} (${v.stepId}${v.value === undefined ? ", rejected" : ""})`).join(", ")}</p>}
+    </section>
   );
 }
 

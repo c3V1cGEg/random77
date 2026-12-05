@@ -18,6 +18,8 @@ export const RunSummarySchema = z
     executing: z.boolean(),
     attached: z.boolean(),
     resumable: z.boolean(),
+    /** Set for a replay run: the scenario revision it replays and the run it was recorded from. */
+    replay: z.object({ scenarioId: z.string(), revision: z.number().int(), replayOf: z.string().optional() }).strict().optional(),
   })
   .strict();
 export type RunSummary = z.infer<typeof RunSummarySchema>;

@@ -1,11 +1,23 @@
 import type { ControlAction, RunDetail, RunSummary, SuiteSummary } from "../shared/api.js";
 import type { RunEvent } from "../shared/events.js";
 import type { Instruction } from "../shared/run.js";
+import type { PreflightRequest, PreflightResult } from "../shared/preflight.js";
+import type { Scenario, ScenarioMeta, ScenarioRevisionMeta } from "../shared/scenario.js";
+
+export interface ScenarioRevisionOut {
+  scenario: ScenarioMeta;
+  revision: ScenarioRevisionMeta;
+  document: Scenario;
+}
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Stable error code of the API, when it gives one. */
+    readonly code?: string,
+    /** The failed preflight of a refused replay start. */
+    readonly preflight?: PreflightResult,
   ) {
     super(message);
   }
@@ -25,8 +37,8 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
     headers[t.header] = t.value;
   }
   const res = await fetch(`/api/${path}`, { method: body === undefined ? "GET" : "POST", headers, credentials: "same-origin", ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
-  const data = (await res.json().catch(() => ({}))) as { error?: string };
-  if (!res.ok) throw new ApiError(res.status, data.error ?? `request failed (${res.status})`);
+  const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string; preflight?: PreflightResult };
+  if (!res.ok) throw new ApiError(res.status, data.error ?? `request failed (${res.status})`, data.code, data.preflight);
   return data as T;
 }
 
@@ -43,6 +55,17 @@ export const api = {
   instruct: (id: string, text: string) => request<{ instruction: Instruction }>(`runs/${enc(id)}/instructions`, { text }),
   intervene: (id: string, description: string, sessionId?: string) =>
     request<{ event: RunEvent }>(`runs/${enc(id)}/intervention`, { description, ...(sessionId ? { sessionId } : {}) }),
+  reconcile: (id: string, summary: string) => request<{ run: RunSummary }>(`runs/${enc(id)}/reconcile`, { summary }),
+  scenarios: (suiteId?: string) => request<{ scenarios: ScenarioMeta[] }>(`scenarios${suiteId ? `?suiteId=${enc(suiteId)}` : ""}`),
+  scenario: (id: string) => request<{ scenario: ScenarioMeta }>(`scenarios/${enc(id)}`),
+  revision: (id: string, rev: number) => request<ScenarioRevisionOut>(`scenarios/${enc(id)}/revisions/${rev}`),
+  approve: (id: string, rev: number) => request<{ scenario: ScenarioMeta }>(`scenarios/${enc(id)}/revisions/${rev}/approve`, {}),
+  draftFromRun: (runId: string) => request<ScenarioRevisionOut>(`runs/${enc(runId)}/scenario`, {}),
+  preflight: (id: string, req: PreflightRequest) => request<{ preflight: PreflightResult }>(`scenarios/${enc(id)}/preflight`, req),
+  startReplay: (id: string, req: PreflightRequest) => request<{ run: RunSummary }>(`scenarios/${enc(id)}/replays`, req),
+  confirmCheckpoint: (runId: string, stepId: string, note: string, variables?: Record<string, string>) =>
+    request<{ confirmed: string }>(`runs/${enc(runId)}/checkpoint`, { stepId, note, ...(variables && Object.keys(variables).length ? { variables } : {}) }),
+  resumeReplay: (runId: string) => request<{ run: RunSummary }>(`runs/${enc(runId)}/replay/resume`, {}),
   /** Run-scoped evidence URL; `rel` is a path relative to the run folder. */
   fileUrl: (id: string, rel: string) => `/api/runs/${enc(id)}/files/${rel.split("/").map(enc).join("/")}`,
 };

@@ -141,6 +141,7 @@ export function createApiRouter(deps: ApiDeps): Router {
     executing: deps.executing(r.id),
     attached: runs.attachedClient(r.id) !== undefined,
     resumable: r.lifecycle === "active" || r.lifecycle === "interrupted",
+    ...(r.replay ? { replay: { scenarioId: r.replay.scenarioId, revision: r.replay.scenarioRevision, ...(r.replay.replayOf ? { replayOf: r.replay.replayOf } : {}) } } : {}),
   });
 
   const runOf = (req: Request): RunRecord => {

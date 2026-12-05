@@ -101,7 +101,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
 
 - [x] **T20** Replay HTTP API: preflight, start with parameters, status, control (the existing run control), scenarios and revisions. Same loopback, token and CSRF rules.
   Done when: API tests including the security checks pass.
-- [ ] **T21** UI: "Replay" on an eligible run or scenario revision; preflight view (source run, revision, environment, roles, data settings, checkpoints, risks, gaps) with parameters and confirmation; replay label and source link in the run list; checkpoint panel with confirm and note; generated data shown redacted; blockers shown as actionable.
+- [x] **T21** UI: "Replay" on an eligible run or scenario revision; preflight view (source run, revision, environment, roles, data settings, checkpoints, risks, gaps) with parameters and confirmation; replay label and source link in the run list; checkpoint panel with confirm and note; generated data shown redacted; blockers shown as actionable.
   Done when: UI tests and a browser UI test pass.
 - [ ] **T22** `RunComparator`: case and step comparison of source and replay (fixed failures, new failures, skipped checks, revision changes, interventions), only where assertions and preconditions are equivalent. API and UI view.
   Done when: tests cover equivalent and non-equivalent cases; no regression is claimed for non-equivalent ones.

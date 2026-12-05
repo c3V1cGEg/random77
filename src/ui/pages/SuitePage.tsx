@@ -1,12 +1,20 @@
 import { useEffect, useState } from "react";
 import type { RunSummary } from "../../shared/api.js";
+import type { ScenarioMeta } from "../../shared/scenario.js";
 import { api } from "../api.js";
 import { countsText, fmtTime, tone } from "../format.js";
 import { Link } from "../router.js";
 
 export function SuitePage({ suiteId }: { suiteId: string }) {
   const [data, setData] = useState<{ suite: { id: string; name: string }; runs: RunSummary[] } | null>(null);
+  const [scenarios, setScenarios] = useState<ScenarioMeta[]>([]);
   const [error, setError] = useState<string>();
+  useEffect(() => {
+    void api
+      .scenarios(suiteId)
+      .then((r) => setScenarios(r.scenarios))
+      .catch(() => setScenarios([]));
+  }, [suiteId]);
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -43,6 +51,20 @@ export function SuitePage({ suiteId }: { suiteId: string }) {
               <tr key={r.id}>
                 <td>
                   <Link to={`/runs/${encodeURIComponent(r.id)}`}>{r.name}</Link> <span className="muted mono">{r.id}</span>
+                  {r.replay && (
+                    <div className="small">
+                      <span className="badge neutral">replay</span>
+                      <Link to={`/scenarios/${encodeURIComponent(r.replay.scenarioId)}`}>
+                        {r.replay.scenarioId} r{r.replay.revision}
+                      </Link>
+                      {r.replay.replayOf && (
+                        <>
+                          {" "}
+                          · source <Link to={`/runs/${encodeURIComponent(r.replay.replayOf)}`}>{r.replay.replayOf}</Link>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </td>
                 <td>{fmtTime(r.startedAt)}</td>
                 <td>
@@ -55,6 +77,36 @@ export function SuitePage({ suiteId }: { suiteId: string }) {
             ))}
           </tbody>
         </table>
+      )}
+      {scenarios.length > 0 && (
+        <>
+          <h2>Scenarios</h2>
+          <table className="list">
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th>Revisions</th>
+                <th>Source run</th>
+              </tr>
+            </thead>
+            <tbody>
+              {scenarios.map((sc) => {
+                const approved = sc.revisions.filter((r) => r.state === "approved").map((r) => r.revision);
+                return (
+                  <tr key={sc.id}>
+                    <td>
+                      <Link to={`/scenarios/${encodeURIComponent(sc.id)}`}>{sc.title}</Link> <span className="muted mono">{sc.id}</span>
+                    </td>
+                    <td>
+                      {sc.revisions.length} · {approved.length ? `approved r${approved.at(-1)}` : <span className="badge warn">none approved</span>}
+                    </td>
+                    <td>{sc.sourceRun ? <Link to={`/runs/${encodeURIComponent(sc.sourceRun)}`}>{sc.sourceRun}</Link> : <span className="muted">none</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </>
       )}
     </section>
   );
