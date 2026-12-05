@@ -185,6 +185,7 @@ export class App {
       mcpRouter: this.mcp.router,
       apiRouter: createApiRouter({
         runs: this.runs,
+        scenarios: this.scenarios,
         executing: (runId) => this.scheduler.activeOperation?.runId === runId || this.runs.gate(runId).snapshot().inFlight > 0,
         pendingDialog: (runId) => this.pendingDialog(runId),
       }),

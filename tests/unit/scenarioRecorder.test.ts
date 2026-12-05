@@ -57,7 +57,7 @@ describe("ScenarioRecorder: run with structured intent", () => {
     expect(d.gaps.find((g) => g.code === "VALUE_IN_TARGET")).toMatchObject({ sourceSeq: 19, stepId: "s19" });
   });
 
-  it("is saved as a draft that cannot be approved, and approves once the gaps are fixed", () => {
+  it("is saved as a draft that cannot be approved, and approves once every gap is fixed or resolved", () => {
     const root = mkdtempSync(path.join(os.tmpdir(), "bt-rec-"));
     try {
       const repo = new ScenarioRepository(root);
@@ -68,9 +68,15 @@ describe("ScenarioRecorder: run with structured intent", () => {
       const fixed = structuredClone(d.doc) as unknown as Steps;
       const tc2 = fixed.cases[2]!;
       tc2.steps = tc2.steps.filter((s) => s.sourceSeq !== 19 && s.sourceSeq !== 20 && s.sourceSeq !== 25);
+      // Gaps of changed or removed steps go away; the others carry over until someone resolves them.
       const r2 = repo.addRevision(saved.meta.id, { doc: fixed as never, createdBy: "human" });
-      expect(r2.revision.gaps).toEqual([]);
-      expect(repo.approve(saved.meta.id, 2, "human").state).toBe("approved");
+      expect(codes(r2.revision.gaps)).toEqual(["REDACTED_VALUE", "QUERY_DROPPED", "UNSUPPORTED_TOOL", "UNCERTAIN_STEP"]);
+      expect(() => repo.approve(saved.meta.id, 2, "human")).toThrow(/gap/);
+      expect(() => repo.addRevision(saved.meta.id, { doc: fixed as never, createdBy: "human", resolve: [4] })).toThrow(/no gap 4/);
+      const r3 = repo.addRevision(saved.meta.id, { doc: fixed as never, createdBy: "human", resolve: [0, 1, 2, 3] });
+      expect(r3.revision.gaps).toEqual([]);
+      expect(codes(r3.revision.resolvedGaps ?? [])).toEqual(codes(r2.revision.gaps));
+      expect(repo.approve(saved.meta.id, 3, "human").state).toBe("approved");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

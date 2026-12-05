@@ -63,7 +63,7 @@ Order: M0–M2 give a working single-session deterministic replay and have prior
   Done when: unit tests cover create, new revision, read, list, path traversal refusal; existing revisions cannot be overwritten.
 - [x] **T07** `ScenarioRecorder`: build a draft scenario from a finished run's timeline. Only successful actions and assertions become steps; failed and partial ones are left out and listed. Interventions become checkpoints. Missing semantics, unknown targets and unresolved variables are listed as gaps. Runs recorded before T02 give a best-effort draft with gaps, never a claim of replayability.
   Done when: tests with fixture runs (one with full intent, the two recorded e2e runs without it) produce the expected drafts and gap lists.
-- [ ] **T08** Create and approve scenarios through MCP and HTTP: create a draft from a run, read gaps, submit a revision, approve it. A draft with open gaps cannot be approved for replay.
+- [x] **T08** Create and approve scenarios through MCP and HTTP: create a draft from a run, read gaps, submit a revision, approve it. A draft with open gaps cannot be approved for replay.
   Done when: integration tests cover the MCP and API paths with the existing security checks.
 
 ## M2 — Deterministic single-session replay (§4, §7, §11.2)

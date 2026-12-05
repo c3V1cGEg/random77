@@ -18,7 +18,7 @@ export const SCENARIO_DIR = "scenarios";
 export const SCENARIO_META = "scenario.json";
 const REVISION_FILE = /^r([1-9]\d{0,5})\.json$/;
 
-export type ScenarioRepoErrorCode = "SCENARIO_NOT_FOUND" | "REVISION_NOT_FOUND" | "INVALID_SCENARIO" | "REVISION_EXISTS" | "NOT_APPROVABLE" | "INVALID";
+export type ScenarioRepoErrorCode = "SCENARIO_NOT_FOUND" | "REVISION_NOT_FOUND" | "INVALID_SCENARIO" | "REVISION_EXISTS" | "NOT_APPROVABLE" | "INVALID" | "RUN_NOT_FINISHED";
 
 export class ScenarioRepoError extends Error {
   constructor(
@@ -38,6 +38,8 @@ export interface SaveInput {
   /** Gaps found by the recorder; validator issues that are not blocking are added to them. */
   gaps?: ScenarioGap[];
   note?: string;
+  /** For a new revision: indices into the previous revision's gaps that the author declares resolved. */
+  resolve?: number[];
   now?: Date;
 }
 
@@ -45,6 +47,29 @@ export interface ScenarioRevision {
   meta: ScenarioMeta;
   revision: ScenarioRevisionMeta;
   scenario: Scenario;
+}
+
+/** JSON with sorted keys, so parsed and hand-written copies of a step compare equal. */
+function canonical(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x,
+  );
+}
+
+/** Each step's JSON by step ID, to tell whether a step changed between revisions. */
+function stepsById(doc: unknown): Map<string, string> {
+  const out = new Map<string, string>();
+  const cases = (doc as { cases?: unknown })?.cases;
+  if (!Array.isArray(cases)) return out;
+  for (const c of cases) {
+    const steps = (c as { steps?: unknown })?.steps;
+    if (!Array.isArray(steps)) continue;
+    for (const st of steps) {
+      const id = (st as { id?: unknown })?.id;
+      if (typeof id === "string") out.set(id, canonical(st));
+    }
+  }
+  return out;
 }
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -131,13 +156,32 @@ export class ScenarioRepository {
     return { meta, revision: meta.revisions[0]!, scenario };
   }
 
-  /** Adds the next revision (a draft). Earlier revisions are never changed. */
+  /**
+   * Adds the next revision (a draft). Earlier revisions are never changed. Gaps of the previous
+   * revision carry over (RD9) unless their step was changed or removed, or the author lists them in
+   * `resolve`; validator issues are found again on the new content.
+   */
   addRevision(scenarioId: string, input: SaveInput): ScenarioRevision {
     const meta = this.meta(scenarioId);
     const n = Math.max(...meta.revisions.map((r) => r.revision)) + 1;
-    const { scenario, gaps, text } = this.prepare(input.doc, meta.id, meta.suiteId, n, input.gaps);
+    const prev = this.read(scenarioId);
+    const resolve = new Set(input.resolve ?? []);
+    for (const i of resolve)
+      if (!Number.isInteger(i) || i < 0 || i >= prev.revision.gaps.length) throw new ScenarioRepoError(`revision ${prev.revision.revision} has no gap ${i}`, "INVALID");
+    const before = stepsById(prev.scenario);
+    const after = stepsById(input.doc);
+    const carried: ScenarioGap[] = [];
+    const resolved: ScenarioGap[] = [];
+    prev.revision.gaps.forEach((g, i) => {
+      if (resolve.has(i)) return void resolved.push(g);
+      if (g.stepId) {
+        const old = before.get(g.stepId);
+        if (old !== undefined && old === after.get(g.stepId)) carried.push(g);
+      } else if (!g.path) carried.push(g);
+    });
+    const { scenario, gaps, text } = this.prepare(input.doc, meta.id, meta.suiteId, n, [...carried, ...(input.gaps ?? [])]);
     writeOnce(path.join(this.dir(meta.suiteId, meta.id), `r${n}.json`), text);
-    const rev = this.revMeta(n, (input.now ?? new Date()).toISOString(), input, text, gaps);
+    const rev: ScenarioRevisionMeta = { ...this.revMeta(n, (input.now ?? new Date()).toISOString(), input, text, gaps), ...(resolved.length ? { resolvedGaps: resolved } : {}) };
     const next: ScenarioMeta = { ...meta, title: scenario.title, revisions: [...meta.revisions, rev] };
     this.saveMeta(next);
     return { meta: next, revision: rev, scenario };

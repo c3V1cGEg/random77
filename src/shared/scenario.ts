@@ -216,6 +216,8 @@ export const ScenarioRevisionMetaSchema = z
     /** SHA-256 of the revision file, so a replay run can reference exactly what it ran. */
     sha256: z.string().regex(/^[a-f0-9]{64}$/),
     gaps: z.array(ScenarioGapSchema).max(500),
+    /** Gaps of the previous revision that the author of this one marked as resolved without changing the step. */
+    resolvedGaps: z.array(ScenarioGapSchema).max(500).optional(),
     note: z.string().max(1000).optional(),
     approvedAt: z.string().optional(),
     approvedBy: z.string().max(100).optional(),

@@ -9,6 +9,7 @@ import { registerEvidenceTools } from "./evidence.js";
 import { registerDialogTools } from "./dialogs.js";
 import { registerRunTools } from "./runs.js";
 import { registerSkillTools } from "./skill.js";
+import { registerScenarioTools } from "./scenarios.js";
 
 export type { ToolDeps } from "./runtime.js";
 
@@ -22,4 +23,5 @@ export function registerTools(server: McpServer, deps: ToolDeps): void {
   registerEvidenceTools(server, deps);
   registerDialogTools(server, deps);
   registerSkillTools(server, deps);
+  registerScenarioTools(server, deps);
 }

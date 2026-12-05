@@ -1,7 +1,7 @@
 import express, { type Request, type Response, type Router } from "express";
 import fs from "node:fs";
 import path from "node:path";
-import type { z } from "zod";
+import { z as zod, type z } from "zod";
 import {
   ControlRequestSchema,
   InstructionRequestSchema,
@@ -19,9 +19,12 @@ import { GateError } from "../execution/gate.js";
 import type { RunManager } from "../runs/manager.js";
 import { AttachError } from "../runs/manager.js";
 import { confinePath, PolicyError } from "../security/index.js";
+import { draftFromRun } from "../replay/drafts.js";
+import { ScenarioRepoError, type ScenarioRepoErrorCode, type ScenarioRepository, type ScenarioRevision } from "../replay/repository.js";
 
 export interface ApiDeps {
   runs: RunManager;
+  scenarios: ScenarioRepository;
   /** True while a browser operation of this run is executing. */
   executing(runId: string): boolean;
   /** Pending JavaScript dialog payload for the run's sessions, if any. */
@@ -44,6 +47,28 @@ const SERVED_TYPES: Record<string, string> = {
 };
 
 const EVENT_PAGE = 500;
+
+const SCENARIO_STATUS: Record<ScenarioRepoErrorCode, number> = {
+  SCENARIO_NOT_FOUND: 404,
+  REVISION_NOT_FOUND: 404,
+  INVALID: 400,
+  INVALID_SCENARIO: 422,
+  REVISION_EXISTS: 409,
+  NOT_APPROVABLE: 409,
+  RUN_NOT_FINISHED: 409,
+};
+
+/** A human approving or editing a scenario names themselves; the default is "human". */
+const AuthorSchema = zod.string().trim().min(1).max(100).optional();
+const ReviseRequestSchema = zod
+  .object({
+    document: zod.record(zod.string(), zod.unknown()),
+    note: zod.string().trim().min(1).max(1000),
+    resolve: zod.array(zod.number().int().min(0)).max(500).optional(),
+    author: AuthorSchema,
+  })
+  .strict();
+const ApproveRequestSchema = zod.object({ author: AuthorSchema }).strict();
 
 class HttpError extends Error {
   constructor(
@@ -95,9 +120,23 @@ export function createApiRouter(deps: ApiDeps): Router {
         if (out !== undefined && !res.headersSent) res.json(out);
       } catch (e) {
         const status =
-          e instanceof HttpError ? e.status : e instanceof GateError || e instanceof AttachError ? 409 : e instanceof PolicyError ? 403 : e instanceof RangeError ? 400 : 500;
+          e instanceof HttpError
+            ? e.status
+            : e instanceof ScenarioRepoError
+              ? SCENARIO_STATUS[e.code]
+              : e instanceof GateError || e instanceof AttachError
+                ? 409
+                : e instanceof PolicyError
+                  ? 403
+                  : e instanceof RangeError
+                    ? 400
+                    : 500;
         if (status === 500) console.error(e);
-        if (!res.headersSent) res.status(status).json({ error: status === 500 ? "internal error" : (e as Error).message });
+        if (!res.headersSent)
+          res.status(status).json({
+            error: status === 500 ? "internal error" : (e as Error).message,
+            ...(e instanceof ScenarioRepoError ? { code: e.code, ...(e.issues.length ? { issues: e.issues.slice(0, 50) } : {}) } : {}),
+          });
       }
     };
 
@@ -269,6 +308,65 @@ export function createApiRouter(deps: ApiDeps): Router {
       const i = parse(InterventionRequestSchema, req.body);
       if (i.sessionId && !r.sessions.some((s) => s.sessionId === i.sessionId)) throw new HttpError(400, `session ${i.sessionId} is not part of this run`);
       return { event: runs.intervene(r.id, i.description, i.sessionId) };
+    }),
+  );
+
+  // --- Scenarios (RD5): drafts from runs, revisions, and approval by a human -------------------
+
+  const { scenarios } = deps;
+  const revisionOut = (r: ScenarioRevision) => ({ scenario: r.meta, revision: r.revision, document: r.scenario });
+  const revNumber = (req: Request): number => {
+    const n = Number(req.params.rev);
+    if (!Number.isInteger(n) || n < 1) throw new HttpError(400, "revision must be a positive integer");
+    return n;
+  };
+
+  router.get(
+    "/scenarios",
+    h((req) => {
+      const suiteId = typeof req.query.suiteId === "string" ? req.query.suiteId : undefined;
+      return { scenarios: scenarios.list(suiteId ? { suiteId } : {}) };
+    }),
+  );
+
+  router.get(
+    "/scenarios/:id",
+    h((req) => ({ scenario: scenarios.meta(String(req.params.id)) })),
+  );
+
+  router.get(
+    "/scenarios/:id/revisions/:rev",
+    h((req) => revisionOut(scenarios.read(String(req.params.id), revNumber(req)))),
+  );
+
+  router.post(
+    "/runs/:id/scenario",
+    h((req, res) => {
+      const r = runOf(req);
+      const author = parse(ApproveRequestSchema, req.body).author ?? "human";
+      const d = draftFromRun(runs.store, scenarios, r.id, author);
+      res.status(201);
+      return { ...revisionOut(d), legacy: d.legacy, omitted: d.omitted };
+    }),
+  );
+
+  router.post(
+    "/scenarios/:id/revisions",
+    h((req, res) => {
+      const b = parse(ReviseRequestSchema, req.body);
+      const d = scenarios.addRevision(String(req.params.id), { doc: b.document, note: b.note, createdBy: b.author ?? "human", ...(b.resolve ? { resolve: b.resolve } : {}) });
+      res.status(201);
+      return revisionOut(d);
+    }),
+  );
+
+  router.post(
+    "/scenarios/:id/revisions/:rev/approve",
+    h((req) => {
+      const b = parse(ApproveRequestSchema, req.body);
+      const id = String(req.params.id);
+      scenarios.approve(id, revNumber(req), b.author ?? "human");
+      return { scenario: scenarios.meta(id) };
     }),
   );
 
