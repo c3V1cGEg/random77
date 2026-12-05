@@ -5,6 +5,10 @@ import type { ToolResult } from "../../../shared/tools.js";
 import type { Snapshot } from "../../knowledge/service.js";
 import { listSelected, readEvidence } from "../../knowledge/evidence.js";
 import { workingTree } from "../../knowledge/guard.js";
+import { applyChange, readWorkingFile, reviewChanges, type ChangeOp } from "../../knowledge/change.js";
+import { bootstrapKnowledge } from "../../knowledge/bootstrap.js";
+import { KnowledgeError } from "../../knowledge/errors.js";
+import path from "node:path";
 import { RunIdSchema } from "../../../shared/ids.js";
 import { defineTool, type ToolDeps } from "./runtime.js";
 
@@ -31,6 +35,11 @@ function head(s: Snapshot): Record<string, unknown> {
 /** knowledge_status, knowledge_search, knowledge_read (docs/knowledge-decisions.md KD10). Read-only. */
 export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void {
   const k = () => deps.app.knowledge;
+  const client = () => deps.clientSessionId() ?? "local";
+  const fail = (e: unknown): ToolResult => {
+    if (e instanceof KnowledgeError) return { status: "ERROR", code: e.code, error: e.message.slice(0, 1000) };
+    throw e;
+  };
 
   defineTool(
     server,
@@ -96,14 +105,19 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
   defineTool(
     server,
     "knowledge_read",
-    "Read one approved rule with the rules it links to and that link to it (depth 0-3, each rule once), or the glossary (glossary: true, optional term filter).",
+    "Read one approved rule with the rules it links to and that link to it (depth 0-3, each rule once), the glossary (glossary: true, optional term), or a working-tree file (path; required before changing a file with uncommitted edits).",
     {
       id: RuleIdSchema.optional(),
+      path: z.string().max(300).optional(),
       depth: z.number().int().min(0).max(3).default(1),
       glossary: z.boolean().optional(),
       term: z.string().max(100).optional(),
     },
     async (a): Promise<ToolResult> => {
+      if (a.path) {
+        const f = await readWorkingFile((await k().load({ fresh: true })).status, a.path, k().reads(client()));
+        return { status: "OK", file: f };
+      }
       const s = await k().load();
       if (a.glossary) {
         const t = a.term?.toLowerCase();
@@ -144,6 +158,58 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
       const rec = store.get(a.run);
       if (!rec.extraction) return { status: "ERROR", error: `run ${a.run} is not selected for knowledge extraction; a human selects it in the UI` };
       return { status: "OK", ...readEvidence(store, rec, a.cursor ?? 0, a.limit ?? 50) };
+    },
+  );
+
+  defineTool(
+    server,
+    "knowledge_write",
+    "After the user agrees: write, move or delete one file in the clone's working tree, or bootstrap the skeleton (authorized: true). Refuses the default branch, invalid changes, retired IDs, unread user edits. Never commits.",
+    {
+      action: z.enum(["write", "move", "delete", "bootstrap"]),
+      path: z.string().max(300).optional(),
+      to: z.string().max(300).optional().describe("move: new path"),
+      content: z.string().max(262_144).optional().describe("full file content"),
+      authorized: z.boolean().optional(),
+    },
+    async (a): Promise<ToolResult> => {
+      try {
+        if (a.action === "bootstrap") {
+          const r = await bootstrapKnowledge(k().config, path.join(deps.app.opts.resourcesDir, "knowledge-bootstrap"), { authorized: a.authorized === true });
+          return { status: "OK", ...r, next: "The user reviews and commits the new files." };
+        }
+        if (!a.path) return { status: "ERROR", error: "give path" };
+        let op: ChangeOp;
+        if (a.action === "write") {
+          if (a.content === undefined) return { status: "ERROR", error: "give content" };
+          op = { action: "write", path: a.path, content: a.content };
+        } else if (a.action === "move") {
+          if (!a.to) return { status: "ERROR", error: "give to" };
+          op = { action: "move", path: a.path, to: a.to };
+        } else op = { action: "delete", path: a.path };
+        const s = await k().load({ fresh: true });
+        const retired = new Set((s.validation?.retired ?? []).map((x) => x.id));
+        const r = await applyChange(s.status, op, k().reads(client()), retired);
+        return { status: "OK", ...r, next: "Call knowledge_review when all files are written." };
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  defineTool(
+    server,
+    "knowledge_review",
+    "Validate the working tree and compare it with the approved revision: changed files and rules, rules that link to them, diff.",
+    {},
+    async (): Promise<ToolResult> => {
+      try {
+        const s = await k().load({ fresh: true });
+        if (!s.tree || !s.validation || !s.index) return { status: "ERROR", ...head(s), error: `the knowledge repository is ${s.status.state}` };
+        return { status: "OK", ...head(s), ...(await reviewChanges(s.status, { tree: s.tree, validation: s.validation, index: s.index })) };
+      } catch (e) {
+        return fail(e);
+      }
     },
   );
 }

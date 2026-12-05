@@ -76,8 +76,6 @@ describe("skill source tree", () => {
 
 describe("knowledge-extraction skill source tree", () => {
   const KE = path.resolve("resources/skills/knowledge-extraction");
-  /** Change tools that later tasks add. */
-  const SCHEDULED = new Set(["knowledge_write", "knowledge_review"]);
   let app: App;
   let c: TestClient;
   beforeAll(async () => {
@@ -103,8 +101,8 @@ describe("knowledge-extraction skill source tree", () => {
     const { tools } = await c.client.listTools();
     const server = new Set(tools.map((t) => t.name));
     const used = new Set(files.flatMap((f) => toolNames(fs.readFileSync(f, "utf8"))));
-    expect([...used].filter((n) => !server.has(n) && !SCHEDULED.has(n))).toEqual([]);
-    for (const n of ["knowledge_status", "knowledge_search", "knowledge_read", "knowledge_evidence"]) expect(used, n).toContain(n);
+    expect([...used].filter((n) => !server.has(n))).toEqual([]);
+    for (const n of ["knowledge_status", "knowledge_search", "knowledge_read", "knowledge_evidence", "knowledge_write", "knowledge_review"]) expect(used, n).toContain(n);
   });
 });
 

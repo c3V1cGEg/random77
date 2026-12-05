@@ -5,6 +5,7 @@ import { buildIndex, serializeIndex, type IndexedRule, type KnowledgeIndex } fro
 import { readRevisionTree } from "./approved.js";
 import { knowledgeStatus, type KnowledgeStatus } from "./status.js";
 import type { KnowledgeTree } from "./tree.js";
+import type { ReadHashes } from "./change.js";
 import { validateTree, type ValidationResult } from "./validate.js";
 
 /** The approved revision in memory: its files, validation and index. */
@@ -66,6 +67,19 @@ export class KnowledgeService {
 
   get application(): string | undefined {
     return this.cfg.application;
+  }
+
+  get config(): AppConfig["knowledge"] {
+    return this.cfg;
+  }
+
+  private readonly clientReads = new Map<string, ReadHashes>();
+
+  /** Working-tree files that one MCP client read or wrote, with their hashes (KD7). */
+  reads(client: string): ReadHashes {
+    let m = this.clientReads.get(client);
+    if (!m) this.clientReads.set(client, (m = new Map()));
+    return m;
   }
 
   /**
