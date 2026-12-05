@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { addedFileDiff } from "../../src/server/knowledge/change.js";
 import { assertWritable, workingTree } from "../../src/server/knowledge/guard.js";
 import { knowledgeStatus } from "../../src/server/knowledge/status.js";
 import { createFakeKnowledgeRepo, type FakeKnowledgeRepo } from "../helpers/fakeKnowledgeRepo.js";
@@ -101,5 +102,14 @@ describe("working-tree guard", () => {
     const dir = path.resolve("src/server/knowledge");
     for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".ts") && x !== "git.ts"))
       expect(fs.readFileSync(path.join(dir, f), "utf8"), f).not.toMatch(/child_process/);
+  });
+});
+
+describe("addedFileDiff", () => {
+  it("shows a whole new file, binary files and a missing final newline", () => {
+    expect(addedFileDiff("a.md", "x\ny\n")).toBe("diff --git a/a.md b/a.md\nnew file\n--- /dev/null\n+++ b/a.md\n@@ -0,0 +1,2 @@\n+x\n+y\n");
+    expect(addedFileDiff("a.md", "x")).toBe("diff --git a/a.md b/a.md\nnew file\n--- /dev/null\n+++ b/a.md\n@@ -0,0 +1,1 @@\n+x\n\\ No newline at end of file\n");
+    expect(addedFileDiff("a.md", "")).toBe("diff --git a/a.md b/a.md\nnew file\n--- /dev/null\n+++ b/a.md\n");
+    expect(addedFileDiff("applications/s/assets/a.png", undefined)).toBe("diff --git a/applications/s/assets/a.png b/applications/s/assets/a.png\nnew file\nBinary file applications/s/assets/a.png added\n");
   });
 });

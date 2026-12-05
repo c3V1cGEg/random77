@@ -246,7 +246,10 @@ export async function reviewChanges(s: KnowledgeStatus, approved: RevisionFiles,
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([id, m]) => ({ id, links: [...m.keys()].sort().map((k) => ({ to: k.split("\0")[0]!, type: m.get(k)! })) }));
 
-  const d = (await git(s.repoPath, ["diff", "--no-color", "--no-ext-diff", base.revision, "--"])).stdout;
+  const tracked = (await git(s.repoPath, ["diff", "--no-color", "--no-ext-diff", base.revision, "--"])).stdout;
+  // `git diff` does not show untracked files: a new rule is untracked until the user adds it.
+  const shown = new Set([...tracked.matchAll(/^diff --git a\/.* b\/(.*)$/gm)].map((m) => m[1]));
+  const d = tracked + files.filter((f) => f.change === "added" && !shown.has(f.path)).map((f) => addedFileDiff(f.path, tree.text.get(f.path))).join("");
   return {
     ...(s.branch ? { branch: s.branch } : {}),
     writable: wt?.writable ?? false,
@@ -257,4 +260,13 @@ export async function reviewChanges(s: KnowledgeStatus, approved: RevisionFiles,
     diff: d.length > maxDiff ? d.slice(0, maxDiff) : d,
     ...(d.length > maxDiff ? { diffTruncated: true as const } : {}),
   };
+}
+
+/** A unified diff that adds a whole file, for a file that `git diff` does not show (untracked). */
+export function addedFileDiff(rel: string, text: string | undefined): string {
+  const head = `diff --git a/${rel} b/${rel}\nnew file\n`;
+  if (text === undefined) return `${head}Binary file ${rel} added\n`;
+  const lines = text.endsWith("\n") ? text.slice(0, -1).split("\n") : text.split("\n");
+  const body = text === "" ? "" : `@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}`).join("\n")}\n${text.endsWith("\n") ? "" : "\\ No newline at end of file\n"}`;
+  return `${head}--- /dev/null\n+++ b/${rel}\n${body}`;
 }

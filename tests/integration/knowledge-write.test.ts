@@ -114,5 +114,8 @@ describe("knowledge change tools", () => {
     );
     expect(r.diff).toContain("+The total shows the discount.");
     expect(r.diff).toContain("+Agent sentence.");
+    // The new file is untracked; the diff still shows its content.
+    expect(r.diff).toContain("diff --git a/applications/shop/business-rules/labels/BR-020.md b/applications/shop/business-rules/labels/BR-020.md\nnew file\n--- /dev/null\n+++ b/applications/shop/business-rules/labels/BR-020.md\n@@ -0,0 +1,");
+    expect(r.diff).toContain("+id: BR-020");
   });
 });
