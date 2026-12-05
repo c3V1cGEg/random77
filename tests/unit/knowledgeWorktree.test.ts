@@ -1,7 +1,8 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { addedFileDiff } from "../../src/server/knowledge/change.js";
+import { addedFileDiff, validateWorkingTree } from "../../src/server/knowledge/change.js";
 import { assertWritable, workingTree } from "../../src/server/knowledge/guard.js";
 import { knowledgeStatus } from "../../src/server/knowledge/status.js";
 import { createFakeKnowledgeRepo, type FakeKnowledgeRepo } from "../helpers/fakeKnowledgeRepo.js";
@@ -111,5 +112,26 @@ describe("addedFileDiff", () => {
     expect(addedFileDiff("a.md", "x")).toBe("diff --git a/a.md b/a.md\nnew file\n--- /dev/null\n+++ b/a.md\n@@ -0,0 +1,1 @@\n+x\n\\ No newline at end of file\n");
     expect(addedFileDiff("a.md", "")).toBe("diff --git a/a.md b/a.md\nnew file\n--- /dev/null\n+++ b/a.md\n");
     expect(addedFileDiff("applications/s/assets/a.png", undefined)).toBe("diff --git a/applications/s/assets/a.png b/applications/s/assets/a.png\nnew file\nBinary file applications/s/assets/a.png added\n");
+  });
+});
+
+describe("validateWorkingTree", () => {
+  it("reuses the validation while no file changes, and validates again after a change", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "bt-kv-"));
+    try {
+      fs.writeFileSync(path.join(dir, "README.md"), "# KB\n");
+      const a = validateWorkingTree(dir);
+      expect(validateWorkingTree(dir).validation).toBe(a.validation);
+      // Same size, new content and time: validated again.
+      fs.writeFileSync(path.join(dir, "README.md"), "# KX\n");
+      fs.utimesSync(path.join(dir, "README.md"), new Date(Date.now() + 5000), new Date(Date.now() + 5000));
+      const b = validateWorkingTree(dir);
+      expect(b.validation).not.toBe(a.validation);
+      expect(b.tree.text.get("README.md")).toBe("# KX\n");
+      fs.writeFileSync(path.join(dir, "glossary.md"), "x");
+      expect(validateWorkingTree(dir).validation).not.toBe(b.validation);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -97,9 +97,8 @@ export async function applyChange(
   }
 
   // Validate the working tree with the change applied in memory: refuse new errors.
-  const before = loadWorkingTree(repoPath);
+  const { tree: before, validation: vBefore } = validateWorkingTree(repoPath);
   const after = applyToTree(before, op);
-  const vBefore = validateTree(before);
   const vAfter = validateTree(after);
   const known = new Set(vBefore.errors.map(issueKey));
   const added = vAfter.errors.filter((e) => !known.has(issueKey(e)));
@@ -116,6 +115,9 @@ export async function applyChange(
     fs.renameSync(abs[0]!, abs[1]!);
   } else fs.rmSync(abs[0]!);
   touched.forEach((p, i) => reads.set(p, fileHash(abs[i]!)));
+  // The next write or review starts from this tree: keep its validation.
+  const stamp = loadWorkingTree(repoPath).stamp;
+  if (stamp) validated.set(repoPath, { stamp, validation: vAfter });
 
   return {
     branch,
@@ -124,6 +126,19 @@ export async function applyChange(
     ...(op.action === "move" ? { to: op.to } : {}),
     warnings: vAfter.warnings.filter((w) => w.file !== undefined && touched.includes(w.file)),
   };
+}
+
+/** The last validation of each working tree, by stamp: validation takes most of the time of a write. */
+const validated = new Map<string, { stamp: string; validation: ValidationResult }>();
+
+/** Loads and validates a working tree; the validation is reused while no file changes. */
+export function validateWorkingTree(repoPath: string): { tree: KnowledgeTree; validation: ValidationResult } {
+  const tree = loadWorkingTree(repoPath);
+  const hit = validated.get(repoPath);
+  if (hit && hit.stamp === tree.stamp) return { tree, validation: hit.validation };
+  const validation = validateTree(tree);
+  if (tree.stamp) validated.set(repoPath, { stamp: tree.stamp, validation });
+  return { tree, validation };
 }
 
 function applyToTree(t: KnowledgeTree, op: ChangeOp): KnowledgeTree {
@@ -205,8 +220,7 @@ export interface RevisionFiles {
 export async function reviewChanges(s: KnowledgeStatus, approved: RevisionFiles, base: RevisionFiles = approved, maxDiff = 20_000): Promise<Review> {
   if (!s.repoPath || !s.revision) throw new KnowledgeError("NOT_AVAILABLE", `the knowledge repository is ${s.state}`);
   const wt = await workingTree(s, 0);
-  const tree = loadWorkingTree(s.repoPath);
-  const v = validateTree(tree);
+  const { tree, validation: v } = validateWorkingTree(s.repoPath);
   const index = buildIndex(v);
 
   const files: FileChange[] = [];

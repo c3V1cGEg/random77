@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -14,6 +15,8 @@ export interface TreeEntry {
 export interface KnowledgeTree {
   entries: TreeEntry[];
   text: Map<string, string>;
+  /** Working trees only: a hash of every path, size and modification time. Equal stamps mean equal content. */
+  stamp?: string;
 }
 
 /** Text files larger than this are not loaded; the validator reports them. */
@@ -38,12 +41,14 @@ export function treeFromFiles(files: Record<string, string>, extra: TreeEntry[] 
 export function loadWorkingTree(root: string, skip: string[] = []): KnowledgeTree {
   const entries: TreeEntry[] = [];
   const text = new Map<string, string>();
+  const stamp = createHash("sha256");
   const walk = (dir: string, rel: string) => {
     for (const name of fs.readdirSync(dir).sort()) {
       if (!rel && (name === ".git" || skip.includes(name))) continue;
       const abs = path.join(dir, name);
       const p = rel ? `${rel}/${name}` : name;
       const st = fs.lstatSync(abs);
+      stamp.update(`${p}\0${st.size}\0${st.mtimeMs}\0${st.mode}\n`);
       if (st.isSymbolicLink()) entries.push({ path: p, kind: "symlink", size: 0 });
       else if (st.isDirectory()) walk(abs, p);
       else if (st.isFile()) {
@@ -54,5 +59,5 @@ export function loadWorkingTree(root: string, skip: string[] = []): KnowledgeTre
   };
   walk(root, "");
   entries.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return { entries, text };
+  return { entries, text, stamp: stamp.digest("hex") };
 }
