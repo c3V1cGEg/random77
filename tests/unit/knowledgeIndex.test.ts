@@ -30,7 +30,7 @@ describe("knowledge index", () => {
 
   it("resolves a reference after the target file moves", () => {
     const f = files();
-    const moved = { ...f, "applications/shop/tables/sorting.md": f[UX]! };
+    const moved: Record<string, string> = { ...f, "applications/shop/tables/sorting.md": f[UX]! };
     delete moved[UX];
     const i = index(moved);
     expect(i.rules["UX-TABLE-003"]!.path).toBe("applications/shop/tables/sorting.md");
