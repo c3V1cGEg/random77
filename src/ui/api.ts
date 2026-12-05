@@ -47,6 +47,7 @@ export const api = {
   instruct: (id: string, text: string) => request<{ instruction: Instruction }>(`runs/${enc(id)}/instructions`, { text }),
   intervene: (id: string, description: string, sessionId?: string) =>
     request<{ event: RunEvent }>(`runs/${enc(id)}/intervention`, { description, ...(sessionId ? { sessionId } : {}) }),
+  extraction: (id: string, include: boolean) => request<{ extraction: { selectedAt: string; by: string } | null }>(`runs/${enc(id)}/knowledge-extraction`, { include }),
   reconcile: (id: string, summary: string) => request<{ run: RunSummary }>(`runs/${enc(id)}/reconcile`, { summary }),
   scenarios: (suiteId?: string) => request<{ scenarios: ScenarioMeta[] }>(`scenarios${suiteId ? `?suiteId=${enc(suiteId)}` : ""}`),
   scenario: (id: string) => request<{ scenario: ScenarioMeta }>(`scenarios/${enc(id)}`),

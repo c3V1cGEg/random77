@@ -467,6 +467,16 @@ export class RunManager implements RunBinding {
   }
 
   /** Records the approved knowledge revision the run is planned with. */
+  /** Selects or deselects a run as evidence for knowledge extraction. It only stores the flag. */
+  setExtraction(runId: string, include: boolean, by = "human"): RunRecord {
+    const cur = this.store.get(runId);
+    if (include === Boolean(cur.extraction)) return cur;
+    return this.store.update(runId, (r) => {
+      if (include) r.extraction = { selectedAt: new Date().toISOString(), by };
+      else delete r.extraction;
+    });
+  }
+
   setKnowledge(runId: string, knowledge: { revision: string; state: string }): void {
     const cur = this.store.get(runId).knowledge;
     if (cur?.revision === knowledge.revision && cur.state === knowledge.state) return;

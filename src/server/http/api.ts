@@ -5,7 +5,7 @@ import { z as zod, type z } from "zod";
 import {
   ControlRequestSchema,
   InstructionRequestSchema,
-  InterventionRequestSchema,
+  ExtractionRequestSchema, InterventionRequestSchema,
   ReconcileRequestSchema,
   NoteRequestSchema,
   PlanDecisionSchema,
@@ -393,6 +393,16 @@ export function createApiRouter(deps: ApiDeps): Router {
       const i = parse(InterventionRequestSchema, req.body);
       if (i.sessionId && !r.sessions.some((s) => s.sessionId === i.sessionId)) throw new HttpError(400, `session ${i.sessionId} is not part of this run`);
       return { event: runs.intervene(r.id, i.description, i.sessionId) };
+    }),
+  );
+
+  // Selects the run as evidence for knowledge extraction; nothing else happens (plan 003 §7).
+  router.post(
+    "/runs/:id/knowledge-extraction",
+    h((req) => {
+      const r = runOf(req);
+      const x = parse(ExtractionRequestSchema, req.body);
+      return { extraction: runs.setExtraction(r.id, x.include, x.author ?? "human").extraction ?? null };
     }),
   );
 

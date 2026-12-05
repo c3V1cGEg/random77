@@ -85,6 +85,28 @@ describe("rule links in runs", () => {
     expect(md()).toContain("No follow-up tests are recommended.");
   });
 
+  it("store and remove the knowledge extraction flag over HTTP, and trigger nothing", async () => {
+    const url = `${app.url}api/runs/${c.run}/knowledge-extraction`;
+    const post = (body: unknown) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const before = { runs: app.runs.store.listRuns().length, events: app.runs.store.events(c.run).length, rec: app.runs.store.get(c.run) };
+    const on = await post({ include: true });
+    expect(on.status).toBe(200);
+    expect((await on.json()).extraction).toMatchObject({ by: "human" });
+    const rec = app.runs.store.get(c.run);
+    expect(rec.extraction?.selectedAt).toBeTruthy();
+    expect(RunRecordSchema.parse(JSON.parse(fs.readFileSync(`${app.runs.store.root}/${rec.dir}/run.json`, "utf8"))).extraction).toEqual(rec.extraction);
+    expect((await (await post({ include: true })).json()).extraction).toEqual(rec.extraction);
+    const off = await post({ include: false });
+    expect((await off.json()).extraction).toBeNull();
+    expect(app.runs.store.get(c.run).extraction).toBeUndefined();
+    expect((await post({ include: "yes" })).status).toBe(400);
+    // Nothing started: no run, event, lifecycle or control change.
+    const after = app.runs.store.get(c.run);
+    expect(app.runs.store.listRuns().length).toBe(before.runs);
+    expect(app.runs.store.events(c.run).length).toBe(before.events);
+    expect([after.lifecycle, after.control, after.cases]).toEqual([before.rec.lifecycle, before.rec.control, before.rec.cases]);
+  });
+
   it("keep old runs valid: the fields are optional", () => {
     const old = { ...app.runs.store.get(c.run), cases: [{ id: "TC-01", title: "x", result: "PASS" }] } as Record<string, unknown>;
     delete old.knowledge;

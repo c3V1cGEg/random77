@@ -152,6 +152,8 @@ export const RunRecordSchema = z
     knowledge: z.object({ revision: z.string().regex(/^[0-9a-f]{40,64}$/), state: z.string().max(32) }).strict().optional(),
     /** Recommended follow-up tests for the report; the last list given to test_run_report. */
     followUps: z.array(FollowUpSchema).max(20).optional(),
+    /** Set while a human selects the run as evidence for knowledge extraction. Selecting starts nothing. */
+    extraction: z.object({ selectedAt: z.string(), by: z.string().max(64) }).strict().optional(),
   })
   .strict();
 export type RunRecord = z.infer<typeof RunRecordSchema>;

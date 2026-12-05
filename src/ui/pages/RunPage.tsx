@@ -96,6 +96,15 @@ export function RunPage({ runId }: { runId: string }) {
             </>
           )}
         </p>
+        <label className="extraction" title="Only selects this run as evidence. It does not start an extraction.">
+          <input
+            type="checkbox"
+            checked={Boolean(run.extraction)}
+            disabled={busy !== undefined}
+            onChange={(e) => void act("Extraction selection", () => api.extraction(run.id, e.target.checked))}
+          />{" "}
+          Include in knowledge extraction
+        </label>
         {run.replay && (
           <p>
             <span className="badge neutral">replay</span> of scenario{" "}

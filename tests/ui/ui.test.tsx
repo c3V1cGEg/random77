@@ -173,7 +173,32 @@ describe("UI", () => {
     const { container } = render(<RunPage runId="r_1" />);
     await screen.findByText("TC-01");
     expect(container.querySelectorAll(".rule-id")).toHaveLength(0);
-    expect(screen.queryByText(/knowledge/)).toBeNull();
+    expect(screen.queryByText(/· knowledge/)).toBeNull();
+  });
+
+  it("selects and deselects a run for knowledge extraction with a checkbox", async () => {
+    let selected = false;
+    routes["POST /api/runs/r_1/knowledge-extraction"] = { extraction: null };
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const u = String(url);
+      calls.push({ url: u, ...(init ? { init } : {}) });
+      if (u === "/api/runs/r_1/knowledge-extraction") selected = JSON.parse(String(init!.body)).include;
+      const body =
+        u === "/api/runs/r_1"
+          ? { run: runRecord(selected ? { extraction: { selectedAt: "2026-01-01T00:00:00Z", by: "human" } } : {}), plan: "", executing: false, attached: true }
+          : routes[`${init?.method ?? "GET"} ${u}`];
+      return new Response(JSON.stringify(body ?? { error: "nope" }), { status: body ? 200 : 404, headers: { "Content-Type": "application/json" } });
+    });
+    render(<RunPage runId="r_1" />);
+    const box = (await screen.findByLabelText("Include in knowledge extraction")) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    await waitFor(() => expect(box.checked).toBe(true));
+    expect(JSON.parse(String(calls.find((c) => c.url.endsWith("/knowledge-extraction"))!.init!.body))).toEqual({ include: true });
+    fireEvent.click(box);
+    await waitFor(() => expect(box.checked).toBe(false));
+    // Only the flag route and run reloads were called.
+    expect(new Set(calls.filter((c) => c.init?.method === "POST").map((c) => c.url))).toEqual(new Set(["/api/runs/r_1/knowledge-extraction"]));
   });
 
   it("shows API errors and offers intervention only when paused", async () => {

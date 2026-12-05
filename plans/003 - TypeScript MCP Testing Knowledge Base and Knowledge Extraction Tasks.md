@@ -94,7 +94,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## M4 — Evidence selection and extraction (§7, §14.4)
 
-- [ ] **T14** The "Include in knowledge extraction" flag on a run: a checkbox in the UI and an HTTP route. Marking a run only selects it; it does not start an extraction.
+- [x] **T14** The "Include in knowledge extraction" flag on a run: a checkbox in the UI and an HTTP route. Marking a run only selects it; it does not start an extraction.
   Done when: tests show the flag is stored, can be removed, and triggers nothing.
 - [ ] **T15** An MCP tool that lists the selected runs across sessions and reads a bounded, redacted evidence bundle for each (task, plan, assertions, defects, human notes). It never returns screenshots or local paths for sharing.
   Done when: tests cover the selection, pagination and redaction.

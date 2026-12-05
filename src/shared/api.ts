@@ -43,6 +43,7 @@ export const InstructionRequestSchema = z.object({ text: z.string().min(1).max(4
 export const PlanDecisionSchema = z.object({ decision: z.enum(["approve", "request_changes"]), revision: z.number().int().positive(), comment: z.string().max(4000).optional() }).strict();
 /** The human's reconciliation after an operation with an unknown outcome (e.g. in a paused replay). */
 export const ReconcileRequestSchema = z.object({ summary: z.string().min(1).max(2000), operationIds: z.array(z.string().max(32)).max(20).optional() }).strict();
+export const ExtractionRequestSchema = z.object({ include: z.boolean(), author: z.string().max(64).optional() }).strict();
 export const InterventionRequestSchema = z.object({ description: z.string().min(1).max(4000), sessionId: z.string().optional() }).strict();
 
 export const SseEventSchema = z.discriminatedUnion("kind", [
