@@ -3,6 +3,8 @@ import { z } from "zod";
 import { ApplicationIdSchema, RuleIdSchema, RuleKindSchema, ScopeSchema, TagSchema } from "../../../shared/knowledge.js";
 import type { ToolResult } from "../../../shared/tools.js";
 import type { Snapshot } from "../../knowledge/service.js";
+import { listSelected, readEvidence } from "../../knowledge/evidence.js";
+import { RunIdSchema } from "../../../shared/ids.js";
 import { defineTool, type ToolDeps } from "./runtime.js";
 
 /** What the agent does in each state (plan §10). */
@@ -112,6 +114,25 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
       }
       const { id, title, kind, scope, tags, path: file, body, related } = r.rule;
       return { status: "OK", ...head(s), rule: { id, title, kind, scope, tags, path: file, related, body }, linked: r.linked, ...(r.truncated ? { truncated: true } : {}) };
+    },
+  );
+
+  defineTool(
+    server,
+    "knowledge_evidence",
+    "Without run: list runs a human selected for knowledge extraction (all suites). With run: its redacted evidence (task, plan, cases, assertions, defects, human notes); no screenshots or paths. Page with cursor/next.",
+    {
+      run: RunIdSchema.optional(),
+      cursor: z.number().int().min(0).optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    },
+    async (a): Promise<ToolResult> => {
+      const store = deps.app.runs.store;
+      if (!a.run) return { status: "OK", ...listSelected(store, a.cursor ?? 0, Math.min(a.limit ?? 20, 50)) };
+      if (!store.has(a.run)) return { status: "ERROR", error: `run ${a.run} not found` };
+      const rec = store.get(a.run);
+      if (!rec.extraction) return { status: "ERROR", error: `run ${a.run} is not selected for knowledge extraction; a human selects it in the UI` };
+      return { status: "OK", ...readEvidence(store, rec, a.cursor ?? 0, a.limit ?? 50) };
     },
   );
 }
