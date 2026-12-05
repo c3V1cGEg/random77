@@ -86,7 +86,7 @@ export function registerVerifyTools(server: McpServer, deps: ToolDeps): void {
     run: runArg,
     sessionId: sessionArg,
     pageId: pageArg,
-    check: z.enum(CHECKS).describe("visible|hidden|enabled|disabled|checked|unchecked|text (contains)|exactText|value|count need a target; url/title check the page (contains); dialog checks the pending dialog's message (contains) without touching the page."),
+    check: z.enum(CHECKS).describe("Element checks need a target; text, url, title and dialog (the pending dialog's message) match a part."),
     target: TargetSchema.optional(),
     expected: z.union([z.string().max(500), z.number()]).optional().describe("Expected text/value/count/url fragment/title fragment."),
     timeoutMs: z.number().int().min(0).max(120_000).optional(),

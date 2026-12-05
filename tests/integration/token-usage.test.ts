@@ -121,9 +121,9 @@ describe("token usage of a representative workflow", () => {
     const over = rows.filter((x) => x.resultBytes > (x.tool === "test_run_read" ? 3_200 : 1_000));
     expect(over, JSON.stringify(over)).toEqual([]);
     expect(results).toBeLessThan(6_500);
-    expect(toolsBytes).toBeLessThan(45_500);
-    expect(perTool[0]![1]).toBeLessThan(2_600);
-    expect(instructionsBytes).toBeLessThan(2_600);
+    expect(toolsBytes).toBeLessThan(16_500);
+    expect(perTool[0]![1]).toBeLessThan(1_800);
+    expect(instructionsBytes).toBeLessThan(1_600);
     expect(wire.received).toBeLessThan(results * 2 + toolsBytes + 6_000);
   });
 });

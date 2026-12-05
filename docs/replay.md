@@ -25,7 +25,7 @@ Tips for the people who write the test task:
 
 ## 2. Creating and reviewing a scenario
 
-- **Create:** in the UI, open a finished run and choose **Replay…**. It drafts a scenario from the run when there is none yet, and opens the scenario page. Over the API, use `POST /api/runs/:id/scenario`. Through MCP, use `scenario_record`. The recorder builds revision 1 from the events:
+- **Create:** in the UI, open a finished run and choose **Replay…**. It drafts a scenario from the run when there is none yet, and opens the scenario page. Over the API, use `POST /api/runs/:id/scenario`. Through MCP, use `scenario_record` (the agent first lists the replay tools with `tools_enable`). The recorder builds revision 1 from the events:
   - failed actions are left out;
   - query strings are removed from navigations (gap `QUERY_DROPPED`);
   - anything it could not turn into a reliable step is listed as a **gap** with its step and source event.

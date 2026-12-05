@@ -35,7 +35,7 @@ export function registerSessionTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "browser_open",
-    "Open (or reuse) a named, isolated, persistent Chrome session using a configured profile, optionally navigating to an allowed URL. Always pass sessionId explicitly. Logins are performed manually by the human in the visible window.",
+    "Open (or reuse) a named, isolated, persistent Chrome session with a configured profile, optionally at an allowed URL.",
     { run: runArg, sessionId: sessionArg, profileId: z.string().min(1).max(64).describe("Configured profile ID."), url: z.string().url().optional(),
       role: z.string().min(1).max(64).optional().describe("Role label for this session, e.g. 'requester'; defaults to the profile's role."),
     },

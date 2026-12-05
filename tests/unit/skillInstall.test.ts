@@ -49,10 +49,10 @@ describe("skill installation", () => {
     const { root, target } = project();
     const text = buildBundle(loadSkillTree(path.resolve("resources/skills/browser-testing")));
     const r = installSkill(text, target);
-    expect(r).toMatchObject({ action: "installed", version: "1.1.0" });
+    expect(r).toMatchObject({ action: "installed", version: "1.2.0" });
     const src = snapshot(path.resolve("resources/skills/browser-testing"));
     const got = snapshot(target);
-    expect(JSON.parse(got[INSTALL_MANIFEST]!)).toMatchObject({ version: "1.1.0", bundleId: r.bundleId });
+    expect(JSON.parse(got[INSTALL_MANIFEST]!)).toMatchObject({ version: "1.2.0", bundleId: r.bundleId });
     delete got[INSTALL_MANIFEST];
     expect(got).toEqual(src);
     expect(fs.readdirSync(path.join(root, ".claude"))).toEqual(["skills"]);

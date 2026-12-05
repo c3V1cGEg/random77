@@ -41,24 +41,32 @@ export type Container = z.infer<typeof ContainerSchema>;
  */
 export const TargetSchema = z
   .object({
-    ref: ElementRefSchema.optional().describe("Element ref from the latest snapshot of this session/page."),
+    ref: ElementRefSchema.optional(),
     // A validated string, not an enum: the 70-role list would be repeated in every tool schema.
-    role: roleField.describe("ARIA role, e.g. button, link, textbox, checkbox, combobox, heading, row, cell, dialog, alert."),
-    name: z.string().max(200).optional().describe("Accessible name (with role)."),
+    role: roleField,
+    name: z.string().max(200).optional(),
     label: z.string().max(200).optional(),
     testId: z.string().max(200).optional(),
     text: z.string().max(200).optional(),
     placeholder: z.string().max(200).optional(),
     exact: z.boolean().optional(),
-    nth: z.number().int().min(0).max(100).optional().describe("Pick the nth match (0-based) when several elements match."),
-    within: ContainerSchema.optional().describe("Container, e.g. {role:'row',hasText:'ORD-17'}"),
+    nth: z.number().int().min(0).max(100).optional(),
+    within: ContainerSchema.optional(),
   })
   .strict()
   .refine(STRATEGY, {
     message: "give exactly one of ref, role(+name), label, testId, text, placeholder",
   })
   .refine((t) => t.name === undefined || t.role !== undefined, { message: "name requires role" })
-  .refine((t) => !(t.ref && t.within), { message: "a ref already names one element; within is not allowed with it" });
+  .refine((t) => !(t.ref && t.within), { message: "a ref already names one element; within is not allowed with it" })
+  // Listed to the model as one short line instead of the full object schema, which repeats in every
+  // tool that takes a target (see compactSchema). The server still validates the full schema.
+  .meta({
+    listAs: {
+      type: "object",
+      description: "{role,name?}|{label}|{testId}|{text}|{placeholder}|{ref}; optional exact, nth (0-based), within {role,name?|label|testId,hasText?}",
+    },
+  });
 export type Target = z.infer<typeof TargetSchema>;
 
 function describeOne(t: Omit<Target, "within" | "nth"> | Container): string {

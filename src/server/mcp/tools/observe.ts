@@ -28,10 +28,10 @@ export function registerObserveTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "browser_snapshot",
-    "Bounded accessibility (ARIA) snapshot of a page or one component. Element refs [ref=s1e5] (given for interactive, landmark and other non-cell elements; target table cells and text by role+name or text) belong to this session/page and stay valid until it navigates or changes; refresh after DOM changes or STALE_REF. Long output is truncated with a `cursor` for continuation.",
+    "Bounded ARIA snapshot of a page or one component, with element refs [ref=s1e5] (not for table cells or text: target those by role+name or text). Long output is truncated with a `cursor` to continue.",
     {
       run: runArg,
-      sessionId: z.string().describe("Explicit browser session ID."),
+      sessionId: z.string(),
       pageId: pageArg,
       target: TargetSchema.optional().describe("Scope the snapshot to one component (e.g. {role:'form'} or {testId:'grid'})."),
       depth: z.number().int().min(1).max(50).optional(),

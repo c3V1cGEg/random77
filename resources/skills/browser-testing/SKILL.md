@@ -2,7 +2,7 @@
 name: browser-testing
 description: Plan, execute and document authorized browser tests using the local TypeScript MCP server, including multi-user workflows, interactive run control, and evidence-based assertions.
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Browser testing
@@ -67,4 +67,4 @@ When tables or forms are relevant, load references/components/tables.md or refer
 
 ## Install or update
 
-Use the MCP server's get_testing_skill version mode to compare available and installed versions when installation or an update is requested. Do not download the bundle during every test. If needed, request bundle mode and follow the complete bootstrap instructions in its header, using references/installation.md for local validation and rollback. Extract the exact file bodies into the approved project-local .claude/skills/browser-testing directory; validate manifest, boundaries, version and completeness, stage first, and preserve local changes. Do not install an incomplete or truncated response. Verify client recognition; reload or restart if necessary. Use local reference files during testing.
+Use the MCP server's get_testing_skill version mode (list it first with tools_enable {toolsets:['skill']}) to compare available and installed versions when installation or an update is requested. Do not download the bundle during every test. If needed, request bundle mode and follow the complete bootstrap instructions in its header, using references/installation.md for local validation and rollback. Extract the exact file bodies into the approved project-local .claude/skills/browser-testing directory; validate manifest, boundaries, version and completeness, stage first, and preserve local changes. Do not install an incomplete or truncated response. Verify client recognition; reload or restart if necessary. Use local reference files during testing.

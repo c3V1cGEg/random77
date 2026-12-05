@@ -1,7 +1,7 @@
 # Skill installation and update — validation record
 
-The MCP server never writes files on the client machine. `get_testing_skill(mode="bundle")` returns
-one self-describing Markdown bundle; the agent installs it into the project's
+The MCP server never writes files on the client machine. `get_testing_skill(mode="bundle")` (listed
+after `tools_enable` with the group `skill`) returns one self-describing Markdown bundle; the agent installs it into the project's
 `.claude/skills/browser-testing` directory following `references/installation.md`.
 `src/server/skill/install.ts` is the reference installer that defines the expected behaviour and
 is what the tests exercise.

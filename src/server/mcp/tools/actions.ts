@@ -47,7 +47,7 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
   };
 
   const base = { run: runArg, sessionId: sessionArg, pageId: pageArg };
-  const target = TargetSchema.describe("Element target: {role,name} | {label} | {testId} | {text} | {placeholder} | {ref}.");
+  const target = TargetSchema;
 
   defineTool(
     server,

@@ -6,6 +6,7 @@ Discover the actual MCP tools and schemas. The names below match the server; the
 
 - test_run_start/list/attach/detach/status/read/event/wait_for_resume/finish/report: coordinate run discovery, explicit attachment by run ID, approvals, event recording, control and completion. Pass the run ID as `run` to every browser tool. test_run_event types: plan (Markdown revision plus case list), case_start (retestOf for a retest), case_result, step, defect, observation, note, cleanup, acknowledge (delivered instruction IDs), reconcile (after UNCERTAIN results, an interruption or a manual intervention) and checkpoint (see Recording for replay). test_run_read returns scoped, paginated plan, cases, instructions, captured variables, events or run files. test_run_report writes report.md from the saved timeline. For resumption, request only the needed saved plan/progress/evidence and verify actual state before continuing. Use returned identifiers and paths. If the API lacks an essential operation, report it; do not fabricate acknowledgment or state.
 
+- Tool sets: the server lists the tools of an ordinary test run. Others are listed only after `tools_enable {toolsets}`: `replay` (scenario_* and replay_*), `diagnostics` (browser_console_logs, browser_network_errors), `input` (browser_hover, browser_scroll, browser_upload_file), `windows` (browser_switch, browser_focus), `skill` (get_testing_skill). Enable a set when the task needs it, not up front; an error saying a tool is disabled means its set is not enabled yet.
 - browser_open/list/switch/focus/close: manage isolated named persistent profiles (browser_switch and browser_focus only where the server lists them). Logical switch is not OS focus. Close only an authorized session; keep other sessions intact.
 
 - browser_navigate/snapshot: inspect the intended session and primary page; refresh snapshots after navigation, DOM changes, manual intervention, or stale references.
@@ -30,7 +31,7 @@ Every action and assertion is recorded with its target and arguments, so a finis
 ## Repairing a replay
 
 Only when the human asks you to look at a replay that could not find a target:
-1. `replay_failures {run}` gives each step whose target did not resolve: the step (its intent), the failure, diagnostics (same-role elements, candidates), evidence and a snapshot of the role's page.
+1. Enable the tools with `tools_enable {toolsets:['replay']}`. `replay_failures {run}` gives each step whose target did not resolve: the step (its intent), the failure, diagnostics (same-role elements, candidates), evidence and a snapshot of the role's page.
 2. Find the element the step meant. Propose it with `replay_propose_repair {run, step, target, rationale}`, using role and name, label, test ID, text or placeholder, scoped with `within` when needed. No refs and no `nth`. The rationale says why it is the same element (from the snapshot or diagnostics).
 3. Never propose a repair to make a failed assertion pass, and do not change what a check expects: report those as findings. The human approves or rejects in the UI; the approved repair becomes a new scenario revision.
 

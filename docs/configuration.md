@@ -81,6 +81,12 @@ The human signs in once per profile; the profile keeps the sign-in between runs.
 | `secretEnv` | none | Names of environment variables a replay may read for `{ "secret": "NAME" }` values. The value is read when the step runs, used once, and scrubbed from events, reports and logs. It is never written to the scenario or the run. |
 | `emailDomain` | `example.test` | Domain of generated email addresses. Use a reserved test domain or one the application under test accepts. |
 
+## `mcp`
+
+| Key | Default | Meaning |
+|---|---|---|
+| `toolsets` | `[]` | Optional tool groups that every agent sees from the start: `replay`, `diagnostics`, `input`, `windows`, `skill`, or `"all"`. With the default, an agent sees only the core tools and enables a group with `tools_enable` when it needs it. Use `"all"` for a client that does not reload its tool list on `notifications/tools/list_changed`. |
+
 ## `snapshot`
 
 | Key | Default | Meaning |

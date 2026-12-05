@@ -75,6 +75,17 @@ export const ConfigSchema = z
       })
       .strict()
       .prefault({}),
+    mcp: z
+      .object({
+        /**
+         * Optional tool groups listed to every agent from the start. The default lists only the core; an
+         * agent enables a group with tools_enable. Use "all" for a client that does not refresh its tool
+         * list on notifications/tools/list_changed.
+         */
+        toolsets: z.array(z.enum(["all", "replay", "diagnostics", "input", "windows", "skill"])).default([]),
+      })
+      .strict()
+      .prefault({}),
     snapshot: z
       .object({ maxChars: z.number().int().min(500).max(200_000).default(6_000) })
       .strict()

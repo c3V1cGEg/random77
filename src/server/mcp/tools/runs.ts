@@ -264,27 +264,27 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "test_run_event",
-    "Record a timeline event: plan (Markdown revision), case_start, case_result (PASS/FAIL/BLOCKED/SKIPPED/NOT_RUN), step, defect (expected vs actual), observation, note, cleanup, acknowledge (delivered instructions + your response), reconcile (after UNCERTAIN, interruption or intervention), checkpoint (human-only step, e.g. sign-in; expected = state to continue). Browser calls are auto-recorded.",
+    "Record a timeline event: plan (Markdown revision), case_start, case_result, step, defect (expected vs actual), observation, note, cleanup, acknowledge (human instructions), reconcile (after UNCERTAIN, interruption or intervention), checkpoint (human-only step, e.g. sign-in; expected = state to continue). Browser calls are recorded automatically.",
     {
       run: RunIdSchema,
       type: z.enum(["plan", "case_start", "case_result", "step", "defect", "observation", "note", "cleanup", "reconcile", "acknowledge", "checkpoint"]),
-      cleanupStatus: z.enum(["done", "partial", "failed", "skipped"]).optional().describe("Outcome of a cleanup event (default done)."),
-      instructionIds: z.array(z.string().max(32)).max(20).optional().describe("Delivered human instruction IDs being acknowledged (type acknowledge); summary = how you will follow them."),
-      operationIds: z.array(z.string().max(32)).max(20).optional().describe("Uncertain operation IDs this reconcile event resolves (default: all)."),
+      cleanupStatus: z.enum(["done", "partial", "failed", "skipped"]).optional().describe("cleanup; default done"),
+      instructionIds: z.array(z.string().max(32)).max(20).optional().describe("acknowledge; summary = how you follow them"),
+      operationIds: z.array(z.string().max(32)).max(20).optional().describe("reconcile; default all"),
       summary: z.string().min(1).max(500).optional(),
       caseId: CaseIdSchema.optional(),
-      title: z.string().max(300).optional().describe("Case title (case_start)."),
-      retestOf: CaseIdSchema.optional().describe("case_start: original case this new case retests."),
+      title: z.string().max(300).optional(),
+      retestOf: CaseIdSchema.optional().describe("case_start: the case this retests"),
       result: CaseResultSchema.optional(),
-      plan: z.string().max(100_000).optional().describe("Full Markdown plan (type plan)."),
+      plan: z.string().max(100_000).optional().describe("Markdown"),
       cases: z
         .array(z.object({ id: CaseIdSchema, title: z.string().min(1).max(300), strategy: z.string().max(64).optional() }).strict())
         .max(500)
         .optional()
-        .describe("Planned cases (type plan)."),
+        .describe("plan"),
       expected: z.string().max(2000).optional(),
       actual: z.string().max(2000).optional(),
-      evidence: z.array(z.string().max(300)).max(20).optional().describe("Run-relative evidence paths."),
+      evidence: z.array(z.string().max(300)).max(20).optional(),
       sessionId: z.string().max(32).optional(),
       role: z.string().max(64).optional(),
     },
@@ -375,7 +375,11 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
       what: z.enum(["plan", "cases", "instructions", "events", "file", "variables"]),
       afterSeq: z.number().int().min(0).optional(),
       limit: z.number().int().min(1).max(MAX_PAGE).optional(),
-      types: z.array(z.enum(EVENT_TYPES)).max(EVENT_TYPES.length).optional(),
+      types: z
+        .array(z.enum(EVENT_TYPES))
+        .max(EVENT_TYPES.length)
+        .optional()
+        .meta({ listAs: { type: "array", items: { type: "string" }, description: "Event types, e.g. action, assertion, defect, case.result, instruction.queued" } }),
       caseId: CaseIdSchema.optional(),
       path: z.string().max(300).optional().describe("Run-relative text file, e.g. logs/console.txt or report.md."),
       offset: z.number().int().min(0).optional(),
@@ -437,7 +441,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "test_run_wait_for_resume",
-    "Bounded wait while the run is paused or its plan awaits approval (does not occupy the browser queue). Returns as soon as the human resumes, steps, stops, approves or adds an instruction; TIMEOUT if still waiting.",
+    "Bounded wait while the run is paused or its plan awaits approval. Returns when the human resumes, steps, stops, approves or adds an instruction; TIMEOUT if still waiting.",
     { run: RunIdSchema, timeoutMs: z.number().int().min(1000).max(120_000).optional() },
     async (a, extra): Promise<ToolResult> => {
       requireAttached(deps, a.run);

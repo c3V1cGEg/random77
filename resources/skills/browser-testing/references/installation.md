@@ -2,7 +2,7 @@
 
 The server packages one canonical English skill tree in application resources and returns a single Markdown bundle. The bundle begins with bootstrap instructions, semantic version, bundle identifier and a manifest of every relative path. Use exact line-based file boundaries, such as BEGIN FILE: path and END FILE: path; delimiters must be unique and must not occur as literal boundary lines in file bodies. Prefer a manifest with UTF-8 byte lengths and SHA-256 checksums computed by the implementation from the canonical files. Never invent checksum values.
 
-1. Obtain the user's approved project skill directory and check write permission. Compare installed version with get_testing_skill(mode="version"). For an unchanged version, skip retrieval unless repair is requested.
+1. Obtain the user's approved project skill directory and check write permission. List get_testing_skill with tools_enable(toolsets=["skill"]), then compare the installed version with get_testing_skill(mode="version"). For an unchanged version, skip retrieval unless repair is requested.
 
 2. Request get_testing_skill(mode="bundle") only on install/update. If the client reports truncation or the manifest/footer is incomplete, stop; do not install. The implementation must verify client size limits.
 

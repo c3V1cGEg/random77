@@ -11,8 +11,8 @@ skill; this page is the human view of the same process.
    and adjust `profiles` and `policy.allowedDomains`. Invalid configuration stops the application at
    startup with the exact field that is wrong.
 3. Start the application, connect Claude Code (README), and ask the agent to install or update the
-   skill: it compares versions with `get_testing_skill` (`mode: "version"`) and downloads the bundle
-   only when needed. See `docs/skill-installation.md`.
+   skill: it lists `get_testing_skill` with `tools_enable` (group `skill`), compares versions
+   (`mode: "version"`) and downloads the bundle only when needed. See `docs/skill-installation.md`.
 
 ## 2. Start a run
 
