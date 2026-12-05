@@ -62,3 +62,14 @@ Playwright numbers snapshot refs per page (`e12`, `f1e3`), so two sessions on si
 - **Window identity:** the top-level `Chrome_WidgetWin_1` windows are listed with `FindWindowExW`. For each owning process, the command line is read (`NtQueryInformationProcess`, class 60) and its `--user-data-dir` is compared with the session's profile directory (case-insensitive, whole path). The process ID only links the window to that command line. Hidden and untitled windows are ignored. When one process shows more than one window (a popup opened as a window), the primary page's title decides; if it does not, nothing is activated (`ambiguous`). A process whose command line cannot be read is never matched.
 - **Activation:** `ShowWindow(SW_RESTORE)` when minimized, `SetForegroundWindow`, then `GetForegroundWindow` must return the same window for `focused`. Otherwise the result is `requested`: Windows lets a process take the foreground only in some situations (focus-stealing prevention). The adapter does not work around this, for example with synthetic key presses or `AttachThreadInput`.
 - **Tested here:** the selection and activation logic, against an in-memory Win32 implementation (`tests/unit/focusWindows.test.ts`). The Koffi binding itself has not yet been run on Windows; that is part of the platform verification task.
+
+### macOS adapter (`src/server/browser/focusMac.ts`)
+
+- **Binding:** Koffi (optional, as on Windows) for the Accessibility API (`ApplicationServices`) and CoreFoundation. No Objective-C runtime and no AppleScript.
+- **Permission:** the program that runs the server (Terminal, iTerm, VS Code) needs Accessibility access. The adapter checks `AXIsProcessTrusted()` first. Without the permission it does nothing and returns `unsupported`, with where to grant it: System Settings > Privacy & Security > Accessibility. It never opens the permission prompt itself.
+- **Window identity:**
+  - The session's browser process is found in `ps -axww -o pid=,command=`. It is the process whose `--user-data-dir=` is exactly the session's profile directory, followed by the end of the command or another argument. Helper processes (`--type=`) are skipped. More than one match is `ambiguous`.
+  - The process's windows come from `AXWindows`, and the primary page's title chooses between several, as on Windows.
+  - Before activating, the adapter checks that the window at the chosen index still has the same title, so a window list that changed in between is not acted on.
+- **Activation:** `AXMinimized = false` when needed, then `AXRaise`, then `AXFrontmost = true` on the application. The result is `focused` only when the application is frontmost and its `AXFocusedWindow` is that window.
+- **Tested here:** the process matching and the activation flow, against an in-memory implementation (`tests/unit/focusMac.test.ts`). The Koffi binding itself has not yet been run on macOS; that is part of the platform verification task.

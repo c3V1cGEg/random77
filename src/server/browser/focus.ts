@@ -66,8 +66,22 @@ export async function focusNative(adapter: WindowFocusManager, target: FocusTarg
   }
 }
 
+/**
+ * Of the windows that belong to a session's browser process, the one to activate: the only one,
+ * or the only one whose title starts with the primary page's title. Anything else is ambiguous.
+ */
+export function pickSessionWindow<W extends { title: string }>(owned: W[], target: FocusTarget): { window: W } | { result: NativeFocusResult } {
+  if (owned.length === 0) return { result: { state: "not_found", detail: `no Chrome window found for session '${target.sessionId}'` } };
+  if (owned.length === 1) return { window: owned[0]! };
+  const title = target.pageTitle?.trim();
+  const byTitle = title ? owned.filter((w) => w.title.startsWith(title)) : [];
+  if (byTitle.length === 1) return { window: byTitle[0]! };
+  return { result: { state: "ambiguous", detail: `${owned.length} Chrome windows belong to session '${target.sessionId}'; none was activated` } };
+}
+
 /** The native adapter for a platform, loaded lazily; NoNativeFocus where there is none. */
 export async function platformFocusManager(platform: string = process.platform): Promise<WindowFocusManager> {
   if (platform === "win32") return new (await import("./focusWindows.js")).WindowsFocus();
+  if (platform === "darwin") return new (await import("./focusMac.js")).MacFocus();
   return new NoNativeFocus(platform);
 }

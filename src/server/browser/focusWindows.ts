@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { FocusTarget, NativeFocusResult, WindowFocusManager } from "./focus.js";
+import { pickSessionWindow, type FocusTarget, type NativeFocusResult, type WindowFocusManager } from "./focus.js";
 
 /**
  * Windows native focus adapter (§4).
@@ -103,12 +103,7 @@ export function chooseSessionWindow(api: Pick<Win32Api, "chromeWindows" | "comma
     }
     return owners.get(w.pid);
   });
-  if (owned.length === 0) return { result: { state: "not_found", detail: `no Chrome window found for session '${target.sessionId}'` } };
-  if (owned.length === 1) return { window: owned[0]! };
-  const title = target.pageTitle?.trim();
-  const byTitle = title ? owned.filter((w) => w.title.startsWith(title)) : [];
-  if (byTitle.length === 1) return { window: byTitle[0]! };
-  return { result: { state: "ambiguous", detail: `${owned.length} Chrome windows belong to session '${target.sessionId}'; none was activated` } };
+  return pickSessionWindow(owned, target);
 }
 
 export class WindowsFocus implements WindowFocusManager {
