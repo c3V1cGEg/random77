@@ -1,0 +1,37 @@
+{
+  "swagger": "2.0",
+  "info": { "title": "Pets", "version": "1.0.0" },
+  "host": "pets.test.example",
+  "basePath": "/v1",
+  "schemes": ["https"],
+  "consumes": ["application/json"],
+  "produces": ["application/json"],
+  "securityDefinitions": {
+    "key": { "type": "apiKey", "name": "X-API-Key", "in": "header" },
+    "oauth": { "type": "oauth2", "flow": "accessCode", "authorizationUrl": "https://idp.test.example/authorize", "tokenUrl": "https://idp.test.example/token", "scopes": { "pets": "pets" } },
+    "basic": { "type": "basic" }
+  },
+  "parameters": {
+    "PetId": { "name": "petId", "in": "path", "required": true, "type": "integer" },
+    "PetBody": { "name": "pet", "in": "body", "required": true, "schema": { "$ref": "#/definitions/Pet" } }
+  },
+  "paths": {
+    "/pets": {
+      "get": { "operationId": "listPets", "parameters": [{ "name": "tags", "in": "query", "type": "array", "items": { "type": "string" }, "collectionFormat": "csv" }],
+        "responses": { "200": { "description": "pets", "schema": { "type": "array", "items": { "$ref": "#/definitions/Pet" } } } } },
+      "post": { "operationId": "addPet", "parameters": [{ "$ref": "#/parameters/PetBody" }], "responses": { "201": { "description": "ok" } } }
+    },
+    "/pets/{petId}": {
+      "parameters": [{ "$ref": "#/parameters/PetId" }],
+      "get": { "operationId": "getPet", "responses": { "200": { "description": "pet", "schema": { "$ref": "#/definitions/Pet" } } } }
+    },
+    "/pets/{petId}/photo": {
+      "post": { "operationId": "uploadPhoto", "consumes": ["multipart/form-data"],
+        "parameters": [{ "$ref": "#/parameters/PetId" }, { "name": "file", "in": "formData", "type": "file", "required": true }, { "name": "note", "in": "formData", "type": "string" }],
+        "responses": { "200": { "description": "ok" } } }
+    }
+  },
+  "definitions": {
+    "Pet": { "type": "object", "required": ["name"], "discriminator": "kind", "properties": { "name": { "type": "string" }, "kind": { "type": "string" }, "tag": { "type": "string", "x-nullable": true } } }
+  }
+}

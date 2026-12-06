@@ -1,0 +1,9 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Users", "version": "2.0.0" },
+  "paths": {
+    "/me": { "get": { "operationId": "getCurrentUser", "security": [{ "bearer": [] }],
+      "responses": { "200": { "description": "me", "content": { "application/json": { "schema": { "type": ["object", "null"], "properties": { "name": { "type": "string" } } } } } } } } }
+  },
+  "components": { "securitySchemes": { "bearer": { "type": "http", "scheme": "bearer" } } }
+}

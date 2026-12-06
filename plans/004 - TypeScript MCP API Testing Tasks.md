@@ -26,7 +26,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A1. Configuration.** Add the `api` section with `api.tokenUrls` (no spec list and no auth list: specs and auths are created at run time, §4.1, §6.2), `timeouts.apiRequestMs`, top-level `secretEnv` (alias `replay.secretEnv`) and `"api"` in `mcp.toolsets` (§14). Refuse a config field that holds a credential-like value. Update `docs/configuration.md`.
   Done when: schema unit tests for defaults, `api.tokenUrls`, the alias and the refusal pass.
 
-- [ ] **A2. Spec loader.** `src/server/api/spec/loader.ts`: JSON and YAML, OpenAPI 3.0 and 3.1, Swagger 2.0 converted to 3.0 (D-A6), local and same-host `$ref`, remote `$ref` only on allowed hosts, cycles kept.
+- [x] **A2. Spec loader.** `src/server/api/spec/loader.ts`: JSON and YAML, OpenAPI 3.0 and 3.1, Swagger 2.0 converted to 3.0 (D-A6), local and same-host `$ref`, remote `$ref` only on allowed hosts, cycles kept.
   Done when: unit tests with fixtures in `tests/fixtures/api/` cover each case, including a 2.0 spec, a cyclic schema and a `$ref` to a host that is not allowed.
 
 - [ ] **A2a. Raw link from Swagger.** `spec/discover.ts`: a raw link is used as it is. A Swagger UI page is opened in a background page in a temporary headless context. The raw link under the title and the entries of the definition selector are read from the page. Each raw link is downloaded. The Swagger page and each raw link must match `policy.allowedDomains` (§5.3). A page without a raw link is an error (§4.1).

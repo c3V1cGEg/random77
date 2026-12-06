@@ -1,0 +1,14 @@
+components:
+  responses:
+    Problem:
+      description: A problem
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+  schemas:
+    Problem:
+      type: object
+      properties:
+        title: { type: string }
+        detail: { type: string }
+        cause: { $ref: "#/components/schemas/Problem" }
