@@ -18,7 +18,6 @@ Out of scope for this phase:
 - load, performance and stress tests;
 - fuzzing loops that the server runs without the agent;
 - GraphQL, gRPC, WebSocket and SOAP;
-- Swagger 2.0 documents (convert them to OpenAPI 3 outside the server; see §18);
 - tests of the identity provider itself.
 
 # 2. Evaluation against the current code
@@ -73,7 +72,9 @@ New modules under `src/server/api/`:
 
 | Module | Purpose |
 |---|---|
-| `spec/loader.ts` | Reads OpenAPI 3.0 and 3.1 documents (JSON or YAML, with the existing `yaml` library). Resolves `$ref`. Computes the sha256. |
+| `spec/discover.ts` | Finds spec URLs from a Swagger UI page, a spec URL or a base URL, or from a signed-in browser session (§4.1). |
+| `spec/loader.ts` | Reads OpenAPI 3.0 and 3.1 and Swagger 2.0 documents (JSON or YAML, with the existing `yaml` library). Converts 2.0 to 3.0. Resolves `$ref`. |
+| `spec/store.ts` | The spec store: revisions by `info.version` with the hash guard (§4.2). |
 | `spec/index.ts` | Operation index: `operationId`, method, path template, tags, summary, parameters, request body, responses, security. Compact views for tools. |
 | `spec/validate.ts` | Validates request and response bodies against the schemas. Uses `ajv` (§18 D-A1). |
 | `client.ts` | Sends one request through Playwright's `APIRequestContext`. Follows redirects manually and checks each one against the policy. Applies timeouts and size limits. |
@@ -88,28 +89,37 @@ Why `APIRequestContext` and not `fetch`: it is already a dependency. It handles 
 
 # 4. OpenAPI specs
 
-## 4.1 Sources
+## 4.1 Sources: discovery from Swagger
 
-A spec is configured by the human, as a browser profile is:
+Specs are not configured. There are many APIs and they change often. A server restart or a configuration change for each API change is not acceptable. The server finds the spec at run time:
 
-```json
-"api": {
-  "specs": [
-    { "id": "orders", "source": "specs/orders.yaml", "servers": { "test": "https://test.app.example/api" } },
-    { "id": "billing", "source": "https://test.app.example/billing/openapi.json" }
-  ]
-}
-```
+1. The agent calls `api_spec_discover { run, url }`. The URL comes from the task or from the user. It is a Swagger UI page (`/swagger-ui/index.html`, `/swagger-ui.html`, `/api-docs`), a spec URL, or the base URL of the API. The URL must match `policy.allowedDomains`. This is the only configuration that applies.
+2. The server finds the spec URLs without running any script:
+   - a spec document (`openapi` or `swagger` field) is used as it is;
+   - a Swagger UI page: the server reads the Swagger UI configuration. This is `swagger-config` (springdoc: `/v3/api-docs/swagger-config`), `swagger-initializer.js`, or the inline configuration in `index.html`. The server reads `url` and `urls[]` from that text as data. It never runs the JavaScript;
+   - a base URL: the server tries the usual paths (`/v3/api-docs`, `/openapi.json`, `/openapi.yaml`, `/swagger.json`, `/v2/api-docs`) and the `Link: rel="service-desc"` header (RFC 8631).
+3. **Spec behind a sign-in.** If the Swagger page needs authentication, the agent passes `session` (a signed-in browser session) or `auth` (a configured auth, §6). With a session, the server opens the Swagger page in that session's context, in a new background page that the agent cannot reach. It takes the spec from the page's own network responses (`Content-Type` JSON or YAML with an `openapi` or `swagger` field), and then it closes the page. No credential is copied.
+4. **Several groups.** A Swagger UI with several definitions (`urls[]`, springdoc groups) gives several specs. The result lists them by name. The agent chooses the ones the task needs.
+5. Each spec goes into the local spec store (§4.2). Its ID is the group name, or the `info.title` in lower case with hyphens, plus the host. Example: `orders@test.app.example`.
 
-- A file source is resolved with `confinePath()` under `api.specDir` (default `<dataDir>/specs`).
-- A URL source must match `policy.allowedDomains`. It is read once when the server loads the spec, or when the human presses **Reload** in the UI.
-- The agent can also load a spec in a run with `api_spec_load`, only from `api.specDir` or an allowed URL.
-- `$ref` to a local fragment or to a relative file in the same folder is resolved. A remote `$ref` is refused unless its host is allowed. Cycles are kept as references and are not expanded.
-- `servers` in the spec are informative only. The base URL comes from the configuration or from an allowed `servers` entry. A request to a server that is not allowed is `BLOCKED` (`POLICY`).
+`api_spec_load { run, source }` stays available for a spec file the user names in the chat. The file must be inside the working folder.
 
-## 4.2 Identity of a spec
+Other rules:
 
-Each loaded spec has `id`, `title`, `version` (`info.version`) and `sha256`. The run records them when a request uses the spec. A report and a replay name the exact spec revision. When the hash changes, the UI shows it, and a replay preflight warns.
+- `$ref` to a local fragment or to a relative URL on the same allowed host is resolved. A remote `$ref` to a host that is not allowed is refused. Cycles are kept as references and are not expanded.
+- **Base URL.** The base URL comes from the spec's `servers` (OpenAPI 3) or from `host` and `basePath` (Swagger 2.0). A relative server URL is resolved against the spec URL. A server that is not allowed is not used. If no server is allowed, the base URL is the origin of the Swagger URL. The agent can choose another allowed server with `server` in `api_request`.
+- Swagger 2.0 documents are common behind Swagger UI. The server converts them to OpenAPI 3.0 when it loads them (D-A6). The original document is kept in the store.
+
+## 4.2 Spec store and revisions
+
+The server keeps the specs it found in `<dataDir>/api-specs/<spec-id>/`. Nobody edits this store by hand.
+
+- **`info.version` is the revision key.** A spec with a new `info.version` becomes a new revision. If the version is known, the server does not change the stored revision.
+- **Hash guard.** The server also computes the sha256. If the content differs but `info.version` is the same, it saves the change as `1.4.2+a1b2c3` (the version plus the first 6 characters of the hash). The run and the UI show a warning: "spec changed without a version change". This happens on development servers.
+- A spec with no `info.version` uses the hash only, with a warning.
+- **When the server reads the spec again.** The spec is read again on `api_spec_discover`, at the start of each run that uses it, and when the human presses **Refresh** on the `API` page. A run uses one revision from its start to its end. If a newer revision appears during the run, the run shows a notice. The run does not change its revision.
+- The run records `{ id, version, sha256, sourceUrl }` for each spec it uses. A report and a replay name the exact revision. A replay preflight warns when the current revision of the spec differs from the recorded one. The spec diff (§9, regression) compares two revisions.
+- `api.specRetention` (default 20) limits how many revisions the store keeps per spec. Revisions that a run or a scenario refers to are always kept.
 
 ## 4.3 Compact views for the agent
 
@@ -319,8 +329,9 @@ All new tools are in the optional toolset `api`. The core list does not change. 
 
 | Tool | Kind | Purpose |
 |---|---|---|
-| `api_specs` | lifecycle | The loaded specs: ID, title, version, hash, operation count, base URLs, problems. |
-| `api_spec_load` | lifecycle | Loads a spec from `api.specDir` or an allowed URL into the server. |
+| `api_spec_discover` | lifecycle | Finds and loads the specs behind a Swagger UI page, a spec URL or a base URL (§4.1). Returns the specs found: ID, title, version, operation count, base URL, warnings. |
+| `api_spec_load` | lifecycle | Loads a spec file that the user names, from the working folder. |
+| `api_specs` | lifecycle | The specs in the store: ID, latest version, source URL, the revision this run uses. |
 | `api_operations` | observation (no run needed) | A page of operation rows with filters (§4.3). |
 | `api_operation` | observation (no run needed) | One operation in compact form, with the configured auths that satisfy its security. |
 | `api_schema` | observation (no run needed) | One named schema. |
@@ -361,7 +372,7 @@ The replay toolset gets `api_request`, `api_assert` and `api_capture` for the in
 ## 8.1 Run record
 
 - `run.json` gets `apiAuths: [{ authId, role, type, state, subject?, acquiredAt?, expiresAt? }]`, like `sessions`. No values.
-- `run.json` gets `specs: [{ id, version, sha256 }]` for each spec the run used.
+- `run.json` gets `specs: [{ id, version, sha256, sourceUrl }]` for each spec the run used.
 - `BlockReason` gets `AUTH_REQUIRED`. `blockedHint()`: "Call api_auth_request for this auth, or record a checkpoint for the human. Do not retry with another auth."
 
 ## 8.2 Events
@@ -378,7 +389,7 @@ The replay toolset gets `api_request`, `api_assert` and `api_capture` for the in
 - **Auth panel** in the run page, near the sessions. One row per auth: name, role, type, state, expiry, subject. Buttons: **Sign in** (opens the window, §6.4), **Paste token** (`manual` only: a password field, sent once, cleared), **Forget** (deletes the value from the vault). The panel never shows a value, also not to the human. A human who needs a token reads it from the identity provider.
 - **Banner** when a run waits for an API sign-in, as for a paused run.
 - **Run header.** The facts line names the specs in use (`orders 1.4.2`).
-- **New page `API`** (`/api-specs`): the configured specs, their hash, their operation count, load problems and a **Reload** button. Coverage per spec in the latest runs is a later step (§16, phase 5).
+- **New page `API`** (`/api-specs`): the specs in the store, with source URL, revisions (version, date, "changed without a version change" marks), operation count and load problems. **Refresh** reads a spec again. **Add** takes a Swagger or spec URL, the same as `api_spec_discover`. There is nothing to configure. Coverage per spec in the latest runs is a later step (§16, phase 5).
 - The UI routes for paste and sign-in accept JSON only and check the Origin, like the other mutations (`docs/security.md`). The loopback callback route `/auth/callback` accepts `GET` with a valid `state` only.
 
 # 9. Strategies for API testing
@@ -442,7 +453,7 @@ step("api_capture", { name, path, type, sealed? }),
 ```
 
 - `roles` get an optional `authId` beside `profileId`. A role can have a browser profile, an auth or both.
-- `environment.apis`: the base URLs per spec. The preflight checks them against `allowedDomains`, checks that the auths exist, and warns when the spec hash differs from the recorded one.
+- `environment.apis`: the base URLs per spec. The preflight checks them against `allowedDomains`, checks that the auths exist, and warns when the current spec revision differs from the recorded one.
 - An auth that needs a human becomes a checkpoint before the first step that uses it: "Sign in for API auth approver". The replay calls `api_auth_request` and waits as at a checkpoint.
 - The recorder builds API steps from `data.intent`. A redacted value becomes a `{ "secret" }` parameter gap, as for password fields today.
 - Repairs: an API step has no target to repair. A failed API step is a failure, not a repair candidate.
@@ -459,8 +470,7 @@ step("api_capture", { name, path, type, sealed? }),
 ```json
 {
   "api": {
-    "specDir": "specs",
-    "specs": [{ "id": "orders", "source": "orders.yaml", "servers": { "test": "https://test.app.example/api" } }],
+    "specRetention": 20,
     "auth": [ … ],
     "maxRedirects": 3,
     "maxResponseBytes": 5242880,
@@ -501,7 +511,7 @@ Other tests:
 
 # 16. Implementation phases
 
-1. **Foundation.** Spec loader, index and compact views. The HTTP client with the policy. `execute()` with an API channel. `api_specs`, `api_operations`, `api_operation`, `api_schema`, `api_request` without auth. Events, evidence, timeline rows. The final scrub in `toCallResult()`.
+1. **Foundation.** Spec discovery from Swagger, the loader with the 2.0 conversion, the spec store with revisions, the index and compact views. The HTTP client with the policy. `execute()` with an API channel. `api_spec_discover`, `api_spec_load`, `api_specs`, `api_operations`, `api_operation`, `api_schema`, `api_request` without auth. Events, evidence, timeline rows. The final scrub in `toCallResult()`.
 2. **Credential boundary.** Vault, egress filter, `api-key`, `basic`, `bearer-env`, `client-credentials`, `manual`. Sensitive agent values. `api_assert` and `api_capture` with sealed variables. The canary test. The security documentation.
 3. **Human sign-in.** `oauth-pkce` with the loopback and intercept modes, `browser-traffic`, `browser-cookies`. `api_auth_request`, `api_auth_status`, `AUTH_REQUIRED`, the auth panel, the banner and the internal session lock.
 4. **Strategies, reporting and knowledge.** Skill references and version 1.4.0. Steps to reproduce with `curl`, the coverage section, contract deviations. `api-standard` rules. Server-computed boundary values from schemas for the agent to choose from (no automatic execution).
@@ -531,7 +541,9 @@ Each phase ends with a working server, passing tests and updated documentation.
 | D-A3 | Keep tokens across a server restart | No, by default. Option per auth later: encrypted with an OS key store (keytar or DPAPI/Keychain). A restart needs a new sign-in, which is often silent with the profile's identity provider cookies. |
 | D-A4 | Response size limit with `APIRequestContext` | Check `Content-Length` before the body is read. Use `fetch` with a stream reader only if a test shows memory problems. |
 | D-A5 | Self-signed TLS in test environments | `tls.caFile` first. `tls.insecureHosts` only for named hosts, with a warning in the run header. |
-| D-A6 | Swagger 2.0 | Not supported. The `api_spec_load` error tells the human to convert the document. |
+| D-A6 | Swagger 2.0 | Supported, because Swagger UI often serves 2.0. The server converts it to 3.0 when it loads it: own code for the common parts (`host`, `basePath`, `schemes`, `definitions`, `parameters` with `in: body` and `formData`, `securityDefinitions`), or the `swagger2openapi` library. Decide after a test with real 2.0 specs. |
+| D-A10 | Spec source | Not configured. Specs are found at run time from Swagger (§4.1) and kept in a local store with revisions by `info.version` and a hash guard (§4.2). |
+| D-A11 | Auths and base URLs | Auths are still configured (§6.2), because they name secret environment variables and identity providers. The base URL comes from the spec. Whether auths also move to the UI is open. |
 | D-A7 | Server-side generation of boundary and negative inputs | The server suggests values from the schema. The agent chooses and sends each one in its own call. No server loop sends requests. |
 | D-A8 | Mixed browser and API cases in one scenario | Yes. Roles can have a profile and an auth. |
 | D-A9 | Name of the shared secret list | `secretEnv` at the top level, with `replay.secretEnv` as an alias. |

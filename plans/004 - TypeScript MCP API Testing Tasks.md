@@ -23,16 +23,22 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## Phase 1 — Foundation (§3, §4, §5, §8)
 
-- [ ] **A1. Configuration.** Add the `api` section, `timeouts.apiRequestMs`, top-level `secretEnv` (alias `replay.secretEnv`) and `"api"` in `mcp.toolsets` (§14). Refuse a config field that holds a credential-like value. Update `docs/configuration.md`.
+- [ ] **A1. Configuration.** Add the `api` section (no spec list: specs are found at run time, §4.1), `timeouts.apiRequestMs`, top-level `secretEnv` (alias `replay.secretEnv`) and `"api"` in `mcp.toolsets` (§14). Refuse a config field that holds a credential-like value. Update `docs/configuration.md`.
   Done when: schema unit tests for defaults, the alias and the refusal pass.
 
-- [ ] **A2. Spec loader.** `src/server/api/spec/loader.ts`: JSON and YAML, OpenAPI 3.0 and 3.1, local and relative `$ref` under `api.specDir`, remote `$ref` only on allowed hosts, cycles kept, sha256. Swagger 2.0 refused with a clear message (D-A6).
-  Done when: unit tests with fixtures in `tests/fixtures/api/` cover each case, including a cyclic schema and a traversal attempt.
+- [ ] **A2. Spec loader.** `src/server/api/spec/loader.ts`: JSON and YAML, OpenAPI 3.0 and 3.1, Swagger 2.0 converted to 3.0 (D-A6), local and same-host `$ref`, remote `$ref` only on allowed hosts, cycles kept.
+  Done when: unit tests with fixtures in `tests/fixtures/api/` cover each case, including a 2.0 spec, a cyclic schema and a `$ref` to a host that is not allowed.
+
+- [ ] **A2a. Discovery from Swagger.** `spec/discover.ts`: a spec URL, a Swagger UI page (`swagger-config`, `swagger-initializer.js`, inline `index.html` configuration, read as text and never run), a base URL with the usual paths and `Link: rel="service-desc"`, several groups. Base URL from `servers` or `host`/`basePath` (§4.1).
+  Done when: integration tests against fixture servers that copy springdoc, springfox and a static Swagger UI find all specs.
+
+- [ ] **A2b. Spec store.** `spec/store.ts`: revisions by `info.version`, the hash guard (`1.4.2+a1b2c3`), no version, retention, revisions in use kept (§4.2).
+  Done when: unit tests cover a new version, the same version with the same content, the same version with new content, and no version.
 
 - [ ] **A3. Operation index and compact views.** `spec/index.ts`: rows, filters, pagination, one operation with `$ref` expanded to depth 3, one schema. Long descriptions and `x-` fields are dropped (§4.3).
   Done when: unit tests check the views and their size limits on a large fixture spec.
 
-- [ ] **A4. Spec tools.** `api_specs`, `api_spec_load`, `api_operations`, `api_operation`, `api_schema` in `src/server/mcp/tools/api.ts`. The `api` toolset in `toolsets.ts`.
+- [ ] **A4. Spec tools.** `api_spec_discover`, `api_spec_load`, `api_specs`, `api_operations`, `api_operation`, `api_schema` in `src/server/mcp/tools/api.ts`. The `api` toolset in `toolsets.ts`.
   Done when: integration tests over MCP pass. The core tool list test is unchanged.
 
 - [ ] **A5. API channel in `execute()`.** Add `channel` to `OpRequest` (§5.1). Only a browser channel watches dialogs and recovers pages. No change in browser tool behavior.
@@ -44,7 +50,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A7. `api_request` without auth.** Kind by method, `expect`, `select`, body summaries, schema check against the documented response, `undocumented-status` (§5.5). Header allow-list already active (§6.6, 1).
   Done when: integration tests cover the gate (`BLOCKED` before plan approval, while paused, during reconcile; `GET` as an observation), `UNCERTAIN` after a sent timeout, and the result size.
 
-- [ ] **A8. Events and evidence.** `data.http`, `data.intent`, assertion events for `expect`, the evidence file `api/<seq>-<name>.json` (§8.2). `run.json` records the specs used.
+- [ ] **A8. Events and evidence.** `data.http`, `data.intent`, assertion events for `expect`, the evidence file `api/<seq>-<name>.json` (§8.2). `run.json` records the spec revisions used. A run keeps its revision when a newer one appears.
   Done when: unit tests check the event data and that the evidence file is served as `text/plain`.
 
 - [ ] **A9. Final scrub in `toCallResult()`.** Run `scrubSecrets()` on every serialized tool result. Log `LEAK_BLOCKED` with no value and count it (§6.6, 5). This also closes the gap for `browser_snapshot` text (§2).
@@ -93,6 +99,9 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A22. `oauth-pkce`, intercept mode.** `page.route()` on the registered redirect URI and the static answer page.
   Done when: the same test passes in intercept mode, and the application server gets no request on its callback.
 
+- [ ] **A23a. Spec behind a sign-in.** `api_spec_discover` with `session` or `auth`. A background page in the session context that the agent cannot reach, spec taken from the page's own responses (§4.1, 3).
+  Done when: an integration test finds a spec behind a cookie sign-in, and no cookie value is in the result.
+
 - [ ] **A23. `browser-traffic` and `browser-cookies`.** Header capture from the first page request to the configured origin. Requests through `BrowserContext.request` for cookies (§6.3).
   Done when: integration tests pass with the demo app extended by a token API and a cookie API.
 
@@ -121,13 +130,13 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A30. Scenario steps.** `api_request`, `api_assert`, `api_capture` steps, `roles[].authId`, `environment.apis`, validator rules for literal credentials (§12).
   Done when: validator unit tests pass, and old revisions stay valid.
 
-- [ ] **A31. Recorder and preflight.** Steps from `data.intent`. Redacted values become gaps. The preflight checks base URLs, auths and the spec hash. A human auth becomes a checkpoint.
+- [ ] **A31. Recorder and preflight.** Steps from `data.intent`. Redacted values become gaps. The preflight checks base URLs, auths and the spec revision. A human auth becomes a checkpoint.
   Done when: replay integration tests record and replay a run with browser and API steps.
 
-- [ ] **A32. `API` page.** `/api-specs` with specs, hashes, problems, **Reload** and coverage per spec (§8.3).
+- [ ] **A32. `API` page.** `/api-specs` with specs, source URLs, revisions, warnings, problems, **Refresh**, **Add** and coverage per spec (§8.3).
   Done when: UI tests pass. A browser check at 390 px and at 1440 px shows no overflow.
 
-- [ ] **A33. Spec diff for regression.** Changed, added and removed operations between two spec hashes, available to the agent in compact form (§9, regression).
+- [ ] **A33. Spec diff for regression.** Changed, added and removed operations between two spec revisions, available to the agent in compact form (§9, regression).
   Done when: unit tests with two fixture revisions pass.
 
 - [ ] **A34. Manual test steps.** `docs/manual-testing.md`: a real client, a test identity provider, and the checks a person does (§17).
