@@ -72,7 +72,7 @@ New modules under `src/server/api/`:
 
 | Module | Purpose |
 |---|---|
-| `spec/discover.ts` | Finds spec URLs from a Swagger UI page, a spec URL or a base URL, or from a signed-in browser session (§4.1). |
+| `spec/discover.ts` | Reads the raw OpenAPI link (or links) that a Swagger UI page shows, in a background page, and downloads the specs, with a signed-in session or an auth when needed (§4.1). |
 | `spec/loader.ts` | Reads OpenAPI 3.0 and 3.1 and Swagger 2.0 documents (JSON or YAML, with the existing `yaml` library). Converts 2.0 to 3.0. Resolves `$ref`. |
 | `spec/store.ts` | The spec store: revisions by `info.version` with the hash guard (§4.2). |
 | `spec/index.ts` | Operation index: `operationId`, method, path template, tags, summary, parameters, request body, responses, security. Compact views for tools. |
@@ -93,13 +93,13 @@ Why `APIRequestContext` and not `fetch`: it is already a dependency. It handles 
 
 Specs are not configured. There are many APIs and they change often. A server restart or a configuration change for each API change is not acceptable. The server finds the spec at run time:
 
-1. The agent calls `api_spec_discover { run, url }`. The URL comes from the task or from the user. It is a Swagger UI page (`/swagger-ui/index.html`, `/swagger-ui.html`, `/api-docs`), a spec URL, or the base URL of the API. The URL must match `policy.allowedDomains`. This is the only configuration that applies.
-2. The server finds the spec URLs without running any script:
-   - a spec document (`openapi` or `swagger` field) is used as it is;
-   - a Swagger UI page: the server reads the Swagger UI configuration. This is `swagger-config` (springdoc: `/v3/api-docs/swagger-config`), `swagger-initializer.js`, or the inline configuration in `index.html`. The server reads `url` and `urls[]` from that text as data. It never runs the JavaScript;
-   - a base URL: the server tries the usual paths (`/v3/api-docs`, `/openapi.json`, `/openapi.yaml`, `/swagger.json`, `/v2/api-docs`) and the `Link: rel="service-desc"` header (RFC 8631).
-3. **Spec behind a sign-in.** If the Swagger page needs authentication, the agent passes `session` (a signed-in browser session) or `auth` (a configured auth, §6). With a session, the server opens the Swagger page in that session's context, in a new background page that the agent cannot reach. It takes the spec from the page's own network responses (`Content-Type` JSON or YAML with an `openapi` or `swagger` field), and then it closes the page. No credential is copied.
-4. **Several groups.** A Swagger UI with several definitions (`urls[]`, springdoc groups) gives several specs. The result lists them by name. The agent chooses the ones the task needs.
+1. The agent calls `api_spec_discover { run, url }`. The URL comes from the task or from the user. It is the Swagger UI page or the raw OpenAPI link itself. The URL must match `policy.allowedDomains`. This is the only configuration that applies.
+2. **The raw link is the source.** Swagger UI always shows the link to the raw OpenAPI file under the title (for example `/v3/api-docs`), and a selector when it has several definitions. The server uses that link, and only that link:
+   - If the URL returns a spec document (an `openapi` or `swagger` field), it is the raw link.
+   - If it is a Swagger UI page, the server opens it in a background page. It waits until Swagger UI shows the definition, and then it reads the raw link from the page (the link under the title, and the entries of the definition selector). It downloads each raw link. The page is closed. The agent cannot reach the background page.
+   - There is no guessing of paths and no reading of Swagger UI scripts. A page without a raw link is an error: "no OpenAPI link found on this page; give the raw link".
+3. **Swagger behind a sign-in.** If the Swagger page or the raw link needs authentication, the agent passes `session` (a signed-in browser session) or `auth` (a configured auth, §6). With a session, the background page opens in that session's browser context, and the raw link is downloaded with `BrowserContext.request`, which uses the session's cookies. With an auth, the vault applies the credential. No credential is copied or returned. Without `session` or `auth`, the background page uses a temporary headless context with no stored data.
+4. **Several groups.** A Swagger UI with several definitions gives several raw links, and so several specs. The result lists them by name. The agent chooses the ones the task needs.
 5. Each spec goes into the local spec store (§4.2). Its ID is the group name, or the `info.title` in lower case with hyphens, plus the host. Example: `orders@test.app.example`.
 
 `api_spec_load { run, source }` stays available for a spec file the user names in the chat. The file must be inside the working folder.
@@ -329,7 +329,7 @@ All new tools are in the optional toolset `api`. The core list does not change. 
 
 | Tool | Kind | Purpose |
 |---|---|---|
-| `api_spec_discover` | lifecycle | Finds and loads the specs behind a Swagger UI page, a spec URL or a base URL (§4.1). Returns the specs found: ID, title, version, operation count, base URL, warnings. |
+| `api_spec_discover` | lifecycle | Loads the specs from a Swagger UI page (its raw OpenAPI links) or from a raw link (§4.1). Returns the specs found: ID, title, version, operation count, base URL, warnings. |
 | `api_spec_load` | lifecycle | Loads a spec file that the user names, from the working folder. |
 | `api_specs` | lifecycle | The specs in the store: ID, latest version, source URL, the revision this run uses. |
 | `api_operations` | observation (no run needed) | A page of operation rows with filters (§4.3). |
@@ -542,7 +542,7 @@ Each phase ends with a working server, passing tests and updated documentation.
 | D-A4 | Response size limit with `APIRequestContext` | Check `Content-Length` before the body is read. Use `fetch` with a stream reader only if a test shows memory problems. |
 | D-A5 | Self-signed TLS in test environments | `tls.caFile` first. `tls.insecureHosts` only for named hosts, with a warning in the run header. |
 | D-A6 | Swagger 2.0 | Supported, because Swagger UI often serves 2.0. The server converts it to 3.0 when it loads it: own code for the common parts (`host`, `basePath`, `schemes`, `definitions`, `parameters` with `in: body` and `formData`, `securityDefinitions`), or the `swagger2openapi` library. Decide after a test with real 2.0 specs. |
-| D-A10 | Spec source | Not configured. Specs are found at run time from Swagger (§4.1) and kept in a local store with revisions by `info.version` and a hash guard (§4.2). |
+| D-A10 | Spec source | Not configured. Specs are loaded at run time from the raw OpenAPI link that Swagger UI shows (§4.1) and kept in a local store with revisions by `info.version` and a hash guard (§4.2). |
 | D-A11 | Auths and base URLs | Auths are still configured (§6.2), because they name secret environment variables and identity providers. The base URL comes from the spec. Whether auths also move to the UI is open. |
 | D-A7 | Server-side generation of boundary and negative inputs | The server suggests values from the schema. The agent chooses and sends each one in its own call. No server loop sends requests. |
 | D-A8 | Mixed browser and API cases in one scenario | Yes. Roles can have a profile and an auth. |

@@ -29,8 +29,8 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A2. Spec loader.** `src/server/api/spec/loader.ts`: JSON and YAML, OpenAPI 3.0 and 3.1, Swagger 2.0 converted to 3.0 (D-A6), local and same-host `$ref`, remote `$ref` only on allowed hosts, cycles kept.
   Done when: unit tests with fixtures in `tests/fixtures/api/` cover each case, including a 2.0 spec, a cyclic schema and a `$ref` to a host that is not allowed.
 
-- [ ] **A2a. Discovery from Swagger.** `spec/discover.ts`: a spec URL, a Swagger UI page (`swagger-config`, `swagger-initializer.js`, inline `index.html` configuration, read as text and never run), a base URL with the usual paths and `Link: rel="service-desc"`, several groups. Base URL from `servers` or `host`/`basePath` (§4.1).
-  Done when: integration tests against fixture servers that copy springdoc, springfox and a static Swagger UI find all specs.
+- [ ] **A2a. Raw link from Swagger.** `spec/discover.ts`: a raw link is used as it is. A Swagger UI page is opened in a background page in a temporary headless context. The raw link under the title and the entries of the definition selector are read from the page. Each raw link is downloaded. A page without a raw link is an error (§4.1).
+  Done when: integration tests against fixture Swagger UI pages (one definition, several definitions, Swagger 2.0) find all specs, and a page without a link gives the error.
 
 - [ ] **A2b. Spec store.** `spec/store.ts`: revisions by `info.version`, the hash guard (`1.4.2+a1b2c3`), no version, retention, revisions in use kept (§4.2).
   Done when: unit tests cover a new version, the same version with the same content, the same version with new content, and no version.
@@ -99,7 +99,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A22. `oauth-pkce`, intercept mode.** `page.route()` on the registered redirect URI and the static answer page.
   Done when: the same test passes in intercept mode, and the application server gets no request on its callback.
 
-- [ ] **A23a. Spec behind a sign-in.** `api_spec_discover` with `session` or `auth`. A background page in the session context that the agent cannot reach, spec taken from the page's own responses (§4.1, 3).
+- [ ] **A23a. Spec behind a sign-in.** `api_spec_discover` with `session` or `auth`. The background page opens in the session's context, which the agent cannot reach. The raw link is downloaded with the session's cookies or the auth (§4.1, 3).
   Done when: an integration test finds a spec behind a cookie sign-in, and no cookie value is in the result.
 
 - [ ] **A23. `browser-traffic` and `browser-cookies`.** Header capture from the first page request to the configured origin. Requests through `BrowserContext.request` for cookies (§6.3).
