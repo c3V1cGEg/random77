@@ -96,7 +96,7 @@ API testing from OpenAPI specs. Specs and auths are not configured: specs are fo
 | `sensitiveFields` | none | Body field names treated as sensitive in addition to the built-in names. |
 | `silentSignInMs` | `5000` | A sign-in that completes in this time asks no human. |
 | `signInTimeoutMs` | `600000` | Longest wait for a human sign-in. |
-| `tls.caFile` | — | A CA certificate trusted for API requests in test environments. |
+| `tls.caFile` | — | A CA certificate (PEM) trusted for API requests in test environments. It is added to the trusted CAs of the server process once, when the first API request is sent. |
 | `tls.insecureHosts` | none | Hosts whose certificates are not checked. Named hosts only. |
 
 ## `replay`

@@ -44,7 +44,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A5. API channel in `execute()`.** Add `channel` to `OpRequest` (§5.1). Only a browser channel watches dialogs and recovers pages. No change in browser tool behavior.
   Done when: all existing tests pass, and a unit test runs an API-channel operation through the scheduler and the gate.
 
-- [ ] **A6. HTTP client.** `src/server/api/client.ts` with `APIRequestContext`: base URL and path parameters, query, JSON/form/multipart/text bodies, manual redirects with the policy per hop, production and destructive rules, the token request rule (`policy.allowedDomains` or `api.tokenUrls`, used only for token requests), TLS options, timeouts, `maxResponseBytes`, rate limit, network error codes (§5.3, §5.4).
+- [x] **A6. HTTP client.** `src/server/api/client.ts` with `APIRequestContext`: base URL and path parameters, query, JSON/form/multipart/text bodies, manual redirects with the policy per hop, production and destructive rules, the token request rule (`policy.allowedDomains` or `api.tokenUrls`, used only for token requests), TLS options, timeouts, `maxResponseBytes`, rate limit, network error codes (§5.3, §5.4).
   Done when: integration tests against a local fixture server cover each rule. An API request to a host that is only in `api.tokenUrls` is `BLOCKED`.
 
 - [ ] **A7. `api_request` without auth.** Kind by method, `expect`, `select`, body summaries. `spec/validate.ts` with `ajv` and `ajv-formats` (D-A1, recorded as a new dependency in D7): check of the request body before sending, check of the response against the documented schema, `undocumented-status` (§5.5). Header allow-list already active (§6.6, 1).
