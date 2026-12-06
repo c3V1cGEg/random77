@@ -16,6 +16,8 @@ import { filterHeaders, isJsonContentType, isTextContentType, redactBody, select
 import { baseUrlFor } from "../../api/service.js";
 import { evidenceBody, maskHeaders, maskUrl, writeApiEvidence } from "../../api/evidence.js";
 import { newIntent } from "./intent.js";
+import { AuthError, applyCredential, appliedName, type SchemeInfo } from "../../api/auth/service.js";
+import type { AuthDefinition } from "../../api/auth/store.js";
 import type { SchemaCheck } from "../../api/spec/validate.js";
 import { redact, truncate } from "../../security/policy.js";
 import { defineTool, execute, ToolError, type ToolDeps } from "./runtime.js";
@@ -31,6 +33,16 @@ const specArg = z.string().min(1).max(320).refine(isSpecId, "expected a spec ID 
 export function registerApiTools(server: McpServer, deps: ToolDeps): void {
   const api = () => deps.app.api;
   const cfg = () => deps.app.config;
+
+  /** The API origins a run sent requests to (from its events). */
+  const runOrigins = (run: string): string[] => {
+    const out = new Set<string>();
+    for (const e of deps.app.runs.store.events(run)) {
+      const o = (e.data?.http as { origin?: unknown } | undefined)?.origin;
+      if (typeof o === "string") out.add(o);
+    }
+    return [...out];
+  };
 
   const specOrThrow = (id: string, run?: string) => {
     const s = api().resolve(id, run);
@@ -178,7 +190,11 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
         .indexOf(s)
         .operation(a.operation, { ...(a.full ? { full: true } : {}), ...(a.depth !== undefined ? { depth: a.depth } : {}) });
       if (!view) throw new ToolError(`unknown operation ${a.operation} in ${a.spec}`, "ERROR", "UNKNOWN_OPERATION", "Find it with api_operations.");
-      return { status: "OK", spec: s.meta.id, revision: s.revision.revision, operation: view };
+      const info = api().indexOf(s).get(a.operation);
+      const origin = originOf(baseUrlFor(s.document, s.revision.sourceUrl ?? s.meta.sourceUrl, cfg().policy.allowedDomains));
+      const origins = origin ? [origin] : a.run ? runOrigins(a.run) : [];
+      const auths = info ? [...new Set(origins.flatMap((o) => deps.app.auths.satisfying(o, info.security)))] : [];
+      return { status: "OK", spec: s.meta.id, revision: s.revision.revision, operation: view, ...(auths.length ? { auths } : {}) };
     },
   );
 
@@ -201,6 +217,26 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       return { status: "OK", spec: s.meta.id, revision: s.revision.revision, name: a.name, schema: view };
     },
   );
+  defineTool(
+    server,
+    "api_auth_status",
+    "The run's auths for its API origins: state (missing, acquiring, valid, expired, failed), expiry, allowed claims. Never a value.",
+    { run: runArg, origin: z.string().url().max(500).optional().describe("another API origin") },
+    async (a): Promise<ToolResult> => {
+      deps.app.runs.store.get(a.run);
+      const origins = api()
+        .runSpecsOf(a.run)
+        .map((r) => api().resolve(r.id, a.run))
+        .flatMap((s) => (s ? [originOf(baseUrlFor(s.document, s.revision.sourceUrl ?? s.meta.sourceUrl, cfg().policy.allowedDomains))] : []))
+        .filter((o): o is string => !!o);
+      // And the origins the run sent requests to.
+      for (const o of runOrigins(a.run)) if (!origins.includes(o)) origins.push(o);
+      if (a.origin) origins.push(a.origin);
+      const auths = deps.app.auths.statusOf(origins);
+      return { status: "OK", auths, ...(auths.length ? {} : { hint: "No auths for these origins; ask the human with api_auth_request." }) };
+    },
+  );
+
   const methodArg = z.enum(HTTP_METHODS.map((m) => m.toUpperCase()) as [string, ...string[]]);
   const scalar = z.union([z.string().max(4000), z.number(), z.boolean()]);
   const valueArg = z.union([scalar, z.object({ var: z.string().min(1).max(64) }).strict()]);
@@ -211,6 +247,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
     "Send one HTTP request (a spec operation, or method and path). GET/HEAD/OPTIONS observe, others mutate. An HTTP error status is a response, not a tool error: check it with expect. Values may be {var}.",
     {
       run: runArg,
+      auth: z.string().min(1).max(64).optional().describe("auth name, or none"),
       spec: specArg.optional(),
       operation: z.string().min(1).max(500).optional().describe("operationId or 'METHOD /path'"),
       method: methodArg.optional(),
@@ -274,6 +311,23 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
         throw e;
       }
 
+      // The auth: its definition now, its value when the request runs (the env way may fetch a token).
+      const authName = a.auth && a.auth !== "none" ? a.auth : undefined;
+      const origin = new URL(url).origin;
+      let authDef: AuthDefinition | undefined;
+      const schemes = (spec ? api().indexOf(spec).securitySchemes() : {}) as Record<string, SchemeInfo>;
+      if (authName) {
+        try {
+          authDef = deps.app.auths.definition(origin, authName);
+        } catch (e) {
+          throw authToolError(e);
+        }
+        const n = appliedName(authDef, schemes);
+        if (n.header && Object.keys(headers).some((k) => k.toLowerCase() === n.header!.toLowerCase()))
+          throw new ToolError(`the header ${n.header} is set by the server from auth ${authName}`, "BLOCKED", "CREDENTIAL_HEADER", "Do not send credentials yourself.", "POLICY");
+        if (n.query && new URL(url).searchParams.has(n.query)) throw new ToolError(`the query parameter ${n.query} is set by the server from auth ${authName}`, "BLOCKED", "CREDENTIAL_HEADER", "Do not send credentials yourself.", "POLICY");
+      }
+
       const bodyValue = a.body === undefined ? undefined : resolve(a.body);
       const media = spec && op ? api().validatorOf(spec).requestMediaTypes(op.path, op.method) : [];
       const bodyType =
@@ -302,7 +356,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       // For replay: the request as given, {var} markers kept as input kinds, credentials redacted.
       const requestIntent = redactBody(
         Object.fromEntries(
-          Object.entries({ spec: a.spec, operationId: op?.operationId, method, path: template, server: a.server, pathParams: a.pathParams, query: a.query, headers: a.headers, body: a.body, bodyType: a.bodyType }).filter(([, v]) => v !== undefined),
+          Object.entries({ auth: a.auth, spec: a.spec, operationId: op?.operationId, method, path: template, server: a.server, pathParams: a.pathParams, query: a.query, headers: a.headers, body: a.body, bodyType: a.bodyType }).filter(([, v]) => v !== undefined),
         ),
         c.api.sensitiveFields,
       ) as Record<string, unknown>;
@@ -318,10 +372,28 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
         run: async (_ctx, opId) => {
           let res;
           const startedAt = new Date().toISOString();
+          let sendUrl = url;
+          let sendHeaders = headers;
+          if (authName && authDef) {
+            let applied;
+            try {
+              applied = applyCredential(authDef, (await deps.app.auths.credential(origin, authName)).cred, schemes);
+            } catch (e) {
+              throw authToolError(e);
+            }
+            sendHeaders = { ...headers, ...applied.headers };
+            const cookies = Object.entries(applied.cookies).map(([k, v]) => `${k}=${v}`);
+            if (cookies.length) sendHeaders.Cookie = cookies.join("; ");
+            if (Object.keys(applied.query).length) {
+              const u = new URL(url);
+              for (const [k, v] of Object.entries(applied.query)) u.searchParams.set(k, v);
+              sendUrl = u.toString();
+            }
+          }
           const mark = kind === "mutation";
           if (mark) deps.app.runs.markInFlight(a.run, opId, "api_request", `${method} ${template}`);
           try {
-            res = await api().client.send({ method, url, headers, ...(body ? { body } : {}), runId: a.run, operationName: op?.operationId ?? template });
+            res = await api().client.send({ method, url: sendUrl, headers: sendHeaders, ...(body ? { body } : {}), runId: a.run, operationName: op?.operationId ?? template });
           } catch (e) {
             if (!(e instanceof ApiClientError)) throw e;
             if (e.blocked && !e.sent) throw new ToolError(e.message, "BLOCKED", e.code, e.code === "RATE_LIMIT" ? "Slow down; this limit keeps an agent loop from becoming a load test." : "The request is outside the configured policy; do not try to work around it.", "POLICY");
@@ -343,7 +415,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
           }
           const schema: SchemaCheck = spec && op ? api().validatorOf(spec).checkResponse(op.path, op.method, res.status, ct, json, res.body.length === 0 && !res.truncated) : "no-schema";
           const checks: CheckResult[] = checksIn.map((ch) => runCheck(ch, { status: res.status, headers: res.headers, body: json, text, schema, ms: res.ms, sensitiveFields: c.api.sensitiveFields }));
-          return { res, json, text, ct, schema, checks, startedAt };
+          return { res, json, text, ct, schema, checks, startedAt, sendUrl, sendHeaders };
         },
         ok: ({ res, json, text, ct, schema, checks }) => {
           const h = filterHeaders(res.headers, c.api.returnHeaders);
@@ -379,7 +451,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
           const seq = runs.store.get(a.run).lastSeq + 1;
           const sens = c.api.sensitiveFields;
           const rel = writeApiEvidence(runs.store.runDir(a.run), seq, op?.operationId ?? `${method}-${template}`, {
-            request: { method, url: maskUrl(url, sens), headers: maskHeaders(sentHeaders), ...(body ? { body: evidenceBody("json" in body ? body.json : "text" in body ? body.text : "form" in body ? body.form : body.multipart, "json" in body ? undefined : sentHeaders["content-type"], sens) } : {}), bytes: v.res.requestBytes },
+            request: { method, url: maskUrl(v.sendUrl, sens), headers: maskHeaders({ ...sentHeaders, ...v.sendHeaders }), ...(body ? { body: evidenceBody("json" in body ? body.json : "text" in body ? body.text : "form" in body ? body.form : body.multipart, "json" in body ? undefined : sentHeaders["content-type"], sens) } : {}), bytes: v.res.requestBytes },
             response: { status: v.res.status, statusText: v.res.statusText, headers: maskHeaders(v.res.headers), ...(v.res.body.length ? { body: evidenceBody(v.res.body, v.ct, sens) } : {}), bytes: v.res.bytes, ...(v.res.truncated ? { truncated: true } : {}), url: maskUrl(v.res.url, sens) },
             redirects: v.res.redirects.map((r) => ({ status: r.status, url: maskUrl(r.url, sens) })),
             timing: { start: v.startedAt, ms: v.res.ms },
@@ -410,6 +482,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
             ...(spec ? { specId: spec.meta.id, specRevision: spec.revision.revision } : {}),
             ...(op?.operationId ? { operationId: op.operationId } : {}),
             method,
+            origin,
             pathTemplate: template,
             path: safePath(url),
             status: v.res.status,
@@ -417,12 +490,28 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
             requestBytes: v.res.requestBytes,
             responseBytes: v.res.bytes,
             schema: typeof v.schema === "string" ? v.schema : "invalid",
+            ...(authName ? { auth: authName } : {}),
             ...(spec && !op ? { undocumented: true } : {}),
           },
         }),
       });
     },
   );
+}
+
+function originOf(url: string | undefined): string | undefined {
+  try {
+    return url ? new URL(url).origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** An auth problem as a tool result: the human must act, or the policy refuses. */
+function authToolError(e: unknown): unknown {
+  if (!(e instanceof AuthError)) return e;
+  if (e.code === "UNKNOWN_AUTH") return new ToolError(e.message, "ERROR", e.code, e.hint);
+  return new ToolError(e.message, "BLOCKED", e.code, e.hint, e.code === "TOKEN_URL_NOT_ALLOWED" ? "POLICY" : "AUTH_REQUIRED");
 }
 
 /** The path of a URL; a query is shown as `?…`, as its values may hold tokens. */

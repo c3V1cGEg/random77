@@ -20,6 +20,7 @@ import { leaksBlocked, onLeakBlocked, truncate } from "./security/index.js";
 import { KnowledgeService } from "./knowledge/service.js";
 import { ApiService } from "./api/service.js";
 import { Vault } from "./api/auth/vault.js";
+import { AuthService } from "./api/auth/service.js";
 
 export const APP_VERSION = "0.1.0";
 
@@ -58,6 +59,8 @@ export class App {
   readonly api: ApiService;
   /** Credentials and sealed variables, in memory only (plan 004 §6.1). */
   readonly vault = new Vault();
+  /** Auth definitions and the `env` way (plan 004 §6.2, §6.3). */
+  readonly auths: AuthService;
   private unsubscribeLeaks: () => void = () => {};
   /** Final results of dialog-suspended operations, keyed by operation ID. */
   readonly suspendedOps = new Map<string, Promise<ToolResult>>();
@@ -108,6 +111,7 @@ export class App {
     });
     for (const r of this.runs.store.listRuns()) if (r.apiSpecs?.length) this.api.restoreRun(r.id, r.apiSpecs);
     this.runs.onEnded((runId) => this.vault.endRun(runId));
+    this.auths = new AuthService(() => this.config, this.vault, process.env, this.log);
     this.pageHooks.push((session, tracked) => this.dialogs.attach(session.sessionId, tracked.pageId, tracked.page));
     // Dialogs nobody's operation triggered, and dialogs the human closed in Chrome, go on the timeline
     // of the runs using that session (triggered ones are recorded by the operation itself).

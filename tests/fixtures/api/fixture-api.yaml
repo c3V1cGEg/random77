@@ -47,7 +47,19 @@ paths:
       operationId: echo
       responses:
         "200": { description: the request, content: { application/json: { schema: { type: object } } } }
+  /me:
+    get:
+      operationId: getMe
+      security: [{ bearerAuth: [] }, { apiKeyAuth: [] }, { basicAuth: [] }, { queryKey: [] }]
+      responses:
+        "200": { description: the caller, content: { application/json: { schema: { type: object } } } }
+        "401": { description: not signed in }
 components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+    apiKeyAuth: { type: apiKey, in: header, name: X-Api-Key }
+    basicAuth: { type: http, scheme: basic }
+    queryKey: { type: apiKey, in: query, name: key }
   schemas:
     NewOrder:
       type: object

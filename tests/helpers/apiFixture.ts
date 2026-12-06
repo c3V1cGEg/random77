@@ -11,13 +11,18 @@ export interface ApiFixture {
   close(): Promise<void>;
 }
 
+/** Credentials the fixture accepts: `/token` (client credentials) and `/me`. */
+export const FIXTURE_CLIENT = { id: "fixture-client", secret: "cs-FIXTURE-SECRET-1", bearer: "br-FIXTURE-BEARER-1", apiKey: "ak-FIXTURE-KEY-1", user: "ann", password: "pw-FIXTURE-PASS-1" };
+
 /**
  * A small REST API for API testing: `/echo` returns the request, `/status/<code>`, `/redirect?to=&code=`,
- * `/slow?ms=`, `/big?bytes=&length=0|1`, and `/orders` with create, read and delete. With `tls`, it
+ * `/slow?ms=`, `/big?bytes=&length=0|1`, `/token`, `/me`, and `/orders` with create, read and delete. With `tls`, it
  * serves HTTPS with the given key and certificate.
  */
 export async function startApiFixture(opts: { tls?: { key: string; cert: string } } = {}): Promise<ApiFixture> {
   const orders = new Map<string, Record<string, unknown>>();
+  const issued = new Set<string>();
+  let tokens = 0;
   const seen: ApiFixture["seen"] = [];
   const json = (res: http.ServerResponse, code: number, body: unknown, headers: Record<string, string> = {}) => {
     res.writeHead(code, { "content-type": "application/json", ...headers });
@@ -28,6 +33,28 @@ export async function startApiFixture(opts: { tls?: { key: string; cert: string 
     let body = "";
     for await (const chunk of req) body += chunk;
     seen.push({ method: req.method ?? "GET", path: u.pathname + u.search, headers: req.headers, body });
+    if (u.pathname === "/token" && req.method === "POST") {
+      const f = new URLSearchParams(body);
+      if (f.get("grant_type") !== "client_credentials" || f.get("client_id") !== FIXTURE_CLIENT.id || f.get("client_secret") !== FIXTURE_CLIENT.secret) return json(res, 401, { error: "invalid_client" });
+      tokens++;
+      const t = `cc-${tokens}-${"z".repeat(12)}`;
+      issued.add(t);
+      return json(res, 200, { access_token: t, token_type: "Bearer", expires_in: Number(u.searchParams.get("expires_in") ?? 3600), scope: f.get("scope") ?? "" });
+    }
+    if (u.pathname === "/me") {
+      const auth = req.headers.authorization ?? "";
+      const bearer = /^Bearer (.+)$/.exec(auth)?.[1];
+      const basic = /^Basic (.+)$/.exec(auth)?.[1];
+      const who =
+        bearer && (issued.has(bearer) || bearer === FIXTURE_CLIENT.bearer)
+          ? "bearer-user"
+          : req.headers["x-api-key"] === FIXTURE_CLIENT.apiKey || u.searchParams.get("key") === FIXTURE_CLIENT.apiKey
+            ? "key-user"
+            : basic && Buffer.from(basic, "base64").toString() === `${FIXTURE_CLIENT.user}:${FIXTURE_CLIENT.password}`
+              ? FIXTURE_CLIENT.user
+              : undefined;
+      return who ? json(res, 200, { sub: who, token_echo: bearer ?? null }) : json(res, 401, { error: "unauthorized" });
+    }
     if (u.pathname === "/echo") return json(res, 200, { method: req.method, path: u.pathname, query: Object.fromEntries(u.searchParams), headers: req.headers, body });
     const st = /^\/status\/(\d{3})$/.exec(u.pathname);
     if (st) return json(res, Number(st[1]), { status: Number(st[1]) });

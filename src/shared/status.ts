@@ -52,5 +52,6 @@ export const BlockReasonSchema = z.enum([
   "DIALOG_PENDING",
   "POLICY",
   "SHUTTING_DOWN",
+  "AUTH_REQUIRED",
 ]);
 export type BlockReason = z.infer<typeof BlockReasonSchema>;

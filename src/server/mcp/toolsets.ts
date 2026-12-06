@@ -24,7 +24,7 @@ export const TOOLSETS = {
   windows: { tools: ["browser_switch", "browser_focus"], purpose: "active session, raise its window" },
   skill: { tools: ["get_testing_skill"], purpose: "install or update a native skill, when the human asks" },
   knowledge: { tools: ["knowledge_status", "knowledge_search", "knowledge_read", "knowledge_evidence", "knowledge_write", "knowledge_review"], purpose: "approved business rules and UI standards" },
-  api: { tools: ["api_spec_discover", "api_spec_load", "api_specs", "api_operations", "api_operation", "api_schema", "api_request"], purpose: "REST API tests from OpenAPI specs" },
+  api: { tools: ["api_spec_discover", "api_spec_load", "api_specs", "api_operations", "api_operation", "api_schema", "api_request", "api_auth_status"], purpose: "REST API tests from OpenAPI specs" },
 } as const satisfies Record<string, { tools: readonly string[]; purpose: string }>;
 
 export type ToolsetName = keyof typeof TOOLSETS;
