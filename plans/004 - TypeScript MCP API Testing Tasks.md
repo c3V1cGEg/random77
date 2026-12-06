@@ -23,7 +23,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## Phase 1 — Foundation (§3, §4, §5, §8)
 
-- [ ] **A1. Configuration.** Add the `api` section with `api.tokenUrls` (no spec list and no auth list: specs and auths are created at run time, §4.1, §6.2), `timeouts.apiRequestMs`, top-level `secretEnv` (alias `replay.secretEnv`) and `"api"` in `mcp.toolsets` (§14). Refuse a config field that holds a credential-like value. Update `docs/configuration.md`.
+- [x] **A1. Configuration.** Add the `api` section with `api.tokenUrls` (no spec list and no auth list: specs and auths are created at run time, §4.1, §6.2), `timeouts.apiRequestMs`, top-level `secretEnv` (alias `replay.secretEnv`) and `"api"` in `mcp.toolsets` (§14). Refuse a config field that holds a credential-like value. Update `docs/configuration.md`.
   Done when: schema unit tests for defaults, `api.tokenUrls`, the alias and the refusal pass.
 
 - [ ] **A2. Spec loader.** `src/server/api/spec/loader.ts`: JSON and YAML, OpenAPI 3.0 and 3.1, Swagger 2.0 converted to 3.0 (D-A6), local and same-host `$ref`, remote `$ref` only on allowed hosts, cycles kept.

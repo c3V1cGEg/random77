@@ -1,7 +1,20 @@
 import { z } from "zod";
+import { redact } from "../security/policy.js";
 
 const LOOPBACK_HOSTS = ["127.0.0.1", "::1", "localhost"] as const;
 const id = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,31}$/, "use lowercase letters, digits, '-' or '_' (max 32 chars)");
+const envName = z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, "expected an environment variable name");
+const tokenUrl = z
+  .string()
+  .regex(/^https?:\/\/[^\s?#]+$/i, "expected an http(s) URL prefix without query or fragment")
+  .refine((v) => {
+    try {
+      new URL(v);
+      return true;
+    } catch {
+      return false;
+    }
+  }, "expected an http(s) URL prefix");
 const domain = z
   .string()
   .min(1)
@@ -61,6 +74,8 @@ export const ConfigSchema = z
         operationMs: z.number().int().min(100).max(600_000).default(60_000),
         waitForResumeMaxMs: z.number().int().min(100).max(600_000).default(25_000),
         attachmentLeaseMs: z.number().int().min(1000).max(3_600_000).default(300_000),
+        /** One API request, including its redirects (plan 004 §5.4). */
+        apiRequestMs: z.number().int().min(100).max(600_000).default(30_000),
         /** How long a replay waits for a human (paused run, reconciliation) before it ends. */
         humanWaitMs: z.number().int().min(100).max(7 * 86_400_000).default(86_400_000),
       })
@@ -69,9 +84,47 @@ export const ConfigSchema = z
     replay: z
       .object({
         /** Environment variables a replay may read for `{ "secret": NAME }` values (RD7). */
-        secretEnv: z.array(z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/, "expected an environment variable name")).max(50).default([]),
+        /** Alias of the top-level `secretEnv`; both lists are merged. */
+        secretEnv: z.array(envName).max(50).default([]),
         /** Domain of generated email addresses. Use a reserved test domain or one the application under test accepts. */
         emailDomain: domain.default("example.test"),
+      })
+      .strict()
+      .prefault({}),
+    /**
+     * Environment variables the server may read for `{ "secret": NAME }` values in replays and API
+     * requests, and for API auths of the `env` way. Environment variables are fixed when the server
+     * starts, so this list is configuration; values are never stored.
+     */
+    secretEnv: z.array(envName).max(50).default([]),
+    /** API testing (plan 004). Specs and auths are not configured: they are found and created at run time. */
+    api: z
+      .object({
+        /** Revisions kept per spec in the local spec store; revisions in use by a run are always kept. */
+        specRetention: z.number().int().min(1).max(1000).default(20),
+        /**
+         * URL prefixes the server may send token requests to (OpenID discovery, code exchange, refresh,
+         * client credentials) when the identity provider is not in policy.allowedDomains. Not used for API requests.
+         */
+        tokenUrls: z.array(tokenUrl).max(50).default([]),
+        maxRedirects: z.number().int().min(0).max(10).default(3),
+        maxResponseBytes: z.number().int().min(1024).max(100 * 1024 * 1024).default(5 * 1024 * 1024),
+        maxRequestsPerMinute: z.number().int().min(1).max(10_000).default(120),
+        /** Response headers returned to the agent in addition to the built-in allow-list. */
+        returnHeaders: z.array(z.string().regex(/^[A-Za-z0-9-]{1,64}$/, "expected a header name")).max(50).default([]),
+        /** Field names treated as sensitive in addition to the built-in names. */
+        sensitiveFields: z.array(z.string().min(1).max(64)).max(100).default([]),
+        silentSignInMs: z.number().int().min(0).max(60_000).default(5_000),
+        signInTimeoutMs: z.number().int().min(10_000).max(3_600_000).default(600_000),
+        tls: z
+          .object({
+            /** A CA certificate file trusted for API requests, for test environments. */
+            caFile: z.string().min(1).optional(),
+            /** Hosts whose certificates are not checked. Named hosts only; a warning is shown. */
+            insecureHosts: z.array(domain).max(20).default([]),
+          })
+          .strict()
+          .prefault({}),
       })
       .strict()
       .prefault({}),
@@ -82,7 +135,7 @@ export const ConfigSchema = z
          * agent enables a group with tools_enable. Use "all" for a client that does not refresh its tool
          * list on notifications/tools/list_changed.
          */
-        toolsets: z.array(z.enum(["all", "replay", "diagnostics", "input", "windows", "skill", "knowledge"])).default([]),
+        toolsets: z.array(z.enum(["all", "replay", "diagnostics", "input", "windows", "skill", "knowledge", "api"])).default([]),
       })
       .strict()
       .prefault({}),
@@ -113,6 +166,14 @@ export const ConfigSchema = z
   })
   .strict()
   .superRefine((cfg, ctx) => {
+    // A configuration file names secrets; it never holds them.
+    const walk = (v: unknown, at: (string | number)[]) => {
+      if (typeof v === "string") {
+        if (redact(v) !== v) ctx.addIssue({ code: "custom", path: at, message: "looks like a credential value; name an environment variable in secretEnv instead" });
+      } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...at, i]));
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) if (k !== "destructiveNamePatterns") walk(x, [...at, k]);
+    };
+    walk(cfg, []);
     const seen = new Set<string>();
     cfg.profiles.forEach((p, i) => {
       if (seen.has(p.id)) ctx.addIssue({ code: "custom", path: ["profiles", i, "id"], message: `duplicate profile id '${p.id}'` });

@@ -42,6 +42,37 @@ describe("config", () => {
     expect(() => parseConfig(input, "/b")).toThrow(fragment);
   });
 
+  it("applies API defaults and merges secretEnv with its replay alias", () => {
+    const cfg = parseConfig({ secretEnv: ["ORDERS_KEY"], replay: { secretEnv: ["ORDERS_PASSWORD", "ORDERS_KEY"] } }, "/b");
+    expect(cfg.api.tokenUrls).toEqual([]);
+    expect(cfg.api.maxRedirects).toBe(3);
+    expect(cfg.api.maxResponseBytes).toBe(5 * 1024 * 1024);
+    expect(cfg.api.maxRequestsPerMinute).toBe(120);
+    expect(cfg.api.specRetention).toBe(20);
+    expect(cfg.timeouts.apiRequestMs).toBe(30_000);
+    expect(cfg.secretEnv).toEqual(["ORDERS_KEY", "ORDERS_PASSWORD"]);
+    expect(cfg.replay.secretEnv).toEqual(cfg.secretEnv);
+  });
+
+  it("accepts token URL prefixes and the api toolset, and resolves the TLS CA path", () => {
+    const cfg = parseConfig({ api: { tokenUrls: ["https://idp.test.example/oauth2/"], tls: { caFile: "ca.pem" } }, mcp: { toolsets: ["api"] } }, "/b");
+    expect(cfg.api.tokenUrls).toEqual(["https://idp.test.example/oauth2/"]);
+    expect(cfg.api.tls.caFile).toBe("/b/ca.pem");
+    expect(cfg.mcp.toolsets).toEqual(["api"]);
+  });
+
+  it.each([
+    [{ api: { tokenUrls: ["idp.test.example"] } }, "api.tokenUrls.0"],
+    [{ api: { tokenUrls: ["https://idp.test.example/token?x=1"] } }, "api.tokenUrls.0"],
+    [{ api: { specs: [] } }, "api"],
+    [{ api: { auth: [] } }, "api"],
+    [{ secretEnv: ["lower"] }, "secretEnv.0"],
+    [{ api: { sensitiveFields: ["apiKey=sk_live_abcdefghijklmnop"] } }, "credential"],
+    [{ knowledge: { remote: "origin" }, dataDir: "token=abcdefgh1234" }, "credential"],
+  ])("rejects API config %j", (input, fragment) => {
+    expect(() => parseConfig(input, "/b")).toThrow(fragment);
+  });
+
   it("loads from --config and reports missing or malformed files", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "btcfg-"));
     const file = path.join(dir, "c.json");

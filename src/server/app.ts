@@ -12,7 +12,7 @@ import { registerTools } from "./mcp/tools/index.js";
 import type { RunBinding } from "./mcp/tools/runtime.js";
 import { RunManager } from "./runs/index.js";
 import { ScenarioRepository } from "./replay/repository.js";
-import { applyToolsets } from "./mcp/toolsets.js";
+import { applyToolsets, TOOLSET_NAMES, type ToolsetName } from "./mcp/toolsets.js";
 import { ReplayRepairs } from "./replay/repairs.js";
 import { ReplayEngine } from "./replay/engine.js";
 import type { PendingDialog, ToolResult } from "../shared/tools.js";
@@ -150,7 +150,7 @@ export class App {
 
   createMcpServer(clientSessionId: () => string | undefined): McpServer {
     const server = new McpServer({ name: "browser-testing", version: APP_VERSION }, { instructions: SERVER_INSTRUCTIONS });
-    const done = applyToolsets(server, this.config.mcp.toolsets);
+    const done = applyToolsets(server, this.config.mcp.toolsets.filter((t): t is ToolsetName | "all" => t === "all" || TOOLSET_NAMES.includes(t as ToolsetName)));
     registerTools(server, { app: this, clientSessionId });
     done();
     return server;

@@ -72,20 +72,45 @@ The human signs in once per profile; the profile keeps the sign-in between runs.
 | `operationMs` | `60000` | Longest a tool call may take before the caller gets `UNCERTAIN`. After this plus a grace period, a stuck session is closed. Also the bound for waiting at shutdown. |
 | `waitForResumeMaxMs` | `25000` | Longest single wait of `test_run_wait_for_resume`. The agent calls it again while the run stays paused. |
 | `attachmentLeaseMs` | `300000` | How long a run stays held by an agent that stopped responding before another agent may take it over. |
+| `apiRequestMs` | `30000` | One API request, including its redirects. |
 | `humanWaitMs` | `86400000` | How long a replay waits for the human (a paused replay, a reconciliation after an uncertain operation) before it ends with the remaining cases not run. |
+
+## `secretEnv`
+
+Names of environment variables the server may read for `{ "secret": "NAME" }` values (replays and API requests) and for API auths of the `env` way. The value is read when it is used, and scrubbed from events, reports and logs. It is never written to a scenario, a run or an auth definition. Environment variables are fixed when the server starts, so this list is configuration.
+
+A configuration file names secrets; it never holds them. The server refuses to start when a configuration value looks like a credential (a token, a key, `password=…`).
+
+## `api`
+
+API testing from OpenAPI specs. Specs and auths are not configured: specs are found at run time from the Swagger page, and the human creates auths in the API console. Every URL the server uses must match `policy.allowedDomains`, as for browser testing.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `specRetention` | `20` | Revisions kept per spec in the local spec store. Revisions that a run uses are always kept. |
+| `tokenUrls` | none | URL prefixes the server may send token requests to (OpenID discovery, code exchange, refresh, client credentials) when the identity provider is not in `policy.allowedDomains`. Example: `https://idp.test.example/oauth2/`. Not used for API requests. |
+| `maxRedirects` | `3` | Redirects followed per request. Each target is checked against the policy. |
+| `maxResponseBytes` | `5242880` | Largest response body read. |
+| `maxRequestsPerMinute` | `120` | Requests per run and minute. |
+| `returnHeaders` | none | Response headers returned to the agent in addition to the built-in allow-list. |
+| `sensitiveFields` | none | Body field names treated as sensitive in addition to the built-in names. |
+| `silentSignInMs` | `5000` | A sign-in that completes in this time asks no human. |
+| `signInTimeoutMs` | `600000` | Longest wait for a human sign-in. |
+| `tls.caFile` | — | A CA certificate trusted for API requests in test environments. |
+| `tls.insecureHosts` | none | Hosts whose certificates are not checked. Named hosts only. |
 
 ## `replay`
 
 | Key | Default | Meaning |
 |---|---|---|
-| `secretEnv` | none | Names of environment variables a replay may read for `{ "secret": "NAME" }` values. The value is read when the step runs, used once, and scrubbed from events, reports and logs. It is never written to the scenario or the run. |
+| `secretEnv` | none | Alias of the top-level `secretEnv`. Both lists are merged. |
 | `emailDomain` | `example.test` | Domain of generated email addresses. Use a reserved test domain or one the application under test accepts. |
 
 ## `mcp`
 
 | Key | Default | Meaning |
 |---|---|---|
-| `toolsets` | `[]` | Optional tool groups that every agent sees from the start: `replay`, `diagnostics`, `input`, `windows`, `skill`, `knowledge`, or `"all"`. With the default, an agent sees only the core tools and enables a group with `tools_enable` when it needs it. Use `"all"` for a client that does not reload its tool list on `notifications/tools/list_changed`. |
+| `toolsets` | `[]` | Optional tool groups that every agent sees from the start: `replay`, `diagnostics`, `input`, `windows`, `skill`, `knowledge`, `api`, or `"all"`. With the default, an agent sees only the core tools and enables a group with `tools_enable` when it needs it. Use `"all"` for a client that does not reload its tool list on `notifications/tools/list_changed`. |
 
 ## `knowledge`
 

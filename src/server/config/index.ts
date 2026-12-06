@@ -53,6 +53,10 @@ export function parseConfig(input: unknown, baseDir: string, configPath?: string
       uploadDir: abs(raw.policy.uploadDir),
       ...(raw.policy.downloadDir ? { downloadDir: abs(raw.policy.downloadDir) } : {}),
     },
+    // `replay.secretEnv` is an alias of `secretEnv`: both read the merged list.
+    secretEnv: [...new Set([...raw.secretEnv, ...raw.replay.secretEnv])],
+    replay: { ...raw.replay, secretEnv: [...new Set([...raw.secretEnv, ...raw.replay.secretEnv])] },
+    api: { ...raw.api, tls: { ...raw.api.tls, ...(raw.api.tls.caFile ? { caFile: abs(raw.api.tls.caFile) } : {}) } },
     profiles: raw.profiles.map((p) => ({
       id: p.id,
       ...(p.role ? { role: p.role } : {}),
