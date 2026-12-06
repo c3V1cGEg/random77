@@ -73,7 +73,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A13. Egress filter.** `src/server/api/filter.ts`: header allow-list, body fields by schema mark and name, token endpoint rule, value scrub, non-JSON bodies (§6.6).
   Done when: unit tests cover each rule.
 
-- [ ] **A14. Values the agent sends.** Sensitive request fields recorded as `[REDACTED]`. `authProbe`. Echo scrub for the same request. `{ secret }` and `{ credential }` values (§6.5).
+- [x] **A14. Values the agent sends.** Sensitive request fields recorded as `[REDACTED]`. `authProbe`. Echo scrub for the same request. `{ secret }` and `{ credential }` values (§6.5).
   Done when: integration tests check the event, the evidence and the echo.
 
 - [ ] **A15. Server-side checks.** `api_assert` and `expect` checks: `exists`, `not-exists`, `matches`, `jwt-claim`, `equals-credential`, length. Results for sensitive fields carry no value (§6.6).

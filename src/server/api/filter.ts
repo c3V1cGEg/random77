@@ -1,5 +1,6 @@
 import { redact, truncate } from "../security/policy.js";
 import { isObject, resolvePointer, type Json, type JsonObject } from "./spec/loader.js";
+import { valueForms } from "./auth/vault.js";
 import { filterHeaders, isJsonContentType, isSensitiveField, isTextContentType, type FilteredHeaders } from "./response.js";
 
 /**
@@ -22,6 +23,23 @@ export interface FilterOptions {
   schema?: { document: JsonObject; node: Json | undefined };
   /** The response is from the token endpoint of an auth: the whole body is a credential. */
   tokenEndpoint?: boolean;
+  /**
+   * Sensitive values the agent sent in this request (§6.5): removed, with their encoded forms, from
+   * this response only. They are not registered for the process, so a short test value such as
+   * `1234` does not damage other text.
+   */
+  scrub?: readonly string[];
+}
+
+/** Replaces the given values and their base64 and URL-encoded forms; values shorter than 3 characters are left. */
+export function localScrubber(values: readonly string[] = []): (s: string) => string {
+  const forms = [...new Set(values.filter((v) => v.length >= 3).flatMap((v) => [v, ...valueForms(v)]))].sort((a, b) => b.length - a.length);
+  if (!forms.length) return (s) => s;
+  return (s) => {
+    let out = s;
+    for (const f of forms) if (out.includes(f)) out = out.split(f).join(REDACTED);
+    return out;
+  };
 }
 
 const deref = (doc: JsonObject, node: Json | undefined): Json | undefined => {
@@ -87,12 +105,13 @@ export function filterJson(value: unknown, opts: FilterOptions = {}, removed?: S
   }
   const marks = opts.schema ? schemaSensitivePaths(opts.schema.document, opts.schema.node, value) : new Set<string>();
   const extra = opts.sensitiveFields ?? [];
+  const scrub = localScrubber(opts.scrub);
   const walk = (v: unknown, at: string, name: string | undefined): unknown => {
     if (at && (marks.has(at) || (name !== undefined && isSensitiveField(name, extra))) && v !== null && v !== undefined && v !== "") {
       removed?.add(at.slice(1).replace(/\//g, "."));
       return REDACTED;
     }
-    if (typeof v === "string") return redact(v);
+    if (typeof v === "string") return redact(scrub(v));
     if (Array.isArray(v)) return v.map((x, i) => walk(x, `${at}/${i}`, undefined));
     if (v && typeof v === "object") {
       const out: Record<string, unknown> = {};
@@ -118,7 +137,7 @@ export function filterBody(body: Buffer, contentType: string | undefined, opts: 
       /* not JSON after all */
     }
   }
-  if (isTextContentType(contentType) || isJsonContentType(contentType) || (!contentType && !/[\u0000-\u0008]/.test(text))) return { kind: "text", value: truncate(redact(text), opts.maxText ?? 1000) };
+  if (isTextContentType(contentType) || isJsonContentType(contentType) || (!contentType && !/[\u0000-\u0008]/.test(text))) return { kind: "text", value: truncate(redact(localScrubber(opts.scrub)(text)), opts.maxText ?? 1000) };
   return { kind: "binary", value: `[${contentType ?? "binary"} ${body.length} bytes]` };
 }
 

@@ -12,10 +12,12 @@ import { isSpecId } from "../../api/spec/store.js";
 import { HTTP_METHODS, type OperationInfo } from "../../api/spec/index.js";
 import { ApiClientError, buildUrl, isMutationMethod, type ApiBody } from "../../api/client.js";
 import { CheckSchema, describeCheck, parseCheck, runCheck, type Check, type CheckResult } from "../../api/checks.js";
-import { filterHeaders, isJsonContentType, isTextContentType, redactBody, selectBody, summarizeBody } from "../../api/response.js";
+import { filterHeaders, isJsonContentType, isSensitiveField, selectBody, summarizeBody } from "../../api/response.js";
 import { baseUrlFor } from "../../api/service.js";
 import { evidenceBody, maskHeaders, maskUrl, writeApiEvidence } from "../../api/evidence.js";
-import { filterBody, filterJson, isTokenEndpoint, type FilterOptions } from "../../api/filter.js";
+import { filterBody, filterJson, isTokenEndpoint, localScrubber, schemaSensitivePaths, type FilterOptions } from "../../api/filter.js";
+import { MIN_SECRET_LENGTH, registerSecretValue } from "../../security/index.js";
+import type { AppConfig } from "../../config/index.js";
 import { newIntent } from "./intent.js";
 import { AuthError, applyCredential, appliedName, type SchemeInfo } from "../../api/auth/service.js";
 import type { AuthDefinition } from "../../api/auth/store.js";
@@ -240,12 +242,17 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
 
   const methodArg = z.enum(HTTP_METHODS.map((m) => m.toUpperCase()) as [string, ...string[]]);
   const scalar = z.union([z.string().max(4000), z.number(), z.boolean()]);
-  const valueArg = z.union([scalar, z.object({ var: z.string().min(1).max(64) }).strict()]);
+  const valueArg = z.union([
+    scalar,
+    z.object({ var: z.string().min(1).max(64) }).strict(),
+    z.object({ secret: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/) }).strict(),
+    z.object({ credential: z.string().min(1).max(64) }).strict(),
+  ]);
 
   defineTool(
     server,
     "api_request",
-    "Send one HTTP request (a spec operation, or method and path). GET/HEAD/OPTIONS observe, others mutate. An HTTP error status is a response, not a tool error: check it with expect. Values may be {var}.",
+    "Send one HTTP request (a spec operation, or method and path). GET/HEAD/OPTIONS observe, others mutate. An HTTP error status is a response, not a tool error: check it with expect. Values may be {var}, {secret: ENV} or {credential: auth}; the server puts them in.",
     {
       run: runArg,
       auth: z.string().min(1).max(64).optional().describe("auth name, or none"),
@@ -261,6 +268,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       bodyType: z.enum(["json", "form", "multipart", "text"]).optional(),
       select: z.array(z.string().max(300)).max(20).optional().describe("body parts to return"),
       expect: z.array(CheckSchema).max(20).optional(),
+      authProbe: z.boolean().optional().describe("send your own credential headers, without the auth"),
     },
     async (a): Promise<ToolResult> => {
       const c = cfg();
@@ -280,10 +288,42 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       if (!method || !template) throw new ToolError("give spec and operation, or method and path", "ERROR", "BAD_REQUEST");
       if (a.method && op && a.method.toUpperCase() !== method) throw new ToolError(`operation ${op.id} is ${method}, not ${a.method}`, "ERROR", "BAD_REQUEST");
 
+      // Where the request goes: needed first, as {credential} values come from the auths of that origin.
+      const absolute = /^https?:\/\//i.test(template);
+      const base = absolute ? "" : (a.server ?? (spec ? baseUrlFor(spec.document, spec.revision.sourceUrl ?? spec.meta.sourceUrl, c.policy.allowedDomains) : undefined));
+      if (!absolute && !base) throw new ToolError("no base URL: give server, or an absolute path", "ERROR", "BAD_REQUEST");
+      let origin: string;
+      try {
+        origin = new URL(absolute ? template : base!).origin;
+      } catch {
+        throw new ToolError("the base URL is not a URL", "ERROR", "BAD_REQUEST");
+      }
+
+      // Values the agent sends without seeing them (§6.5). Each one, and every value in a sensitive
+      // field, is scrubbed from the response of this request.
+      const sensitive: string[] = [];
+      const credentials = new Map<string, string>();
+      for (const name of markerNames([a.headers, a.query, a.pathParams, a.body], "credential")) {
+        try {
+          credentials.set(name, (await deps.app.auths.credential(origin, name)).cred.value);
+        } catch (e) {
+          throw authToolError(e);
+        }
+      }
       const resolve = (v: unknown): unknown => {
         if (Array.isArray(v)) return v.map(resolve);
         if (v && typeof v === "object") {
           const keys = Object.keys(v);
+          if (keys.length === 1 && keys[0] === "secret" && typeof (v as { secret: unknown }).secret === "string") {
+            const value = secretValue(c, (v as { secret: string }).secret);
+            sensitive.push(value);
+            return value;
+          }
+          if (keys.length === 1 && keys[0] === "credential" && typeof (v as { credential: unknown }).credential === "string") {
+            const value = credentials.get((v as { credential: string }).credential)!;
+            sensitive.push(value);
+            return value;
+          }
           if (keys.length === 1 && keys[0] === "var" && typeof (v as { var: unknown }).var === "string") {
             const name = (v as { var: string }).var;
             const all = vars();
@@ -295,38 +335,44 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
         return v;
       };
 
-      const headers: Record<string, string> = {};
-      for (const [k, v] of Object.entries(a.headers ?? {})) {
-        if (/^(authorization|cookie|proxy-authorization|host|content-length)$/i.test(k))
-          throw new ToolError(`the header ${k} is set by the server`, "BLOCKED", "CREDENTIAL_HEADER", "Credentials are applied by the server from an auth; do not send them yourself.", "POLICY");
-        headers[k] = String(resolve(v));
-      }
-      let url: string;
-      try {
-        const absolute = /^https?:\/\//i.test(template);
-        const base = absolute ? "" : (a.server ?? (spec ? baseUrlFor(spec.document, spec.revision.sourceUrl ?? spec.meta.sourceUrl, c.policy.allowedDomains) : undefined));
-        if (!absolute && !base) throw new ToolError("no base URL: give server, or an absolute path", "ERROR", "BAD_REQUEST");
-        url = buildUrl(base ?? "", template, resolve(a.pathParams ?? {}) as Record<string, string>, resolve(a.query ?? {}) as Record<string, unknown>);
-      } catch (e) {
-        if (e instanceof ApiClientError) throw new ToolError(e.message, "ERROR", e.code);
-        throw e;
-      }
-
       // The auth: its definition now, its value when the request runs (the env way may fetch a token).
-      const authName = a.auth && a.auth !== "none" ? a.auth : undefined;
-      const origin = new URL(url).origin;
-      let authDef: AuthDefinition | undefined;
+      // A probe sends the agent's own credential headers and no auth.
+      const authName = a.auth && a.auth !== "none" && !a.authProbe ? a.auth : undefined;
       const schemes = (spec ? api().indexOf(spec).securitySchemes() : {}) as Record<string, SchemeInfo>;
+      let authDef: AuthDefinition | undefined;
       if (authName) {
         try {
           authDef = deps.app.auths.definition(origin, authName);
         } catch (e) {
           throw authToolError(e);
         }
+      }
+      const keyNames = new Set(
+        deps.app.auths.store
+          .list(origin)
+          .map((d) => appliedName(d, schemes).header?.toLowerCase())
+          .filter((x): x is string => !!x),
+      );
+      const credentialHeader = (k: string) => /^(authorization|cookie|proxy-authorization)$/i.test(k) || keyNames.has(k.toLowerCase());
+      const headers: Record<string, string> = {};
+      for (const [k, v] of Object.entries(a.headers ?? {})) {
+        if (/^(host|content-length)$/i.test(k)) throw new ToolError(`the header ${k} is set by the server`, "ERROR", "BAD_REQUEST");
+        if (credentialHeader(k) && !a.authProbe)
+          throw new ToolError(`the header ${k} is set by the server from an auth`, "BLOCKED", "CREDENTIAL_HEADER", "Credentials are applied by the server from an auth. To test wrong credentials, set authProbe: true.", "POLICY");
+        headers[k] = String(resolve(v));
+        if (credentialHeader(k)) sensitive.push(headers[k]!);
+      }
+      let url: string;
+      try {
+        url = buildUrl(base ?? "", template, resolve(a.pathParams ?? {}) as Record<string, string>, resolve(a.query ?? {}) as Record<string, unknown>);
+      } catch (e) {
+        if (e instanceof ApiClientError) throw new ToolError(e.message, "ERROR", e.code);
+        throw e;
+      }
+
+      if (authDef) {
         const n = appliedName(authDef, schemes);
-        if (n.header && Object.keys(headers).some((k) => k.toLowerCase() === n.header!.toLowerCase()))
-          throw new ToolError(`the header ${n.header} is set by the server from auth ${authName}`, "BLOCKED", "CREDENTIAL_HEADER", "Do not send credentials yourself.", "POLICY");
-        if (n.query && new URL(url).searchParams.has(n.query)) throw new ToolError(`the query parameter ${n.query} is set by the server from auth ${authName}`, "BLOCKED", "CREDENTIAL_HEADER", "Do not send credentials yourself.", "POLICY");
+        if (n.query && new URL(url).searchParams.has(n.query)) throw new ToolError(`the query parameter ${n.query} is set by the server from auth ${authName}`, "BLOCKED", "CREDENTIAL_HEADER", "Use authProbe to send your own.", "POLICY");
       }
 
       const bodyValue = a.body === undefined ? undefined : resolve(a.body);
@@ -346,6 +392,11 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       }
       let requestSchema: SchemaCheck | undefined;
       if (spec && op && body && "json" in body) requestSchema = api().validatorOf(spec).checkRequest(op.path, op.method, "application/json", body.json);
+      // Sensitive body fields (schema mark or name), and sensitive query values.
+      const reqSchemaNode = spec && op ? api().validatorOf(spec).requestSchema(op.path, op.method, bodyType === "form" ? "application/x-www-form-urlencoded" : bodyType === "multipart" ? "multipart/form-data" : "application/json") : undefined;
+      const reqMarks = spec && reqSchemaNode !== undefined && bodyValue !== undefined ? schemaSensitivePaths(api().validatorOf(spec).document, reqSchemaNode, bodyValue) : new Set<string>();
+      sensitive.push(...sensitiveStrings(bodyValue, reqMarks, c.api.sensitiveFields));
+      for (const [k, v] of new URL(url).searchParams) if (isSensitiveField(k, c.api.sensitiveFields)) sensitive.push(v);
 
       const checksIn: Check[] = [];
       for (const ch of a.expect ?? []) {
@@ -354,13 +405,42 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
         checksIn.push(pc.check);
       }
       const kind = isMutationMethod(method) ? "mutation" : "observation";
-      // For replay: the request as given, {var} markers kept as input kinds, credentials redacted.
-      const requestIntent = redactBody(
-        Object.fromEntries(
-          Object.entries({ auth: a.auth, spec: a.spec, operationId: op?.operationId, method, path: template, server: a.server, pathParams: a.pathParams, query: a.query, headers: a.headers, body: a.body, bodyType: a.bodyType }).filter(([, v]) => v !== undefined),
-        ),
-        c.api.sensitiveFields,
-      ) as Record<string, unknown>;
+      // For replay: the request as given, {var}, {secret} and {credential} markers kept, literal
+      // values in sensitive fields and credential headers redacted.
+      let redacted = false;
+      const red = (v: unknown, at: string, name: string | undefined, marks: Set<string>): unknown => {
+        if (isMarker(v)) return v;
+        if (at && (marks.has(at) || (name !== undefined && isSensitiveField(name, c.api.sensitiveFields))) && v !== null && v !== undefined && v !== "") {
+          redacted = true;
+          return "[REDACTED]";
+        }
+        if (typeof v === "string") {
+          const r = redact(v);
+          if (r !== v) redacted = true;
+          return r;
+        }
+        if (Array.isArray(v)) return v.map((x, i) => red(x, `${at}/${i}`, undefined, marks));
+        if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, red(x, `${at}/${k.replace(/~/g, "~0").replace(/\//g, "~1")}`, k, marks)]));
+        return v;
+      };
+      const intentHeaders = a.headers && Object.fromEntries(Object.entries(a.headers).map(([k, v]) => [k, credentialHeader(k) && !isMarker(v) ? ((redacted = true), "[REDACTED]") : red(v, "", undefined, new Set())]));
+      const requestIntent: Record<string, unknown> = Object.fromEntries(
+        Object.entries({
+          auth: a.auth,
+          spec: a.spec,
+          operationId: op?.operationId,
+          method,
+          path: template,
+          server: a.server,
+          pathParams: a.pathParams && red(a.pathParams, "", undefined, new Set()),
+          query: a.query && red(a.query, "", undefined, new Set()),
+          headers: intentHeaders,
+          body: a.body === undefined ? undefined : red(a.body, "", undefined, reqMarks),
+          bodyType: a.bodyType,
+          authProbe: a.authProbe,
+        }).filter(([, v]) => v !== undefined),
+      );
+      if (redacted) requestIntent.redacted = true;
       const sentHeaders = { ...headers, ...(body && "json" in body ? { "content-type": "application/json" } : body && "text" in body ? { "content-type": body.contentType ?? "text/plain" } : body && "form" in body ? { "content-type": "application/x-www-form-urlencoded" } : body ? { "content-type": "multipart/form-data" } : {}) };
       const caseOf = () => deps.app.runs.store.get(a.run).currentCaseId;
       return execute(deps, {
@@ -423,7 +503,11 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
             returnHeaders: c.api.returnHeaders,
             ...(validator && op ? { schema: { document: validator.document, node: validator.responseSchema(op.path, op.method, res.status, ct) } } : {}),
             tokenEndpoint: isTokenEndpoint(url, tokenUrls) || isTokenEndpoint(res.url, tokenUrls),
+            scrub: sensitive,
           };
+          // A check result shows response values: the echo of a sensitive value is scrubbed there too.
+          const echo = localScrubber(sensitive);
+          for (const r of checks) for (const k of ["expected", "actual"] as const) if (typeof r[k] === "string") r[k] = echo(r[k] as string);
           return { res, json, text, ct, schema, checks, startedAt, sendUrl, sendHeaders, filter };
         },
         ok: ({ res, json, ct, schema, checks, filter }) => {
@@ -462,7 +546,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
           const seq = runs.store.get(a.run).lastSeq + 1;
           const sens = c.api.sensitiveFields;
           const rel = writeApiEvidence(runs.store.runDir(a.run), seq, op?.operationId ?? `${method}-${template}`, {
-            request: { method, url: maskUrl(v.sendUrl, sens), headers: maskHeaders({ ...sentHeaders, ...v.sendHeaders }), ...(body ? { body: "json" in body ? filterJson(body.json, { sensitiveFields: sens, ...(spec && op ? { schema: { document: api().validatorOf(spec).document, node: api().validatorOf(spec).requestSchema(op.path, op.method, "application/json") } } : {}) }) : evidenceBody("text" in body ? body.text : "form" in body ? body.form : body.multipart, sentHeaders["content-type"], sens) } : {}), bytes: v.res.requestBytes },
+            request: { method, url: maskUrl(v.sendUrl, sens), headers: maskHeaders({ ...sentHeaders, ...v.sendHeaders }), ...(body ? { body: "json" in body ? filterJson(body.json, { sensitiveFields: sens, scrub: sensitive, ...(spec && op ? { schema: { document: api().validatorOf(spec).document, node: reqSchemaNode } } : {}) }) : evidenceBody("text" in body ? body.text : "form" in body ? body.form : body.multipart, sentHeaders["content-type"], sens) } : {}), bytes: v.res.requestBytes },
             response: { status: v.res.status, statusText: v.res.statusText, headers: maskHeaders(v.res.headers), ...(v.res.body.length ? { body: responseEvidence(v.res.body, v.ct, v.filter) } : {}), bytes: v.res.bytes, ...(v.res.truncated ? { truncated: true } : {}), url: maskUrl(v.res.url, sens) },
             redirects: v.res.redirects.map((r) => ({ status: r.status, url: maskUrl(r.url, sens) })),
             timing: { start: v.startedAt, ms: v.res.ms },
@@ -502,6 +586,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
             responseBytes: v.res.bytes,
             schema: typeof v.schema === "string" ? v.schema : "invalid",
             ...(authName ? { auth: authName } : {}),
+            ...(a.authProbe ? { authProbe: true } : {}),
             ...(spec && !op ? { undocumented: true } : {}),
           },
         }),
@@ -514,6 +599,50 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
 function responseEvidence(body: Buffer, ct: string | undefined, filter: FilterOptions): unknown {
   const b = filterBody(body, ct, { ...filter, maxText: 256 * 1024 });
   return b.kind === "empty" ? undefined : b.value;
+}
+
+/** `{ var }`, `{ secret }` or `{ credential }`: a value the server puts in. */
+function isMarker(v: unknown): boolean {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const k = Object.keys(v);
+  return k.length === 1 && ["var", "secret", "credential"].includes(k[0]!) && typeof (v as Record<string, unknown>)[k[0]!] === "string";
+}
+
+/** The names in `{ [kind]: name }` markers anywhere in the values. */
+function markerNames(values: unknown[], kind: "credential" | "secret"): string[] {
+  const out = new Set<string>();
+  const walk = (v: unknown) => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") {
+      if (isMarker(v) && kind in v) out.add((v as Record<string, string>)[kind]!);
+      else Object.values(v).forEach(walk);
+    }
+  };
+  values.forEach(walk);
+  return [...out];
+}
+
+/** String values at sensitive places of a body: marked by the schema, or with a sensitive name. */
+function sensitiveStrings(value: unknown, marks: Set<string>, extra: readonly string[]): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown, at: string, name: string | undefined, inside: boolean) => {
+    const here = inside || (!!at && (marks.has(at) || (name !== undefined && isSensitiveField(name, extra))));
+    if ((typeof v === "string" || typeof v === "number") && here && String(v) !== "") out.push(String(v));
+    else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${at}/${i}`, undefined, here));
+    else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, `${at}/${k.replace(/~/g, "~0").replace(/\//g, "~1")}`, k, here);
+  };
+  walk(value, "", undefined, false);
+  return out;
+}
+
+/** A `{ secret }` value: from the server's environment, for names in secretEnv only; scrubbed for the process. */
+function secretValue(c: AppConfig, name: string): string {
+  if (!c.secretEnv.includes(name)) throw new ToolError(`${name} is not in secretEnv`, "BLOCKED", "SECRET_NOT_ALLOWED", "The human can add it to secretEnv in the configuration.", "POLICY");
+  const value = process.env[name];
+  if (!value) throw new ToolError(`the environment variable ${name} is not set`, "ERROR", "SECRET_MISSING");
+  if (value.length < MIN_SECRET_LENGTH) throw new ToolError(`secret ${name} is shorter than ${MIN_SECRET_LENGTH} characters and cannot be protected`, "ERROR", "SECRET_TOO_SHORT");
+  registerSecretValue(value);
+  return value;
 }
 
 function originOf(url: string | undefined): string | undefined {

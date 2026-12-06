@@ -47,6 +47,19 @@ paths:
       operationId: echo
       responses:
         "200": { description: the request, content: { application/json: { schema: { type: object } } } }
+    post:
+      operationId: echoPost
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pin: { type: string, format: password }
+                note: { type: string }
+                client_secret: { type: string }
+      responses:
+        "200": { description: the request, content: { application/json: { schema: { type: object } } } }
   /me:
     get:
       operationId: getMe
