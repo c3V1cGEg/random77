@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { describeTarget, TargetSchema } from "../../browser/index.js";
-import { redact, truncate } from "../../security/index.js";
+import { isSecretRegistered, MIN_SECRET_LENGTH, redact, truncate } from "../../security/index.js";
 import { pageArg, runArg, sessionArg } from "./common.js";
 import { describeElement, newIntent, VAR_NAME } from "./intent.js";
 import { resolvePage, resolveTarget } from "./pageOps.js";
@@ -86,14 +86,21 @@ export function registerCaptureTools(server: McpServer, deps: ToolDeps): void {
             const timeout = app.config.timeouts.actionMs;
             raw = a.source === "text" ? await loc.innerText({ timeout }) : await loc.inputValue({ timeout });
           }
+          // A token on a page is sealed (§6.8): the agent gets the name, API requests can use it.
+          const token = extractValue(raw, a.pattern, "string").value;
+          if (a.run && token !== undefined && (redact(token) !== token || isSecretRegistered(token))) {
+            if (token.length < MIN_SECRET_LENGTH) return { error: "the value looks like a credential and is too short to seal", seen: "" };
+            app.vault.seal(a.run, a.name, token);
+            return { sealed: true as const, seen: "" };
+          }
           const r = extractValue(raw, a.pattern, type);
-          // A value that looks like a credential is never stored.
           if (r.value !== undefined && redact(r.value) !== r.value) return { error: "the value looks like a credential and is not stored", seen: "" };
+          if (r.value !== undefined && a.run && app.vault.isSealed(a.run, a.name)) return { error: `${a.name} is a sealed variable; use another name`, seen: "" };
           return { ...r, seen: truncate(redact(raw.trim()), 200) };
         },
-        ok: (v) => (v.value !== undefined ? { name: a.name, value: v.value } : { status: "FAILED", error: v.error, actual: v.seen }),
-        data: (v) => (v.value !== undefined ? { capture: { name: a.name, value: v.value, type } } : undefined),
-        summary: (v, st) => `capture ${what}: ${v?.value !== undefined ? `${a.name}=${truncate(v.value, 80)}` : v?.error ? `FAILED (${v.error})` : st}`,
+        ok: (v) => ("sealed" in v ? { name: a.name, sealed: true } : v.value !== undefined ? { name: a.name, value: v.value } : { status: "FAILED", error: v.error, actual: v.seen }),
+        data: (v) => ("sealed" in v ? { capture: { name: a.name, sealed: true, type } } : v.value !== undefined ? { capture: { name: a.name, value: v.value, type } } : undefined),
+        summary: (v, st) => `capture ${what}: ${v && "sealed" in v ? `${a.name} sealed` : v?.value !== undefined ? `${a.name}=${truncate(v.value, 80)}` : v?.error ? `FAILED (${v.error})` : st}`,
       });
     },
   );

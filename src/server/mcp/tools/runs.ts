@@ -428,7 +428,7 @@ export function registerRunTools(server: McpServer, deps: ToolDeps): void {
           runs.deliverPending(a.run);
           return { status: "OK", instructions: runs.store.get(a.run).instructions.map((i) => ({ id: i.id, state: i.state, text: i.text, author: i.author, at: i.createdAt })) };
         case "variables":
-          return { status: "OK", variables: runs.variables(a.run) };
+          return { status: "OK", variables: runs.variables(a.run), ...(deps.app.vault.sealedNames(a.run).length ? { sealed: deps.app.vault.sealedNames(a.run) } : {}) };
         case "events": {
           const limit = a.limit ?? 50;
           const evs = runs.store.events(a.run, { afterSeq: a.afterSeq ?? 0, limit: limit + 1, ...(a.types ? { types: a.types } : {}), ...(a.caseId ? { caseId: a.caseId } : {}) });

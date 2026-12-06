@@ -79,7 +79,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A15. Server-side checks.** `api_assert` and `expect` checks: `exists`, `not-exists`, `matches`, `jwt-claim`, `equals-credential`, length. Results for sensitive fields carry no value (§6.6).
   Done when: integration tests pass for each check on a sensitive and a normal field.
 
-- [ ] **A16. Captures and sealed variables.** `api_capture`, sealed variables, `auth: { var }`, refusal to type a sealed variable in a browser step. `browser_capture` of a token value becomes sealed (§6.7, §6.8).
+- [x] **A16. Captures and sealed variables.** `api_capture`, sealed variables, `auth: { var }`, refusal to type a sealed variable in a browser step. `browser_capture` of a token value becomes sealed (§6.7, §6.8).
   Done when: integration tests cover a login endpoint, a sealed token and its use in the next request.
 
 - [ ] **A17. `paste` way and the auth routes.** UI API routes for definitions, paste, test and forget (JSON, Origin check). The value of a paste is sent once and never returned (§6.3, §8.3).

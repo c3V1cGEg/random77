@@ -69,6 +69,8 @@ describe("API requests: values the agent sends", () => {
     expect((e.data?.intent as { args?: unknown } | undefined)?.args).toMatchObject({ body: { note: { secret: "BT_AV_SECRET" } } });
     expect(JSON.stringify(e) + evidence(e)).not.toContain(ENV.BT_AV_SECRET);
     expect(await req({ operation: "echo", headers: { "X-T": { secret: "PATH" } } })).toMatchObject({ status: "BLOCKED", code: "SECRET_NOT_ALLOWED" });
+    expect(await req({ operation: "echo", headers: { "X-T": { foo: "bar" } } })).toMatchObject({ status: "ERROR", code: "BAD_REQUEST" });
+    expect(await req({ operation: "echo", query: { q: { secret: "lower" } } })).toMatchObject({ status: "ERROR", code: "BAD_REQUEST" });
   });
 
   it("{credential} sends the auth's value without showing it", async () => {

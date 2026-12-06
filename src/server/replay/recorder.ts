@@ -277,15 +277,16 @@ export function recordScenario(run: RunRecord, events: RunEvent[], opts: RecordO
         return;
       }
       case "browser_capture": {
-        const cap = e.data?.capture as { name: string; value: string; type: string } | undefined;
-        if (!cap) {
-          omit(e, "capture without a value");
+        const cap = e.data?.capture as { name: string; value?: string; type: string; sealed?: boolean } | undefined;
+        if (!cap || cap.value === undefined) {
+          omit(e, cap?.sealed ? "sealed capture: a credential is not replayed from a page" : "capture without a value");
           return;
         }
+        const value = cap.value;
         const t = intent.target || intent.ref ? target() : undefined;
         push(e, { op: "capture", name: cap.name, source: String(a.source), ...(t ? { target: t } : {}), ...(a.pattern ? { pattern: String(a.pattern) } : {}), type: cap.type });
         if (!variables.some((v) => v.name === cap.name)) variables.push({ name: cap.name, type: cap.type });
-        captured.unshift({ name: cap.name, value: cap.value });
+        captured.unshift({ name: cap.name, value });
         return;
       }
       case "browser_handle_dialog": {

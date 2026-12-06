@@ -19,7 +19,7 @@ export const isReplayClient = (clientId: string | undefined): boolean => clientI
 /** Maps one tool call to its timeline event type. */
 export function toolEventType(rec: ToolRecord): EventType {
   if (rec.tool === "browser_assert" || rec.tool === "browser_wait_for") return "assertion";
-  if (rec.tool === "browser_capture") return "capture";
+  if (rec.tool === "browser_capture" || rec.tool === "api_capture") return "capture";
   if (rec.tool === "browser_screenshot") return "screenshot";
   if (rec.tool === "browser_handle_dialog") return "dialog.resolved";
   if (rec.tool === "browser_open" && rec.status === "OK") return "session.opened";

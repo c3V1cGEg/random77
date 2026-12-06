@@ -18,7 +18,7 @@ export const CheckSchema = z
     name: z.string().min(1).max(100).optional().describe("header name"),
     claim: z.string().min(1).max(100).optional(),
     expected: z.unknown().optional(),
-    op: z.enum(["equals", "contains", "exists", "not-exists", "eq", "gt", "gte", "lt", "lte"]).optional().describe("jwt-claim: expected 'now' for times"),
+    op: z.enum(["equals", "contains", "exists", "not-exists", "eq", "gt", "gte", "lt", "lte"]).optional().describe("jwt-claim time: expected 'now'"),
     format: z.enum(["jwt", "uuid", "email", "date-time", "date", "uri"]).optional(),
     pattern: z.string().max(300).optional(),
   })

@@ -59,7 +59,9 @@ export async function startApiFixture(opts: { tls?: { key: string; cert: string 
       const b = body ? JSON.parse(body) : {};
       if (b.user !== FIXTURE_CLIENT.user || b.password !== FIXTURE_CLIENT.password) return json(res, 401, { error: "invalid_login" });
       const exp = Math.floor(Date.now() / 1000) + 600;
-      return json(res, 200, { session: fixtureJwt({ sub: FIXTURE_CLIENT.user, scope: "orders read", exp, secret_claim: "sc-HIDDEN-CLAIM-1" }), recovery: "rc-FIXTURE-RECOVERY-1", user: FIXTURE_CLIENT.user, expires: exp });
+      const session = fixtureJwt({ sub: FIXTURE_CLIENT.user, scope: "orders read", exp, secret_claim: "sc-HIDDEN-CLAIM-1" });
+      issued.add(session);
+      return json(res, 200, { session, recovery: "rc-FIXTURE-RECOVERY-1", user: FIXTURE_CLIENT.user, expires: exp });
     }
     if (u.pathname === "/echo") return json(res, 200, { method: req.method, path: u.pathname, query: Object.fromEntries(u.searchParams), headers: req.headers, body });
     const st = /^\/status\/(\d{3})$/.exec(u.pathname);

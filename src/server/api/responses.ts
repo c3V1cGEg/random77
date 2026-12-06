@@ -17,6 +17,8 @@ export interface KeptResponse {
   schema: SchemaCheck;
   ms: number;
   sensitivePaths: Set<string>;
+  /** From the token endpoint of an auth: every value in it is a credential. */
+  tokenEndpoint?: boolean;
   /** Sensitive values the agent sent in that request: scrubbed from check results. */
   scrub: string[];
 }

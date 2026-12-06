@@ -12,13 +12,14 @@ import { isSpecId } from "../../api/spec/store.js";
 import { HTTP_METHODS, type OperationInfo } from "../../api/spec/index.js";
 import { ApiClientError, buildUrl, isMutationMethod, type ApiBody } from "../../api/client.js";
 import { CheckSchema, describeCheck, parseCheck, runCheck, type Check, type CheckResult } from "../../api/checks.js";
-import { filterHeaders, isJsonContentType, isSensitiveField, selectBody, summarizeBody } from "../../api/response.js";
+import { filterHeaders, getPath, isJsonContentType, isSensitiveField, pathSegments, selectBody, summarizeBody } from "../../api/response.js";
+import { isCaptureType } from "./capture.js";
 import { baseUrlFor } from "../../api/service.js";
 import { evidenceBody, maskHeaders, maskUrl, writeApiEvidence } from "../../api/evidence.js";
 import { filterBody, filterJson, isTokenEndpoint, localScrubber, schemaSensitivePaths, type FilterOptions } from "../../api/filter.js";
-import { MIN_SECRET_LENGTH, registerSecretValue } from "../../security/index.js";
+import { isSecretRegistered, MIN_SECRET_LENGTH, registerSecretValue } from "../../security/index.js";
 import type { AppConfig } from "../../config/index.js";
-import { newIntent } from "./intent.js";
+import { newIntent, VAR_NAME } from "./intent.js";
 import { AuthError, applyCredential, appliedName, type SchemeInfo } from "../../api/auth/service.js";
 import type { AuthDefinition } from "../../api/auth/store.js";
 import type { SchemaCheck } from "../../api/spec/validate.js";
@@ -326,13 +327,75 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
     },
   );
 
+  defineTool(
+    server,
+    "api_capture",
+    "Save a value of a kept response (body path or header) as a run variable. A sensitive value is sealed: you get its name only and use it as {var} or auth {var, apply}.",
+    {
+      run: runArg,
+      name: z.string().regex(VAR_NAME),
+      path: z.string().max(300).optional().describe("JSON pointer or items[0].id"),
+      header: z.string().min(1).max(100).optional(),
+      operation: z.string().min(1).max(500).optional().describe("default: the last response"),
+      type: z.enum(["string", "integer", "id"]).optional(),
+    },
+    async (a): Promise<ToolResult> => {
+      if ((a.path === undefined) === (a.header === undefined)) throw new ToolError("give path or header", "ERROR", "BAD_REQUEST");
+      const mem = responseMemory(deps);
+      deps.app.runs.store.get(a.run);
+      const kept = mem.get(a.run, a.operation);
+      if (!kept) throw new ToolError("no response to capture from", "ERROR", "NO_RESPONSE", "Send the request first.");
+      const type = a.type ?? "string";
+      const from = `${kept.label} ${a.path ?? `header ${a.header!.toLowerCase()}`}`;
+      return execute(deps, {
+        tool: "api_capture",
+        kind: "observation",
+        runId: a.run,
+        channel: { kind: "api", clientId: "default" },
+        timeoutMs: 10_000,
+        intent: { ...newIntent("api_capture"), args: { name: a.name, ...(a.path !== undefined ? { path: a.path } : { header: a.header }), ...(a.operation ? { operation: a.operation } : {}), type } },
+        run: async () => {
+          let raw: unknown;
+          let sensitiveHere = !!kept.tokenEndpoint;
+          if (a.header !== undefined) {
+            const h = a.header.toLowerCase();
+            raw = kept.headers[h];
+            if (/^(set-cookie|authorization|www-authenticate|proxy-)/.test(h) || /token|key|secret|session|cookie|auth/i.test(h)) sensitiveHere = true;
+          } else {
+            if (kept.body === undefined) return { error: "the response body is not JSON" };
+            const got = getPath(kept.body, a.path!);
+            if (!got.found) return { error: "not found" };
+            raw = got.value;
+            const ptr = `/${pathSegments(a.path!).map((x) => x.replace(/~/g, "~0").replace(/\//g, "~1")).join("/")}`;
+            if (pathSegments(a.path!).some((x) => isSensitiveField(x, cfg().api.sensitiveFields)) || [...kept.sensitivePaths].some((m) => ptr === m || ptr.startsWith(`${m}/`))) sensitiveHere = true;
+          }
+          if (typeof raw !== "string" && typeof raw !== "number") return { error: raw === undefined ? "not found" : "the value is not a string or a number" };
+          const value = String(raw).trim();
+          if (!value) return { error: "empty value" };
+          const sealed = sensitiveHere || redact(value) !== value || isSecretRegistered(value) || kept.scrub.includes(value);
+          if (sealed) {
+            if (value.length > 16_000) return { error: "the value is too long" };
+            try {
+              deps.app.vault.seal(a.run, a.name, value);
+            } catch (e) {
+              return { error: (e as Error).message };
+            }
+            return { sealed: true as const };
+          }
+          if (deps.app.vault.isSealed(a.run, a.name)) return { error: `${a.name} is a sealed variable; use another name` };
+          if (!isCaptureType(type, value)) return { error: `value is not a valid ${type}` };
+          return { value };
+        },
+        ok: (v) => (v.error !== undefined ? { status: "FAILED", error: v.error } : v.sealed ? { name: a.name, sealed: true } : { name: a.name, value: v.value }),
+        data: (v) => (v.error !== undefined ? undefined : { capture: v.sealed ? { name: a.name, sealed: true, type } : { name: a.name, value: v.value, type } }),
+        summary: (v, st) => `capture ${a.name} from ${from}: ${v?.sealed ? "sealed" : v?.value !== undefined ? truncate(v.value, 80) : v?.error ? `FAILED (${v.error})` : st}`,
+      });
+    },
+  );
+
   const scalar = z.union([z.string().max(4000), z.number(), z.boolean()]);
-  const valueArg = z.union([
-    scalar,
-    z.object({ var: z.string().min(1).max(64) }).strict(),
-    z.object({ secret: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/) }).strict(),
-    z.object({ credential: z.string().min(1).max(64) }).strict(),
-  ]);
+  // A marker is one of {var}, {secret}, {credential}; checked in resolve (a smaller tool schema).
+  const valueArg = z.union([scalar, z.record(z.string().max(10), z.string().max(64))]);
 
   defineTool(
     server,
@@ -340,7 +403,10 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
     "Send one HTTP request (a spec operation, or method and path). GET/HEAD/OPTIONS observe, others mutate. An HTTP error status is a response, not a tool error: check it with expect. Values may be {var}, {secret: ENV} or {credential: auth}; the server puts them in.",
     {
       run: runArg,
-      auth: z.string().min(1).max(64).optional().describe("auth name, or none"),
+      auth: z
+        .union([z.string().min(1).max(64), z.object({ var: z.string().regex(VAR_NAME), apply: z.enum(["bearer", "header", "query"]), name: z.string().min(1).max(100).optional() }).strict()])
+        .optional()
+        .describe("auth name, none, or a captured token {var, apply, name}"),
       spec: specArg.optional(),
       operation: z.string().min(1).max(500).optional().describe("operationId or 'METHOD /path'"),
       method: methodArg.optional(),
@@ -411,6 +477,11 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
           }
           if (keys.length === 1 && keys[0] === "var" && typeof (v as { var: unknown }).var === "string") {
             const name = (v as { var: string }).var;
+            const sealedValue = deps.app.vault.sealedValue(a.run, name);
+            if (sealedValue !== undefined) {
+              sensitive.push(sealedValue);
+              return sealedValue;
+            }
             const all = vars();
             if (!(name in all)) throw new ToolError(`unknown run variable ${name}`, "ERROR", "UNKNOWN_VARIABLE", `Known: ${Object.keys(all).slice(0, 20).join(", ") || "none"}. Capture one first.`);
             return all[name];
@@ -422,7 +493,18 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
 
       // The auth: its definition now, its value when the request runs (the env way may fetch a token).
       // A probe sends the agent's own credential headers and no auth.
-      const authName = a.auth && a.auth !== "none" && !a.authProbe ? a.auth : undefined;
+      const authName = typeof a.auth === "string" && a.auth !== "none" && !a.authProbe ? a.auth : undefined;
+      // A captured token as the auth (§6.7): usually a sealed variable.
+      const authVar = a.auth && typeof a.auth === "object" && !a.authProbe ? a.auth : undefined;
+      if (authVar && authVar.apply !== "bearer" && !authVar.name) throw new ToolError(`auth.apply ${authVar.apply} needs name`, "ERROR", "BAD_REQUEST");
+      // A header, path or query value: a scalar or one marker.
+      const resolveArg = (v: unknown): unknown => {
+        if (Array.isArray(v)) return v.map(resolveArg);
+        if (v && typeof v === "object" && !isMarker(v)) throw new ToolError(`a value object must be {var}, {secret} or {credential}, not {${Object.keys(v).join(", ")}}`, "ERROR", "BAD_REQUEST");
+        return resolve(v);
+      };
+      const resolveMap = (m: Record<string, unknown> | undefined) => Object.fromEntries(Object.entries(m ?? {}).map(([k, v]) => [k, resolveArg(v)]));
+      const authVarValue = authVar ? (resolve({ var: authVar.var }) as string) : undefined;
       const schemes = (spec ? api().indexOf(spec).securitySchemes() : {}) as Record<string, SchemeInfo>;
       let authDef: AuthDefinition | undefined;
       if (authName) {
@@ -444,12 +526,12 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
         if (/^(host|content-length)$/i.test(k)) throw new ToolError(`the header ${k} is set by the server`, "ERROR", "BAD_REQUEST");
         if (credentialHeader(k) && !a.authProbe)
           throw new ToolError(`the header ${k} is set by the server from an auth`, "BLOCKED", "CREDENTIAL_HEADER", "Credentials are applied by the server from an auth. To test wrong credentials, set authProbe: true.", "POLICY");
-        headers[k] = String(resolve(v));
+        headers[k] = String(resolveArg(v));
         if (credentialHeader(k)) sensitive.push(headers[k]!);
       }
       let url: string;
       try {
-        url = buildUrl(base ?? "", template, resolve(a.pathParams ?? {}) as Record<string, string>, resolve(a.query ?? {}) as Record<string, unknown>);
+        url = buildUrl(base ?? "", template, resolveMap(a.pathParams) as Record<string, string>, resolveMap(a.query));
       } catch (e) {
         if (e instanceof ApiClientError) throw new ToolError(e.message, "ERROR", e.code);
         throw e;
@@ -552,6 +634,15 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
               sendUrl = u.toString();
             }
           }
+          if (authVar && authVarValue !== undefined) {
+            if (authVar.apply === "bearer") sendHeaders = { ...sendHeaders, Authorization: `Bearer ${authVarValue}` };
+            else if (authVar.apply === "header") sendHeaders = { ...sendHeaders, [authVar.name!]: authVarValue };
+            else {
+              const u = new URL(sendUrl);
+              u.searchParams.set(authVar.name!, authVarValue);
+              sendUrl = u.toString();
+            }
+          }
           const mark = kind === "mutation";
           if (mark) deps.app.runs.markInFlight(a.run, opId, "api_request", `${method} ${template}`);
           try {
@@ -580,7 +671,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
           const resNode = validator && op ? validator.responseSchema(op.path, op.method, res.status, ct) : undefined;
           const sensitivePaths = validator && resNode !== undefined && json !== undefined ? schemaSensitivePaths(validator.document, resNode, json) : new Set<string>();
           const checks: CheckResult[] = checksIn.map((ch) => runCheck(ch, { status: res.status, headers: res.headers, body: json, text, schema, ms: res.ms, sensitiveFields: c.api.sensitiveFields, sensitivePaths, credentials: checkCreds }));
-          responseMemory(deps).keep(a.run, { key: op?.operationId ?? `${method} ${template}`, label: `${method} ${template}`, origin, ...(op?.operationId ? { operationId: op.operationId } : {}), status: res.status, headers: res.headers, body: json, ...(json === undefined && !res.truncated ? { text: text.slice(0, 1_000_000) } : {}), schema, ms: res.ms, sensitivePaths, scrub: sensitive });
+          responseMemory(deps).keep(a.run, { key: op?.operationId ?? `${method} ${template}`, label: `${method} ${template}`, origin, ...(op?.operationId ? { operationId: op.operationId } : {}), status: res.status, headers: res.headers, body: json, ...(json === undefined && !res.truncated ? { text: text.slice(0, 1_000_000) } : {}), schema, ms: res.ms, sensitivePaths, scrub: sensitive, ...(isTokenEndpoint(url, deps.app.auths.tokenUrls()) || isTokenEndpoint(res.url, deps.app.auths.tokenUrls()) ? { tokenEndpoint: true } : {}) });
           const tokenUrls = deps.app.auths.tokenUrls();
           const filter: FilterOptions = {
             sensitiveFields: c.api.sensitiveFields,
@@ -653,7 +744,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
             requestBytes: v.res.requestBytes,
             responseBytes: v.res.bytes,
             schema: typeof v.schema === "string" ? v.schema : "invalid",
-            ...(authName ? { auth: authName } : {}),
+            ...(authName ? { auth: authName } : authVar ? { auth: `var:${authVar.var}` } : {}),
             ...(a.authProbe ? { authProbe: true } : {}),
             ...(spec && !op ? { undocumented: true } : {}),
           },
@@ -705,6 +796,7 @@ function sensitiveStrings(value: unknown, marks: Set<string>, extra: readonly st
 
 /** A `{ secret }` value: from the server's environment, for names in secretEnv only; scrubbed for the process. */
 function secretValue(c: AppConfig, name: string): string {
+  if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(name)) throw new ToolError(`invalid secret name ${name}`, "ERROR", "BAD_REQUEST");
   if (!c.secretEnv.includes(name)) throw new ToolError(`${name} is not in secretEnv`, "BLOCKED", "SECRET_NOT_ALLOWED", "The human can add it to secretEnv in the configuration.", "POLICY");
   const value = process.env[name];
   if (!value) throw new ToolError(`the environment variable ${name} is not set`, "ERROR", "SECRET_MISSING");

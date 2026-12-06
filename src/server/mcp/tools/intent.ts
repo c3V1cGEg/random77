@@ -62,6 +62,9 @@ export type InputKind = z.infer<typeof InputKindSchema>;
 
 /** A `var` input must name a variable captured earlier in the run. */
 export function checkInput(app: App, runId: string, input: InputKind): void {
+  // A sealed value is a credential the agent never saw: it is not typed into a page (§6.7).
+  if (input.kind === "var" && input.name && app.vault.isSealed(runId, input.name))
+    throw new ToolError(`variable '${input.name}' is sealed and cannot be typed into a page`, "BLOCKED", "SEALED_VARIABLE", "Sealed values are for API requests only.", "POLICY");
   if (input.kind === "var" && input.name && !(input.name in app.runs.variables(runId)))
     throw new ToolError(`variable '${input.name}' has not been captured in this run`, "ERROR", "INVALID_ARGS", "Capture it first with browser_capture, or declare the input as fixed or param.");
 }

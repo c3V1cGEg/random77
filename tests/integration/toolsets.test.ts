@@ -120,7 +120,8 @@ describe("toolsets", () => {
     for (const s of TOOLSET_NAMES) expect(sizes[s], s).toBeLessThan(s === "api" ? 9_000 : 4_500);
     // With the api toolset (6 spec tools, 4.1 KB): all 27.3 KB (50 tools); with api_request, the api group is 4.7 KB and all tools 29.6 KB (51 tools).
     // The api toolset is listed only on request.
-    expect(allBytes).toBeLessThan(31_000);
+    // With api_assert and api_capture (server-side checks, sealed captures): the api group is 7.2 KB, all tools 32.2 KB (53 tools).
+    expect(allBytes).toBeLessThan(33_000);
     if (process.env.TOKEN_REPORT) console.log(JSON.stringify({ coreBytes, coreTools: core.length, sizes, allBytes }));
   });
 });
