@@ -91,6 +91,17 @@ describe("UI", () => {
     expect(safeHref("screenshots/a.png")).toBe("screenshots/a.png");
   });
 
+  it("renders the escapes of a report: escaped pipes and HTML, line breaks and resolved evidence links", () => {
+    const md = "| Case | Title | Evidence |\n|---|---|---|\n| TC-01 | A &lt;b&gt;bold&lt;/b&gt; \\| case<br>rules: BR-1 | [a.png](<screenshots/a b.png>) |\n\nSee [site](https://example.test/x) and [plan](<plan.r1.md>).";
+    const { container } = render(<Markdown source={md} resolve={(h) => `/api/runs/r_1/files/${h}`} />);
+    const cells = [...container.querySelectorAll("td")];
+    expect(cells).toHaveLength(3);
+    expect(cells[1]!.textContent).toBe("A <b>bold</b> | caserules: BR-1");
+    expect(cells[1]!.querySelector("br")).not.toBeNull();
+    expect(container.querySelector("b")).toBeNull();
+    expect([...container.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["/api/runs/r_1/files/screenshots/a b.png", "https://example.test/x", "/api/runs/r_1/files/plan.r1.md"]);
+  });
+
   it("lists suites and navigates to the suite run history", async () => {
     routes["GET /api/suites"] = { suites: [{ id: "s_1", name: `Checkout ${XSS}`, latestStatus: "completed", lastRunAt: "2026-01-01T00:00:00Z", runCount: 2 }] };
     routes["GET /api/suites/s_1?limit=50"] = {
