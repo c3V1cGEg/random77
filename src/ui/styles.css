@@ -112,5 +112,16 @@ a.button { display: inline-block; font: inherit; padding: 4px 12px; border: 1px 
 .counts .badge { font-size: 13px; padding: 1px 8px; margin: 0; }
 .outcome { font-weight: 600; }
 .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+/* A destructive action stands apart from the others. */
+.actions .danger:not(:first-child) { margin-left: 16px; }
 .evidence-list { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: flex-start; margin-top: 4px; }
 .badge-link { text-decoration: none; }
+/* Controls inside a heading keep the normal text weight. */
+h2 select, h2 button, h2 label { font-weight: normal; font-size: 13px; }
+/* IDs and dates do not break inside a word. */
+table.list .mono, .md-table .mono { white-space: nowrap; }
+/* Narrow screens: wide tables scroll sideways instead of widening the page. */
+@media (max-width: 700px) {
+  table.list, .report .md-table { display: block; overflow-x: auto; }
+  .report .md-table td, .report .md-table th { min-width: 4em; }
+}
