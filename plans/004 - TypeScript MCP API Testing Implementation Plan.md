@@ -183,6 +183,27 @@ The result is compact. The agent controls its size:
 - `schema`: `valid`, `no-schema`, or the first 5 violations against the documented response for that status. An undocumented status is reported as `undocumented-status`.
 - `credentials`: the names of credential headers and fields the filter removed. Never their values.
 
+## 5.6 Run control
+
+All the pause, stop and human-control requirements of browser testing apply to API steps without change. The same `RunControlGate`, the same block reasons and the same tools (`test_run_wait_for_resume`, `test_run_read`, `test_run_event`) are used. Every `api_*` tool that has a `run` goes through the gate. Only the spec reading tools without a run (`api_operations`, `api_operation`, `api_schema`) are outside it, as reading documentation is.
+
+| Control | Effect on API steps |
+|---|---|
+| Plan approval (interactive mode) | A mutation request is `BLOCKED` (`PLAN_NOT_APPROVED`) until the current plan revision is approved. `REPLAN_REQUIRED` blocks mutations too. |
+| Pause | No new request starts. A request already sent may finish within `timeouts.apiRequestMs`: the run is `PAUSE_REQUESTED` until it settles, then `PAUSED`. The server does not abort a sent request, because an abort cannot undo what the API already did. |
+| Stop | Terminal. No new request starts. A request already sent settles and is recorded. The run keeps all its evidence. Sealed variables and run-scoped credentials of the run are removed from the vault. |
+| Step mode | One permit allows exactly one HTTP request. The redirects of that request are part of it. `api_assert` and `api_capture` are observations and need a permit like browser observations. |
+| Human instructions | A mutation is `BLOCKED` (`INSTRUCTIONS_PENDING`) until the agent reads and acknowledges them. |
+| `UNCERTAIN` | A mutation request that timed out after it was sent, or that a restart interrupted, makes the run `RECONCILE_REQUIRED`. The agent checks the state with `GET` requests, then it records a `reconcile` event. It never repeats the request blindly. |
+| Agent disconnect | Automatic work stops. The server has no loop that sends requests by itself. Browser windows and the API console stay open. |
+| Server restart | The run is interrupted, as for browser runs. Before a mutation request is sent, the server writes an "in flight" mark. A request with that mark after a restart is `UNCERTAIN`. Credentials are in memory only, so each auth is `missing` after a restart. The agent asks the human to click **Authorize** again before it continues. |
+
+**The human controls the run from the browser window too.** The API console tab (§8.3) shows the run state and has **Pause**, **Resume**, **Step** and **Stop**, the same component as the run page. The human does not have to change windows to stop a run.
+
+**Human requests are interventions.** The human can send requests during a pause, for example with **Try it out** in Swagger UI, to fix data or to get past a blocker. The server watches the requests of the visible sessions' pages to the hosts of the loaded specs. It records each one as an `intervention` event: method, path, status and redacted bodies. After a human request that changes data, the agent's next mutation is `BLOCKED` (`RECONCILE_REQUIRED`) until the agent checks the state again and records a `reconcile` event, as after a manual browser intervention. A human request while the run is not paused is recorded too, with a warning on the timeline.
+
+The replay engine calls the same tool code, so a replay with API steps obeys the same controls.
+
 # 6. Authentication and the credential boundary
 
 ## 6.1 Principles
@@ -511,7 +532,7 @@ Other tests:
 
 # 16. Implementation phases
 
-1. **Foundation.** Spec discovery from Swagger, the loader with the 2.0 conversion, the spec store with revisions, the index and compact views. The HTTP client with the policy. `execute()` with an API channel. `api_spec_discover`, `api_spec_load`, `api_specs`, `api_operations`, `api_operation`, `api_schema`, `api_request` without auth. Events, evidence, timeline rows. The final scrub in `toCallResult()`.
+1. **Foundation.** Run control for API steps (§5.6). Spec discovery from Swagger, the loader with the 2.0 conversion, the spec store with revisions, the index and compact views. The HTTP client with the policy. `execute()` with an API channel. `api_spec_discover`, `api_spec_load`, `api_specs`, `api_operations`, `api_operation`, `api_schema`, `api_request` without auth. Events, evidence, timeline rows. The final scrub in `toCallResult()`.
 2. **Credential boundary.** Vault, egress filter, `api-key`, `basic`, `bearer-env`, `client-credentials`, `manual`. Sensitive agent values. `api_assert` and `api_capture` with sealed variables. The canary test. The security documentation.
 3. **Human sign-in.** `oauth-pkce` with the loopback and intercept modes, `browser-traffic`, `browser-cookies`. `api_auth_request`, `api_auth_status`, `AUTH_REQUIRED`, the auth panel, the banner and the internal session lock.
 4. **Strategies, reporting and knowledge.** Skill references and version 1.4.0. Steps to reproduce with `curl`, the coverage section, contract deviations. `api-standard` rules. Server-computed boundary values from schemas for the agent to choose from (no automatic execution).
@@ -523,6 +544,8 @@ Each phase ends with a working server, passing tests and updated documentation.
 
 - With a configured spec, the agent finds an operation, reads it in compact form and sends a valid request in a run. Each step is one tool call. Each step appears in the timeline in order with the browser steps.
 - A `POST` before plan approval, while paused or during reconcile is `BLOCKED` without a request. A `GET` is allowed where an observation is allowed.
+- Pause, stop, step mode, instructions and reconcile work for API steps exactly as for browser steps (§5.6). A pause lets a sent request finish and then blocks the next one. Step mode allows one request per permit. The human can pause and stop from the API console tab.
+- A request that was in flight at a server restart is `UNCERTAIN` after the restart. A human request during a pause is recorded as an intervention and requires a reconcile before the next agent mutation.
 - A request or a redirect outside `allowedDomains` is `BLOCKED`. A production mutation is refused.
 - The human signs in for an OAuth auth in a visible Chrome window. The agent then makes requests with that auth. No tool result, event, report, evidence file or log contains the token, the refresh token, the authorization code, the password or a cookie value. The canary test proves this.
 - The agent tests a login endpoint with a wrong password and with the real password from `secretEnv`. It checks that the response has a JWT with the right claims, and uses that token in the next request. It never sees the token or the real password.

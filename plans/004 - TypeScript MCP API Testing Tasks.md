@@ -50,6 +50,9 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A7. `api_request` without auth.** Kind by method, `expect`, `select`, body summaries, schema check against the documented response, `undocumented-status` (§5.5). Header allow-list already active (§6.6, 1).
   Done when: integration tests cover the gate (`BLOCKED` before plan approval, while paused, during reconcile; `GET` as an observation), `UNCERTAIN` after a sent timeout, and the result size.
 
+- [ ] **A7a. Run control for API steps.** The gate for every `api_*` tool with a run. Pause lets a sent request settle (`PAUSE_REQUESTED` → `PAUSED`). Stop is terminal and removes run-scoped credentials. Step mode: one request per permit. Instructions, `REPLAN_REQUIRED` and reconcile block mutations. The "in flight" mark makes an interrupted request `UNCERTAIN` after a restart (§5.6).
+  Done when: integration tests cover each row of the §5.6 table, with a slow fixture endpoint for pause and stop during a request.
+
 - [ ] **A8. Events and evidence.** `data.http`, `data.intent`, assertion events for `expect`, the evidence file `api/<seq>-<name>.json` (§8.2). `run.json` records the spec revisions used. A run keeps its revision when a newer one appears.
   Done when: unit tests check the event data and that the evidence file is served as `text/plain`.
 
@@ -104,6 +107,9 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 - [ ] **A23. `browser-traffic` and `browser-cookies`.** Header capture from the first page request to the configured origin. Requests through `BrowserContext.request` for cookies (§6.3).
   Done when: integration tests pass with the demo app extended by a token API and a cookie API.
+
+- [ ] **A23b. Human requests as interventions.** Watch the visible sessions' requests to the hosts of the loaded specs. Record them as `intervention` events with redacted bodies. A human mutation requires a reconcile. A request outside a pause gets a timeline warning (§5.6).
+  Done when: an integration test sends a request from a fixture Swagger page during a pause, and the agent's next mutation is `BLOCKED` (`RECONCILE_REQUIRED`).
 
 - [ ] **A24. Run waiting for a sign-in.** `api_auth_request`, `api_auth_status`, `AUTH_REQUIRED`, the `auth.*` events, `apiAuths` in `run.json`, the banner and **Sign in** in the auth panel (§8).
   Done when: integration and UI tests cover request, success, timeout and expiry.
