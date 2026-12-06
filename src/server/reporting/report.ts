@@ -214,6 +214,21 @@ export function buildReportData(input: ReportInput): JsonReport {
   };
 }
 
+/** The time of an event; the date too when it is not the day of the first event. */
+function clock(ts: string, first: string): string {
+  return ts.slice(0, 10) === first.slice(0, 10) ? ts.slice(11, 23) : ts.replace("T", " ").slice(0, 23);
+}
+
+/** A duration such as "850 ms", "2.9 s", "4 min 05 s" or "1 h 02 min". */
+export function duration(from: string, to: string): string {
+  const ms = Math.max(0, Date.parse(to) - Date.parse(from));
+  if (ms < 1000) return `${ms} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  const s = Math.round(ms / 1000);
+  if (s < 3600) return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
+  return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")} min`;
+}
+
 /** Markdown report (follows the skill's references/templates/report.md structure). */
 export function renderMarkdown(r: JsonReport): string {
   const L: string[] = [];
@@ -224,15 +239,18 @@ export function renderMarkdown(r: JsonReport): string {
   L.push(`| Suite | ${cell(run.suiteName)} (\`${run.suiteId}\`) |`);
   L.push(`| Run | \`${run.id}\` |`);
   if (run.task) L.push(`| Task | ${cell(run.task)} |`);
-  L.push(`| Environment | ${cell(run.environment ?? "not recorded")} |`);
-  L.push(`| Skill version | ${cell(run.skillVersion ?? "not recorded")} |`);
+  // Facts that were not recorded are left out, so the header shows only what is known.
+  if (run.environment) L.push(`| Environment | ${cell(run.environment)} |`);
+  if (run.skillVersion) L.push(`| Skill version | ${cell(run.skillVersion)} |`);
   L.push(`| Mode | ${run.mode} |`);
   L.push(`| Plan | revision ${run.plan.revision} (${run.plan.state}${run.plan.approvedRevision ? `, approved revision ${run.plan.approvedRevision}` : ""}) |`);
   L.push(`| Status | ${run.lifecycle}${run.control !== "RUNNING" && run.lifecycle !== "completed" ? ` (${run.control})` : ""} |`);
-  L.push(`| Started / ended | ${run.startedAt} / ${run.endedAt ?? "not ended"} |`);
+  L.push(`| Started | ${run.startedAt} |`);
+  L.push(`| Ended | ${run.endedAt ? `${run.endedAt} (duration ${duration(run.startedAt, run.endedAt)})` : "not ended"} |`);
   if (run.outcome) L.push(`| Outcome | ${cell(run.outcome)} |`);
   if (run.knowledge) L.push(`| Knowledge | approved revision \`${run.knowledge.revision.slice(0, 12)}\`${run.knowledge.state !== "ready" ? ` (${run.knowledge.state})` : ""} |`);
-  L.push(`| Strategies | ${cell(run.strategies.join(", ") || "not recorded")} |`, "");
+  if (run.strategies.length) L.push(`| Strategies | ${cell(run.strategies.join(", "))} |`);
+  L.push("");
 
   const c = r.counts;
   L.push("## Summary", "");
@@ -256,26 +274,7 @@ export function renderMarkdown(r: JsonReport): string {
     L.push("");
   }
 
-  L.push("## Actual execution timeline", "");
-  if (!r.timeline.length) L.push("No events were recorded.", "");
-  for (const e of r.timeline) {
-    const who = [e.caseId, e.sessionId && `session ${e.sessionId}`, e.role && `role ${e.role}`, e.pageId && `page ${e.pageId}`].filter(Boolean).join(", ");
-    let line = `- #${e.seq} ${e.ts} **${e.actor}** ${e.type}${e.status ? ` [${e.status}]` : ""}${who ? ` (${inline(who)})` : ""}: ${inline(e.summary)}`;
-    if (e.expected !== undefined || e.actual !== undefined) line += ` — expected: ${inline(e.expected ?? "—")}; observed: ${inline(e.actual ?? "—")}`;
-    if (e.refSeq) line += ` (about #${e.refSeq})`;
-    if (e.evidence?.length) line += ` — ${e.evidence.map(link).join(", ")}`;
-    L.push(line);
-  }
-  L.push("");
-
-  L.push("### Planned but not executed", "");
-  const planned = r.cases.filter((k) => !k.executed);
-  if (!planned.length) L.push("Every planned case has recorded activity.", "");
-  else {
-    for (const k of planned) L.push(`- ${k.id}: ${inline(k.title)} (${k.result})`);
-    L.push("", "These cases were planned (see plan.md) but no steps were recorded for them.", "");
-  }
-
+  // Failures come right after the cases, before the long timeline (as in Allure and the Playwright HTML report).
   L.push("## Defects and blocked cases", "");
   if (!r.defects.length && !r.cases.some((k) => k.result === "BLOCKED")) L.push("No defects, failed assertions or blocked cases were recorded.", "");
   for (const d of r.defects) {
@@ -293,6 +292,27 @@ export function renderMarkdown(r: JsonReport): string {
   }
   for (const k of r.cases.filter((x) => x.result === "BLOCKED")) L.push(`- ${k.id} blocked${k.note ? `: ${inline(k.note)}` : ""}`);
   if (r.cases.some((x) => x.result === "BLOCKED")) L.push("");
+
+  L.push("## Actual execution timeline", "");
+  if (r.timeline.length) L.push(`Times are UTC, on ${r.timeline[0]!.ts.slice(0, 10)} unless a date is shown.`, "");
+  if (!r.timeline.length) L.push("No events were recorded.", "");
+  for (const e of r.timeline) {
+    const who = [e.caseId, e.sessionId && `session ${e.sessionId}`, e.role && `role ${e.role}`, e.pageId && `page ${e.pageId}`].filter(Boolean).join(", ");
+    let line = `- #${e.seq} ${clock(e.ts, r.timeline[0]!.ts)} **${e.actor}** ${e.type}${e.status ? ` [${e.status}]` : ""}${who ? ` (${inline(who)})` : ""}: ${inline(e.summary)}`;
+    if (e.expected !== undefined || e.actual !== undefined) line += ` — expected: ${inline(e.expected ?? "—")}; observed: ${inline(e.actual ?? "—")}`;
+    if (e.refSeq) line += ` (about #${e.refSeq})`;
+    if (e.evidence?.length) line += ` — ${e.evidence.map(link).join(", ")}`;
+    L.push(line);
+  }
+  L.push("");
+
+  L.push("### Planned but not executed", "");
+  const planned = r.cases.filter((k) => !k.executed);
+  if (!planned.length) L.push("Every planned case has recorded activity.", "");
+  else {
+    for (const k of planned) L.push(`- ${k.id}: ${inline(k.title)} (${k.result})`);
+    L.push("", "These cases were planned (see plan.md) but no steps were recorded for them.", "");
+  }
 
   L.push("## Human interventions and retests", "");
   const section = (title: string, evs: RunEvent[], empty: string) => {

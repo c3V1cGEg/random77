@@ -91,7 +91,12 @@ describe("report generation from the recorded run", () => {
     expect(fs.existsSync(path.join(dir, tc1.evidence[0]!))).toBe(true);
     expect(md).toContain(`](<${tc1.evidence[0]}>)`);
     expect(data.plannedNotExecuted).toEqual(["TC-03"]);
-    expect(md.split("### Planned but not executed")[1]!.split("## Defects")[0]).toContain("- TC-03: Approver sees the request (NOT_RUN)");
+    expect(md.split("### Planned but not executed")[1]!.split("## Human")[0]).toContain("- TC-03: Approver sees the request (NOT_RUN)");
+    // Layout: failures before the timeline; only recorded facts; a duration; times of day in the timeline.
+    expect(md.indexOf("## Defects and blocked cases")).toBeLessThan(md.indexOf("## Actual execution timeline"));
+    expect(md).not.toContain("not recorded |");
+    expect(md).toMatch(/\| Ended \| \S+ \(duration [\d.]+ (ms|s)\) \|/);
+    expect(md).toMatch(/^- #1 \d\d:\d\d:\d\d\.\d{3} \*\*/m);
 
     // Defects: failed assertion + reported defect, with the executed steps of the case as repro.
     expect(data.defects.map((d) => [d.source, d.caseId])).toEqual([["assertion", "TC-02"], ["defect", "TC-02"]]);

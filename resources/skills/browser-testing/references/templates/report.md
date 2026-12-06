@@ -10,13 +10,13 @@ Coverage and limitations: [verified and untested scope]
 |---|---|---|---|---|
 | [ID] | [expectation] | [observation] | [status] | [relative link] |
 
-## Actual execution timeline
-
-[Chronological actual steps, actor, role/session/tab, assertions, notes and evidence. Separate planned steps not executed.]
-
 ## Defects and blocked cases
 
 [Reproduction, expected/observed, impact, evidence and uncertainty.]
+
+## Actual execution timeline
+
+[Chronological actual steps, actor, role/session/tab, assertions, notes and evidence. Separate planned steps not executed.]
 
 ## Human interventions and retests
 

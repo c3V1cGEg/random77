@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RunEvent } from "../../src/shared/events.js";
 import type { RunRecord } from "../../src/shared/run.js";
-import { buildReportData, renderMarkdown } from "../../src/server/reporting/report.js";
+import { buildReportData, duration, renderMarkdown } from "../../src/server/reporting/report.js";
 
 const run = (over: Partial<RunRecord> = {}): RunRecord => ({
   id: "r_1",
@@ -91,5 +91,10 @@ describe("report builder", () => {
     expect(tail).toContain("| BR-001, UX-TABLE-003 | Sort the order table \\| by total | The total was wrong after a discount |");
     expect(tail).toContain("| — | Retry with a second user | Not in scope |");
     expect(tail.trimEnd().split("\n").at(-1)).toMatch(/^\| — \| Retry/);
+  });
+
+  it("writes durations a human can read", () => {
+    const t = (ms: number) => duration("2026-01-01T00:00:00.000Z", new Date(Date.parse("2026-01-01T00:00:00.000Z") + ms).toISOString());
+    expect([t(850), t(2_900), t(245_000), t(3_725_000), duration("2026-01-01T00:00:01Z", "2026-01-01T00:00:00Z")]).toEqual(["850 ms", "2.9 s", "4 min 05 s", "1 h 02 min", "0 ms"]);
   });
 });
