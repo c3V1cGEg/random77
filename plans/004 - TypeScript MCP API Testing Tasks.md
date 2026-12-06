@@ -64,7 +64,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## Phase 2 — Credential boundary (§6)
 
-- [ ] **A11. Vault.** `src/server/api/auth/vault.ts`: values in memory only, state, expiry, allowed claims, registration of each value with its base64 and URL-encoded forms, `forget`, removal of run-scoped values and sealed variables at stop. No value on disk; after a restart each auth is `missing` (§6.1, §6.6, 3, §5.6, D-A3).
+- [x] **A11. Vault.** `src/server/api/auth/vault.ts`: values in memory only, state, expiry, allowed claims, registration of each value with its base64 and URL-encoded forms, `forget`, removal of run-scoped values and sealed variables at stop. No value on disk; after a restart each auth is `missing` (§6.1, §6.6, 3, §5.6, D-A3).
   Done when: unit tests check registration, expiry, and that `forget` and stop remove the values.
 
 - [ ] **A12. Auth store and the `env` way.** `src/server/api/auth/store.ts`: definitions in `<dataDir>/api-auths.json`, by API origin, with no values; refusal of a field that `redact()` changes. The `env` way: API key, basic, bearer and client credentials from a `secretEnv` name, refresh before expiry. `apply` rules and the link to `securitySchemes` in `api_operation` (§6.2, §6.3).

@@ -110,6 +110,8 @@ interface Attachment {
  */
 export class RunManager implements RunBinding {
   readonly store: RunStore;
+  /** Called once when a run is stopped or finished: run-scoped credentials and sealed variables go. */
+  private readonly endListeners = new Set<(runId: string) => void>();
   private gates = new Map<string, RunControlGate>();
   private attachments = new Map<string, Attachment>();
   private readonly log: (m: string) => void;
@@ -203,6 +205,7 @@ export class RunManager implements RunBinding {
         break;
       case "stop":
         g.stop();
+        this.ended(runId);
         break;
       case "step_mode_on":
         g.setStepMode(true);
@@ -650,7 +653,23 @@ export class RunManager implements RunBinding {
     });
     this.attachments.delete(runId);
     this.steps.delete(runId);
+    this.ended(runId);
     return rec;
+  }
+
+  onEnded(listener: (runId: string) => void): () => void {
+    this.endListeners.add(listener);
+    return () => this.endListeners.delete(listener);
+  }
+
+  private ended(runId: string): void {
+    for (const l of this.endListeners) {
+      try {
+        l(runId);
+      } catch (e) {
+        this.log(`run end listener failed: ${(e as Error).message}`);
+      }
+    }
   }
 
   /** Compact, decision-relevant run state (no history). */

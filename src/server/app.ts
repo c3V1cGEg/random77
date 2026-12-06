@@ -19,6 +19,7 @@ import type { PendingDialog, ToolResult } from "../shared/tools.js";
 import { leaksBlocked, onLeakBlocked, truncate } from "./security/index.js";
 import { KnowledgeService } from "./knowledge/service.js";
 import { ApiService } from "./api/service.js";
+import { Vault } from "./api/auth/vault.js";
 
 export const APP_VERSION = "0.1.0";
 
@@ -55,6 +56,8 @@ export class App {
   readonly dialogs: DialogManager;
   readonly knowledge: KnowledgeService;
   readonly api: ApiService;
+  /** Credentials and sealed variables, in memory only (plan 004 §6.1). */
+  readonly vault = new Vault();
   private unsubscribeLeaks: () => void = () => {};
   /** Final results of dialog-suspended operations, keyed by operation ID. */
   readonly suspendedOps = new Map<string, Promise<ToolResult>>();
@@ -104,6 +107,7 @@ export class App {
       if (this.runs.store.has(runId)) this.runs.store.update(runId, (r) => void (r.apiSpecs = refs));
     });
     for (const r of this.runs.store.listRuns()) if (r.apiSpecs?.length) this.api.restoreRun(r.id, r.apiSpecs);
+    this.runs.onEnded((runId) => this.vault.endRun(runId));
     this.pageHooks.push((session, tracked) => this.dialogs.attach(session.sessionId, tracked.pageId, tracked.page));
     // Dialogs nobody's operation triggered, and dialogs the human closed in Chrome, go on the timeline
     // of the runs using that session (triggered ones are recorded by the operation itself).
@@ -321,6 +325,7 @@ export class App {
       await this.scheduler.shutdown(this.config.timeouts.operationMs);
       await this.sessions.shutdown();
       await this.api.dispose();
+      this.vault.clear();
       this.unsubscribeLeaks();
       await this.mcp?.closeAll();
       await this.http?.close();
