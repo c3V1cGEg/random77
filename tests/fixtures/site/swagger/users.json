@@ -1,0 +1,1 @@
+{"swagger":"2.0","info":{"title":"Users","version":"3.1.0"},"paths":{"/users":{"get":{"operationId":"listUsers","responses":{"200":{"description":"ok"}}}}}}

@@ -29,7 +29,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A2. Spec loader.** `src/server/api/spec/loader.ts`: JSON and YAML, OpenAPI 3.0 and 3.1, Swagger 2.0 converted to 3.0 (D-A6), local and same-host `$ref`, remote `$ref` only on allowed hosts, cycles kept.
   Done when: unit tests with fixtures in `tests/fixtures/api/` cover each case, including a 2.0 spec, a cyclic schema and a `$ref` to a host that is not allowed.
 
-- [ ] **A2a. Raw link from Swagger.** `spec/discover.ts`: a raw link is used as it is. A Swagger UI page is opened in a background page in a temporary headless context. The raw link under the title and the entries of the definition selector are read from the page. Each raw link is downloaded. The Swagger page and each raw link must match `policy.allowedDomains` (§5.3). A page without a raw link is an error (§4.1).
+- [x] **A2a. Raw link from Swagger.** `spec/discover.ts`: a raw link is used as it is. A Swagger UI page is opened in a background page in a temporary headless context. The raw link under the title and the entries of the definition selector are read from the page. Each raw link is downloaded. The Swagger page and each raw link must match `policy.allowedDomains` (§5.3). A page without a raw link is an error (§4.1).
   Done when: integration tests against fixture Swagger UI pages (one definition, several definitions, Swagger 2.0) find all specs. A page without a link gives the error. A Swagger page or a raw link on a host that is not allowed is `BLOCKED`.
 
 - [x] **A2b. Spec store.** `spec/store.ts`: revisions by `info.version`, the hash guard (`1.4.2+a1b2c3`), no version, retention, revisions in use kept (§4.2).
