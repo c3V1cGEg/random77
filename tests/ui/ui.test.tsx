@@ -216,6 +216,23 @@ describe("UI", () => {
     expect(await screen.findByRole("heading", { name: "Test Suites" })).toBeTruthy();
   });
 
+  it("interrupted run: no RUNNING badge, and a notice that says how to continue", async () => {
+    routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "interrupted" }), plan: "", executing: false, attached: false };
+    render(<RunPage runId="r_1" />);
+    expect(await screen.findByText(/agent session ended before the run finished/)).toBeTruthy();
+    expect(screen.queryByText("RUNNING")).toBeNull();
+    expect(screen.getByText("interrupted")).toBeTruthy();
+    cleanup();
+    routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "interrupted", control: "PAUSED" }), plan: "", executing: false, attached: false };
+    render(<RunPage runId="r_1" />);
+    expect(await screen.findByText("PAUSED")).toBeTruthy();
+    cleanup();
+    routes["GET /api/runs/r_1"] = { run: runRecord(), plan: "", executing: false, attached: true };
+    render(<RunPage runId="r_1" />);
+    expect(await screen.findByText("RUNNING")).toBeTruthy();
+    expect(screen.queryByText(/agent session ended/)).toBeNull();
+  });
+
   it("deletes a run after confirmation and goes back to its suite; the button is off while an agent holds the run", async () => {
     routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "completed" }), plan: "", executing: false, attached: false };
     routes["DELETE /api/runs/r_1"] = { deleted: ["r_1"] };

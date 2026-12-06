@@ -80,7 +80,8 @@ export function RunPage({ runId }: { runId: string }) {
         <h1>{run.name}</h1>
         <div className="badges">
           <span className={`badge ${tone(lifecycle)}`}>{lifecycle}</span>
-          {!terminal && <span className={`badge ${tone(control)}`}>{control}</span>}
+          {/* An interrupted run has no agent; "RUNNING" would suggest that it runs. */}
+          {!terminal && (lifecycle === "active" || control !== "RUNNING") && <span className={`badge ${tone(control)}`}>{control}</span>}
           {run.stepMode && !terminal && <span className="badge warn">step mode</span>}
           <span className="badge neutral">{run.mode}</span>
           {executing && <span className="badge warn" aria-live="polite">executing browser operation…</span>}
@@ -138,6 +139,11 @@ export function RunPage({ runId }: { runId: string }) {
       {error && (
         <p className="error" role="alert">
           {error}
+        </p>
+      )}
+      {lifecycle === "interrupted" && run.mode !== "replay" && !attached && (
+        <p className="notice warn" role="status">
+          The agent session ended before the run finished. Ask the agent to resume this run (<span className="mono">{run.id}</span>), or stop it to finish it with the current results.
         </p>
       )}
       {!terminal && <Controls runId={runId} control={control} stepMode={run.stepMode} executing={executing} busy={busy} act={act} />}
