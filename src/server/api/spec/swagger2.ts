@@ -134,7 +134,7 @@ function response(r: Json, produces: string[], bodyParams: Set<string>): Json {
 
 function securityScheme(s: Json): Json {
   if (!isObj(s)) return s;
-  const desc = s.description ? { description: s.description } : {};
+  const desc: JsonObject = s.description ? { description: s.description } : {};
   if (s.type === "basic") return { type: "http", scheme: "basic", ...desc };
   if (s.type === "apiKey") return { type: "apiKey", name: s.name ?? "", in: s.in ?? "header", ...desc };
   if (s.type === "oauth2") {

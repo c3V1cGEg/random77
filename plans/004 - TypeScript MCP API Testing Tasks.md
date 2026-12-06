@@ -35,7 +35,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A2b. Spec store.** `spec/store.ts`: revisions by `info.version`, the hash guard (`1.4.2+a1b2c3`), no version, retention, revisions in use kept (§4.2).
   Done when: unit tests cover a new version, the same version with the same content, the same version with new content, and no version.
 
-- [ ] **A3. Operation index and compact views.** `spec/index.ts`: rows, filters, pagination, one operation with `$ref` expanded to depth 3, one schema. Long descriptions and `x-` fields are dropped (§4.3).
+- [x] **A3. Operation index and compact views.** `spec/index.ts`: rows, filters, pagination, one operation with `$ref` expanded to depth 3, one schema. Long descriptions and `x-` fields are dropped (§4.3).
   Done when: unit tests check the views and their size limits on a large fixture spec.
 
 - [ ] **A4. Spec tools.** `api_spec_discover`, `api_spec_load`, `api_specs`, `api_operations`, `api_operation`, `api_schema` in `src/server/mcp/tools/api.ts`. The `api` toolset in `toolsets.ts`.
