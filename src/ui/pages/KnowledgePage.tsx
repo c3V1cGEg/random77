@@ -99,7 +99,7 @@ function Repository({ view, onRefresh }: { view: KnowledgeView; onRefresh: () =>
           </>
         )}
       </dl>
-      {view.reason && <p className="muted">{view.reason}</p>}
+      {view.reason && view.repoPath && <p className="muted">{view.reason}</p>}
       {view.note && <p className="notice warn">{view.note}</p>}
       {view.errors && (
         <ul className="error">

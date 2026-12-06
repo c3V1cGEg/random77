@@ -60,7 +60,8 @@ describe("knowledge view", () => {
     await show({ state: "unavailable", reason: "no knowledge.repoPath is configured", note: "No knowledge repository is configured or found.", selected: none });
     expect(repo().getByText("unavailable")).toBeTruthy();
     expect(repo().getByText("not configured (knowledge.repoPath)")).toBeTruthy();
-    expect(repo().getByText("no knowledge.repoPath is configured")).toBeTruthy();
+    // The path line already says it is not configured; the reason is not said twice.
+    expect(repo().queryByText("no knowledge.repoPath is configured")).toBeNull();
     expect(screen.queryByLabelText("Knowledge branch")).toBeNull();
     expect(screen.queryByLabelText("Rule search")).toBeNull();
     expect(screen.getByText(/No runs are selected/)).toBeTruthy();
