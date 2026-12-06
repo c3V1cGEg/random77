@@ -1,5 +1,5 @@
 import type { RepairView } from "../shared/repair.js";
-import type { ControlAction, KnowledgeSearchResult, KnowledgeView, SelectedRuns, RunDetail, RunSummary, SuiteSummary } from "../shared/api.js";
+import type { ControlAction, KnowledgeSearchResult, KnowledgeView, SelectedRuns, RunDetail, RunReport, RunSummary, SuiteSummary } from "../shared/api.js";
 import type { RunEvent } from "../shared/events.js";
 import type { Instruction } from "../shared/run.js";
 import type { RunComparison } from "../shared/comparison.js";
@@ -56,6 +56,7 @@ export const api = {
   scenario: (id: string) => request<{ scenario: ScenarioMeta }>(`scenarios/${enc(id)}`),
   revision: (id: string, rev: number) => request<ScenarioRevisionOut>(`scenarios/${enc(id)}/revisions/${rev}`),
   approve: (id: string, rev: number) => request<{ scenario: ScenarioMeta }>(`scenarios/${enc(id)}/revisions/${rev}/approve`, {}),
+  report: (runId: string) => request<RunReport>(`runs/${enc(runId)}/report`),
   writeReport: (runId: string) => request<{ path: string; jsonPath?: string; throughSeq: number }>(`runs/${enc(runId)}/report`, {}),
   draftFromRun: (runId: string) => request<ScenarioRevisionOut>(`runs/${enc(runId)}/scenario`, {}),
   preflight: (id: string, req: PreflightRequest) => request<{ preflight: PreflightResult }>(`scenarios/${enc(id)}/preflight`, req),

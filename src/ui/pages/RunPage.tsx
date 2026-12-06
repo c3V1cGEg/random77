@@ -120,11 +120,9 @@ export function RunPage({ runId }: { runId: string }) {
           </p>
         )}
         {terminal && <ReplayButton run={run} busy={busy} act={act} />}
-        {terminal && (
-          <button type="button" disabled={busy !== undefined} onClick={() => void act("Write report", () => api.writeReport(run.id))} title="Write report.md and report.json into the run folder from the saved events">
-            Write report
-          </button>
-        )}
+        <Link to={`/runs/${encodeURIComponent(run.id)}/report`} className="button">
+          {terminal ? "Report" : "Report preview"}
+        </Link>
         {run.outcome && <p>Outcome: {run.outcome}</p>}
       </header>
       {error && (

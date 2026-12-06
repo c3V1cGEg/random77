@@ -135,11 +135,26 @@ describe("replay report", () => {
 
   it("writes the report over HTTP for the human, once the run has finished", async () => {
     const post = (id: string) => fetch(`${app.url}api/runs/${id}/report`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    const get = async (id: string) => (await fetch(`${app.url}api/runs/${id}/report`)).json() as Promise<{ markdown: string; throughSeq: number; files: string[]; saved?: { throughSeq: number; stale: boolean } }>;
+    const before = tree(app.runs.store.runDir(replayRun));
+    const preview = await get(replayRun);
+    expect(preview.markdown).toContain("## Replay");
+    expect(preview.throughSeq).toBeGreaterThan(0);
+    // Reading the report writes nothing.
+    expect(tree(app.runs.store.runDir(replayRun))).toEqual(before);
     const res = await post(replayRun);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ path: "report.md", jsonPath: "report.json", counts: { FAIL: 1 } });
+    const after = await get(replayRun);
+    expect(after.files).toEqual(["report.md", "report.json"]);
+    expect(after.saved).toMatchObject({ throughSeq: preview.throughSeq, stale: false });
+    // A later note makes the saved files old.
+    app.runs.event(replayRun, { type: "note", actor: "human", summary: "late note" });
+    expect((await get(replayRun)).saved?.stale).toBe(true);
     const active = await connectClient(app);
     expect((await post(active.run)).status).toBe(409);
+    // An active run has a preview.
+    expect((await get(active.run)).markdown).toContain("#");
     await active.close();
     // A cross-site form (not JSON) cannot trigger it.
     expect((await fetch(`${app.url}api/runs/${replayRun}/report`, { method: "POST", headers: { "Content-Type": "text/plain" }, body: "{}" })).status).toBe(415);

@@ -52,6 +52,15 @@ export const SseEventSchema = z.discriminatedUnion("kind", [
 ]);
 export type SseMessage = z.infer<typeof SseEventSchema>;
 
+/** The report of a run, built from its saved events on request; `saved` is the last report written to the run folder. */
+export interface RunReport {
+  markdown: string;
+  throughSeq: number;
+  counts: Record<string, number>;
+  files: string[];
+  saved?: { at: string; throughSeq: number; stale: boolean };
+}
+
 /** One page of the runs selected for knowledge extraction; `next` is the cursor of the next page. */
 export interface SelectedRuns {
   total: number;

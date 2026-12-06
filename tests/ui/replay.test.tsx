@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PreflightResult } from "../../src/shared/preflight.js";
 import { App } from "../../src/ui/App.js";
@@ -344,19 +344,37 @@ describe("replay UI", () => {
     expect(posts("/runs/r_src/scenario")).toHaveLength(1);
   });
 
-  it("'Write report' on a finished run writes the report from the saved events", async () => {
+  it("the report page: built from the saved events, with evidence links, save, download and preview states", async () => {
     const done = replayRun({ id: "r_done", lifecycle: "completed" });
     routes["GET /api/runs/r_done"] = { run: done, plan: "", executing: false, attached: false };
+    const md = "# Test report\n\n| Case | Evidence |\n|---|---|\n| TC-01 | [a.png](<screenshots/a.png>) |\n";
+    routes["GET /api/runs/r_done/report"] = { markdown: md, throughSeq: 12, counts: { PASS: 1 }, files: [] };
     routes["POST /api/runs/r_done/report"] = { path: "report.md", jsonPath: "report.json", throughSeq: 12 };
     go("/runs/r_done");
-    fireEvent.click(await screen.findByRole("button", { name: "Write report" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Report" }));
+    await waitFor(() => expect(location.pathname).toBe("/runs/r_done/report"));
+    const article = await screen.findByLabelText("Report");
+    expect(article.querySelector("h3, h2, h1")!.textContent).toBe("Test report");
+    expect(within(article).getByText("a.png").getAttribute("href")).toBe("/api/runs/r_done/files/screenshots/a.png");
+    expect(screen.getByRole("status").textContent).toMatch(/No report files are saved/);
+    expect(screen.queryByText(/Download/)).toBeNull();
+    // Saving writes the files and reloads: download links and the saved state appear.
+    routes["GET /api/runs/r_done/report"] = { markdown: md, throughSeq: 13, counts: { PASS: 1 }, files: ["report.md", "report.json"], saved: { at: "2026-01-01T00:00:00Z", throughSeq: 12, stale: true } };
+    fireEvent.click(screen.getByRole("button", { name: "Save report files" }));
     await waitFor(() => expect(posts("/runs/r_done/report")).toHaveLength(1));
+    expect((await screen.findByText("Download report.md")).getAttribute("href")).toBe("/api/runs/r_done/files/report.md");
+    expect(screen.getByRole("status").textContent).toMatch(/events #1–#12\. Newer events exist/);
+    expect(screen.getByRole("button", { name: "Save report files again" })).toBeTruthy();
     cleanup();
-    // A run still executing has no such button.
+    // An active run: a preview, and nothing to save.
     routes["GET /api/runs/r_done"] = { run: { ...done, lifecycle: "active" }, plan: "", executing: true, attached: false };
+    routes["GET /api/runs/r_done/report"] = { markdown: md, throughSeq: 5, counts: {}, files: [] };
     go("/runs/r_done");
-    await screen.findByRole("button", { name: "Pause" });
-    expect(screen.queryByRole("button", { name: "Write report" })).toBeNull();
+    expect(await screen.findByRole("link", { name: "Report preview" })).toBeTruthy();
+    cleanup();
+    go("/runs/r_done/report");
+    expect((await screen.findByRole("status")).textContent).toMatch(/Preview: the run is active/);
+    expect(screen.queryByRole("button", { name: /Save report files/ })).toBeNull();
   });
 
   it("proposed repairs: before and after targets, rationale, probe and a warning when a check changes; approve, and reject with a note", async () => {

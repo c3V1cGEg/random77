@@ -365,6 +365,16 @@ export class RunManager implements RunBinding {
       this.store.update(runId, (r) => {
         r.followUps = opts.followUps!.map((f) => ({ rules: f.rules, test: redact(f.test), reason: redact(f.reason) }));
       });
+    const data = this.reportData(runId);
+    const md = this.store.writeRunFile(runId, "report.md", renderMarkdown(data));
+    const json = opts.json ? this.store.writeRunFile(runId, "report.json", `${JSON.stringify(data, null, 2)}\n`) : undefined;
+    const files = ["report.md", ...(json ? ["report.json"] : [])];
+    this.event(runId, { type: "report.generated", actor: "server", summary: `report generated from events #1–#${data.throughSeq}`, evidence: files, data: { throughSeq: data.throughSeq } });
+    return { path: md, ...(json ? { jsonPath: json } : {}), throughSeq: data.throughSeq, data };
+  }
+
+  /** The report data of a run from its saved record and events; nothing is written. */
+  reportData(runId: string): JsonReport {
     const run = this.store.get(runId);
     let scenario: Scenario | undefined;
     let scenarioUnavailable: string | undefined;
@@ -375,12 +385,7 @@ export class RunManager implements RunBinding {
       } catch (e) {
         scenarioUnavailable = (e as Error).message;
       }
-    const data = buildReportData({ run, events: this.store.events(runId), plan: this.store.readPlan(runId), ...(scenario ? { scenario } : {}), ...(scenarioUnavailable ? { scenarioUnavailable } : {}) });
-    const md = this.store.writeRunFile(runId, "report.md", renderMarkdown(data));
-    const json = opts.json ? this.store.writeRunFile(runId, "report.json", `${JSON.stringify(data, null, 2)}\n`) : undefined;
-    const files = ["report.md", ...(json ? ["report.json"] : [])];
-    this.event(runId, { type: "report.generated", actor: "server", summary: `report generated from events #1–#${data.throughSeq}`, evidence: files, data: { throughSeq: data.throughSeq } });
-    return { path: md, ...(json ? { jsonPath: json } : {}), throughSeq: data.throughSeq, data };
+    return buildReportData({ run, events: this.store.events(runId), plan: this.store.readPlan(runId), ...(scenario ? { scenario } : {}), ...(scenarioUnavailable ? { scenarioUnavailable } : {}) });
   }
 
   /**

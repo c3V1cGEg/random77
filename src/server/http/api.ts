@@ -27,6 +27,7 @@ import { STATE_NOTES } from "../knowledge/service.js";
 import { branchReview } from "../knowledge/readiness.js";
 import { listSelected } from "../knowledge/evidence.js";
 import { AttachError } from "../runs/manager.js";
+import { renderMarkdown } from "../reporting/report.js";
 import { confinePath, PolicyError } from "../security/index.js";
 import { draftFromRun } from "../replay/drafts.js";
 import type { PreflightInput } from "../replay/preflight.js";
@@ -593,6 +594,30 @@ export function createApiRouter(deps: ApiDeps): Router {
       const r = runOf(req);
       const other = typeof req.query.with === "string" && req.query.with ? req.query.with : undefined;
       return { comparison: compareStored(runs.store, scenarios, r.id, other) };
+    }),
+  );
+
+  /**
+   * The report of a run as Markdown, built from its saved events on each request (also while the run
+   * is active), and the report files saved in the run folder, if any. Nothing is written.
+   */
+  router.get(
+    "/runs/:id/report",
+    h((req) => {
+      const r = runOf(req);
+      const data = runs.reportData(r.id);
+      const events = runs.store.events(r.id);
+      const saved = events.filter((e) => e.type === "report.generated").at(-1);
+      const savedSeq = (saved?.data as { throughSeq?: number } | undefined)?.throughSeq ?? 0;
+      const files = ["report.md", "report.json"].filter((f) => runs.store.fileSize(r.id, f) !== undefined);
+      return {
+        markdown: renderMarkdown(data),
+        throughSeq: data.throughSeq,
+        counts: data.counts,
+        files,
+        // Newer events (a note, for example) are not in the saved files; writing the files is itself an event and does not count.
+        ...(saved ? { saved: { at: saved.ts, throughSeq: savedSeq, stale: events.some((e) => e.seq > savedSeq && e.type !== "report.generated") } } : {}),
+      };
     }),
   );
 
