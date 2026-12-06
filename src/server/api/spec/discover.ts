@@ -170,16 +170,31 @@ export async function readSwaggerLinks(page: Page, url: string, allowedDomains: 
   await page
     .waitForSelector(".swagger-ui .info a.link[href], .swagger-ui .topbar select option, .swagger-ui .info .title", { timeout: timeoutMs })
     .catch(() => undefined);
-  const found = await page.evaluate(() => {
-    const out: { name?: string; url: string }[] = [];
-    const sel = document.querySelector<HTMLSelectElement>(".swagger-ui .topbar select, select#select");
-    if (sel) for (const o of Array.from(sel.options)) if (o.value) out.push({ name: (o.textContent ?? "").trim() || undefined, url: new URL(o.value, location.href).toString() });
-    for (const a of Array.from(document.querySelectorAll<HTMLAnchorElement>(".swagger-ui .info a.link[href]"))) out.push({ url: a.href });
-    const input = document.querySelector<HTMLInputElement>(".swagger-ui .topbar input.download-url-input");
-    if (input?.value) out.push({ url: new URL(input.value, location.href).toString() });
-    const title = document.querySelector(".swagger-ui .info .title")?.childNodes[0]?.textContent?.trim();
-    return { links: out, title: title || undefined };
-  });
+  const base = page.url();
+  const abs = (v: string) => new URL(v, base).toString();
+  const found: { links: SwaggerLink[]; title?: string } = { links: [] };
+  for (const o of await page.locator(".swagger-ui .topbar select option, select#select option").all()) {
+    const value = await o.getAttribute("value");
+    const name = ((await o.textContent()) ?? "").trim();
+    if (value) found.links.push(name ? { name, url: abs(value) } : { url: abs(value) });
+  }
+  for (const a of await page.locator(".swagger-ui .info a.link[href]").all()) {
+    const href = await a.getAttribute("href");
+    if (href) found.links.push({ url: abs(href) });
+  }
+  const input = page.locator(".swagger-ui .topbar input.download-url-input").first();
+  if (await input.count()) {
+    const v = await input.inputValue().catch(() => "");
+    if (v) found.links.push({ url: abs(v) });
+  }
+  const titleEl = page.locator(".swagger-ui .info .title").first();
+  if (await titleEl.count()) {
+    // The title holds the version in child elements; take the first text line.
+    const t = ((await titleEl.innerText().catch(() => "")) ?? "").split(/\r?\n/)[0]!.trim();
+    const v = ((await titleEl.locator(".version").first().innerText().catch(() => "")) ?? "").trim();
+    const title = v && t.endsWith(v) ? t.slice(0, -v.length).trim() : t;
+    if (title) found.title = title;
+  }
   // Names from the selector win over the same URL from the title link.
   const named = new Map<string, SwaggerLink>();
   for (const l of found.links) if (!named.has(l.url) || (l.name && !named.get(l.url)!.name)) named.set(l.url, l.name ? { name: l.name, url: l.url } : { url: l.url });
