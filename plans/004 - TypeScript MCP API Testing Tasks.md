@@ -41,7 +41,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A4. Spec tools.** `api_spec_discover`, `api_spec_load`, `api_specs`, `api_operations`, `api_operation`, `api_schema` in `src/server/mcp/tools/api.ts`. The `api` toolset in `toolsets.ts`.
   Done when: integration tests over MCP pass. The core tool list test is unchanged.
 
-- [ ] **A5. API channel in `execute()`.** Add `channel` to `OpRequest` (§5.1). Only a browser channel watches dialogs and recovers pages. No change in browser tool behavior.
+- [x] **A5. API channel in `execute()`.** Add `channel` to `OpRequest` (§5.1). Only a browser channel watches dialogs and recovers pages. No change in browser tool behavior.
   Done when: all existing tests pass, and a unit test runs an API-channel operation through the scheduler and the gate.
 
 - [ ] **A6. HTTP client.** `src/server/api/client.ts` with `APIRequestContext`: base URL and path parameters, query, JSON/form/multipart/text bodies, manual redirects with the policy per hop, production and destructive rules, the token request rule (`policy.allowedDomains` or `api.tokenUrls`, used only for token requests), TLS options, timeouts, `maxResponseBytes`, rate limit, network error codes (§5.3, §5.4).

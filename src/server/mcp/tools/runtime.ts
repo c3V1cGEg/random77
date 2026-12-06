@@ -125,12 +125,20 @@ export function errorResult(e: unknown, kind: OperationKind, op?: string): ToolR
   return { ...base, status: "ERROR", error: msg };
 }
 
+/**
+ * What an operation acts on. A browser channel (the default when `sessionId` is set) watches
+ * JavaScript dialogs and recovers an unresponsive page; an API channel sends HTTP requests and has
+ * neither. Both go through the same scheduler queue and run gate, so the timeline order is the real order.
+ */
+export type OpChannel = { kind: "browser"; sessionId: string; pageId?: string } | { kind: "api"; clientId: string };
+
 export interface OpRequest<T> {
   tool: string;
   kind: OperationKind;
   runId?: string;
   sessionId?: string;
   pageId?: string;
+  channel?: OpChannel;
   timeoutMs?: number;
   run: (ctx: OperationContext, op: string) => Promise<T>;
   /** Builds the compact OK payload and summary from the value. */
@@ -159,7 +167,7 @@ function mapOutcome<T>(req: OpRequest<T>, op: string, outcome: { status: "ok"; v
 }
 
 /**
- * Executes exactly one browser operation through the scheduler and run gate, and maps the outcome
+ * Executes exactly one browser or API operation through the scheduler and run gate, and maps the outcome
  * to the compact tool result envelope. A JavaScript dialog raised during the operation suspends it
  * and answers DIALOG_PENDING; the final outcome is delivered later via browser_handle_dialog.
  */
@@ -168,7 +176,9 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
   const binding = app.runBinding;
   const op = newId(ID_PREFIX.operation);
   const timeoutMs = req.timeoutMs ?? app.config.timeouts.operationMs;
-  const pageOp = req.sessionId !== undefined && req.kind !== "lifecycle" && req.kind !== "dialog";
+  if (req.channel?.kind === "browser" && req.sessionId === undefined) req = { ...req, sessionId: req.channel.sessionId, ...(req.channel.pageId ? { pageId: req.channel.pageId } : {}) };
+  const browserChannel = req.channel?.kind !== "api";
+  const pageOp = browserChannel && req.sessionId !== undefined && req.kind !== "lifecycle" && req.kind !== "dialog";
   let late: ((r: ToolResult) => void) | undefined;
   let durationMs: number | undefined;
   let value: T | undefined;
@@ -233,7 +243,7 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
       } catch (e) {
         // Input sent, no completion: if the page has stopped responding (a script loops), the session
         // is unreliable. Recover it here, still inside the queue, before any other operation runs.
-        if (req.kind === "mutation" && req.sessionId && !ctx.suspended && isDispatchedTimeout(e)) await app.recoverIfUnresponsive(req.sessionId, req.pageId, `${op} (${req.tool})`);
+        if (browserChannel && req.kind === "mutation" && req.sessionId && !ctx.suspended && isDispatchedTimeout(e)) await app.recoverIfUnresponsive(req.sessionId, req.pageId, `${op} (${req.tool})`);
         throw e;
       } finally {
         unwatch();
@@ -265,7 +275,7 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
       durationMs = outcome.durationMs;
       result =
         req.kind === "mutation"
-          ? { status: "UNCERTAIN", op, error: `operation exceeded ${timeoutMs} ms; its effect is unknown`, hint: "Inspect the page (browser_snapshot/browser_assert) before any further mutation. Do not blindly repeat." }
+          ? { status: "UNCERTAIN", op, error: `operation exceeded ${timeoutMs} ms; its effect is unknown`, hint: browserChannel ? "Inspect the page (browser_snapshot/browser_assert) before any further mutation. Do not blindly repeat." : "The request was sent; check the state with GET requests and record a reconcile event. Do not repeat the request." }
           : { status: "TIMEOUT", op, error: `operation exceeded ${timeoutMs} ms` };
       break;
     case "suspended":
