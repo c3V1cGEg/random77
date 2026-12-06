@@ -110,6 +110,25 @@ describe("UI API: auth definitions, paste, test and forget", () => {
     expect(again.body.code).toBe("AUTH_REQUIRED");
   });
 
+  it("uses the check operation the human chose; an API without a check operation gives NO_CHECK_OPERATION", async () => {
+    await call("POST", "/auths", { origin: fx.origin, name: "chosen", way: "paste", check: { specId: "fixture-api", operationId: "listOrders" } });
+    await call("POST", "/auths/paste", { origin: fx.origin, name: "chosen", value: FIXTURE_CLIENT.bearer });
+    const before = fx.seen.length;
+    const r = await call("POST", "/auths/test", { origin: fx.origin, name: "chosen" });
+    expect(r.body.check).toMatchObject({ status: 200, operation: "listOrders" });
+    expect(fx.seen.slice(before).map((x) => x.path)).toEqual(["/orders"]);
+    await call("POST", "/auths", { origin: fx.origin, name: "post-only", way: "paste", check: { specId: "fixture-api", operationId: "createOrder" } });
+    await call("POST", "/auths/paste", { origin: fx.origin, name: "post-only", value: FIXTURE_CLIENT.bearer });
+    expect((await call("POST", "/auths/test", { origin: fx.origin, name: "post-only" })).body.code).toBe("NO_CHECK_OPERATION");
+    await call("POST", "/auths", { origin: "http://127.0.0.1:9", name: "nospec", way: "paste" });
+    await call("POST", "/auths/paste", { origin: "http://127.0.0.1:9", name: "nospec", value: FIXTURE_CLIENT.bearer });
+    const none = await call("POST", "/auths/test", { origin: "http://127.0.0.1:9", name: "nospec" });
+    expect(none.status).toBe(409);
+    expect(none.body).toMatchObject({ code: "NO_CHECK_OPERATION" });
+    expect(fx.seen.length).toBe(before + 1);
+    for (const name of ["chosen", "post-only"]) await call("DELETE", "/auths", { origin: fx.origin, name });
+  });
+
   it("forget deletes the value and keeps the definition", async () => {
     await call("POST", "/auths/paste", { ...ref(), value: FIXTURE_CLIENT.bearer });
     const r = await call("POST", "/auths/forget", ref());

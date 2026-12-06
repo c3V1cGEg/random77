@@ -105,7 +105,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A22. `app-sign-in` and `swagger` ways.** Header capture from the application's requests to the API origin, kept current while the tab is open. Cookie requests through `BrowserContext.request`. Token capture from Swagger UI's token response or first request. Learned OAuth fields from the authorization and token requests (§6.3).
   Done when: integration tests pass with the demo app extended by a token API and a cookie API, and with a fixture Swagger UI. A fixture Swagger UI with a broken OAuth setup gives learned fields that make `spec-oauth` work.
 
-- [ ] **A23. Check request.** The default check operation (an authenticated `GET` without required parameters), the human's choice, the subject from claims or allowed response fields, `failed` on `401` and `403` (§6.3).
+- [x] **A23. Check request.** The default check operation (an authenticated `GET` without required parameters), the human's choice, the subject from claims or allowed response fields, `failed` on `401` and `403` (§6.3).
   Done when: integration tests cover success, `401` and an API without such an operation.
 
 - [ ] **A23a. Spec behind a sign-in.** `api_spec_discover` with `session` or `auth`. The background page opens in the session's context, which the agent cannot reach. The raw link is downloaded with the session's cookies or the auth (§4.1, 3).
@@ -117,7 +117,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A24. Run waiting for a sign-in.** `api_auth_request` (also for a new auth name), `api_auth_status`, `AUTH_REQUIRED`, the `auth.*` events, `apiAuths` in `run.json`, the banner in the run page and the console (§6.4, §8).
   Done when: integration and UI tests cover request, new auth, success, timeout and expiry.
 
-- [ ] **A25. Password fields in snapshots.** Check that `browser_snapshot` never shows the value of a password field. Mask it if it does (§6.8).
+- [x] **A25. Password fields in snapshots.** Check that `browser_snapshot` never shows the value of a password field. Mask it if it does (§6.8).
   Done when: a test with a filled password field passes.
 
 ## Phase 4 — Strategies, reporting and knowledge (§9, §10, §11, §13)

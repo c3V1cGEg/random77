@@ -4,7 +4,7 @@ import { z } from "zod";
 import { RunIdSchema } from "../../../shared/ids.js";
 import type { ScenarioTarget, Value } from "../../../shared/scenario.js";
 import type { ToolResult } from "../../../shared/tools.js";
-import { compactSnapshot, type Target } from "../../browser/index.js";
+import { compactSnapshot, maskPasswordValues, type Target } from "../../browser/index.js";
 import { LocatorResolver } from "../../replay/locator.js";
 import { RepairError, type RepairProbe } from "../../replay/repairs.js";
 import { redact, safeUrlForLog } from "../../security/index.js";
@@ -71,7 +71,7 @@ export function registerRepairTools(server: McpServer, deps: ToolDeps): void {
           snapshots.set(
             s,
             await inspect(s, async (page) => {
-              const text = compactSnapshot(await page.ariaSnapshot({ mode: "default", timeout: app.config.timeouts.actionMs }));
+              const text = compactSnapshot(await maskPasswordValues(page, await page.ariaSnapshot({ mode: "default", timeout: app.config.timeouts.actionMs })));
               return { url: safeUrlForLog(page.url()), snapshot: text.length > SNAPSHOT_CHARS ? `${text.slice(0, text.lastIndexOf("\n", SNAPSHOT_CHARS))}\n…` : text };
             }),
           );

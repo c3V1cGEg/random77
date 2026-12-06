@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { compactSnapshot, describeTarget, extractRefInfo, extractRefs, TargetSchema } from "../../browser/index.js";
+import { compactSnapshot, describeTarget, extractRefInfo, extractRefs, maskPasswordValues, TargetSchema } from "../../browser/index.js";
 import { safeUrlForLog } from "../../security/index.js";
 import { ToolError, defineTool, execute, type ToolDeps } from "./runtime.js";
 import { pageArg, runArg, sessionArg } from "./common.js";
@@ -65,7 +65,8 @@ export function registerObserveTools(server: McpServer, deps: ToolDeps): void {
             const withRefs = a.refs ?? true;
             const opts = { mode: withRefs ? ("ai" as const) : ("default" as const), timeout: app.config.timeouts.actionMs, ...(a.depth ? { depth: a.depth } : {}) };
             const raw = a.target ? await (await resolveTarget(app, a.sessionId, tracked, a.target)).ariaSnapshot(opts) : await tracked.page.ariaSnapshot(opts);
-            const text = withRefs ? app.refs.tagSnapshot(a.sessionId, tracked.pageId, compactSnapshot(raw)) : compactSnapshot(raw);
+            const masked = await maskPasswordValues(tracked.page, raw);
+            const text = withRefs ? app.refs.tagSnapshot(a.sessionId, tracked.pageId, compactSnapshot(masked)) : compactSnapshot(masked);
             if (withRefs) {
               // A full-page AI snapshot renumbers refs; scoped snapshots add to the current set.
               if (!a.target) app.refs.invalidate(a.sessionId, tracked.pageId);
