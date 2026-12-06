@@ -303,8 +303,10 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
         runId: a.run,
         channel: { kind: "api", clientId: "default" },
         timeoutMs: c.timeouts.apiRequestMs + 5_000,
-        run: async () => {
+        run: async (_ctx, opId) => {
           let res;
+          const mark = kind === "mutation";
+          if (mark) deps.app.runs.markInFlight(a.run, opId, "api_request", `${method} ${template}`);
           try {
             res = await api().client.send({ method, url, headers, ...(body ? { body } : {}), runId: a.run, operationName: op?.operationId ?? template });
           } catch (e) {
@@ -313,6 +315,8 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
             if (e.sent && kind === "mutation") throw new ToolError(e.message, "UNCERTAIN", e.code, "The request was sent; check the state with GET requests and record a reconcile event. Do not repeat the request.");
             if (e.code === "TIMEOUT") throw new ToolError(e.message, "TIMEOUT", e.code);
             throw new ToolError(e.message, "ERROR", e.code === "POLICY" ? "REDIRECT_BLOCKED" : e.code);
+          } finally {
+            if (mark) deps.app.runs.clearInFlight(a.run, opId);
           }
           const ct = res.headers["content-type"];
           const text = res.body.toString("utf8");

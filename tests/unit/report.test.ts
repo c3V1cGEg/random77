@@ -22,6 +22,7 @@ const run = (over: Partial<RunRecord> = {}): RunRecord => ({
   ],
   instructions: [{ id: "i_1", text: "check it", state: "delivered", createdAt: "t", author: "lead" }],
   uncertain: [{ operationId: "op1", tool: "browser_click", reason: "timeout", at: "t" }],
+  inFlight: [],
   reconcileRequired: true,
   lastSeq: 2,
   createdAt: "t",

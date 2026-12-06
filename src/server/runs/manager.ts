@@ -9,7 +9,7 @@ import { GateError, RunControlGate } from "../execution/gate.js";
 import type { ControlAction } from "../../shared/api.js";
 import type { RunBinding, ToolRecord } from "../mcp/tools/runtime.js";
 import { RunStore, type CreateRunInput } from "./store.js";
-import { redact } from "../security/index.js";
+import { redact, truncate } from "../security/index.js";
 import type { Actor } from "../../shared/status.js";
 
 /** Client ID prefix of the replay executor holding a run (RD10). */
@@ -156,6 +156,21 @@ export class RunManager implements RunBinding {
       if (r.lifecycle !== "active" && r.lifecycle !== "interrupted") continue;
       const wasActive = r.lifecycle === "active";
       const hadSessions = r.sessions.length > 0;
+      if (r.inFlight.length) {
+        const at = new Date().toISOString();
+        this.store.update(r.id, (x) => {
+          for (const f of x.inFlight) x.uncertain.push({ operationId: f.operationId, tool: f.tool, reason: `a restart interrupted ${f.summary}`.slice(0, 300), at });
+          x.inFlight = [];
+          x.reconcileRequired = true;
+        });
+        this.event(r.id, {
+          type: "note",
+          actor: "server",
+          status: "UNCERTAIN",
+          summary: truncate(`a restart interrupted ${r.inFlight.length} sent request(s): ${r.inFlight.map((f) => f.summary).join("; ")}; check the state with GET requests, then record a reconcile event`, 500),
+          data: { operations: r.inFlight.map((f) => f.operationId) },
+        });
+      }
       if (!wasActive && !hadSessions) continue;
       this.store.update(r.id, (x) => {
         x.lifecycle = "interrupted";
@@ -740,6 +755,21 @@ export class RunManager implements RunBinding {
         r.uncertain.push({ operationId: rec.op, tool: rec.tool, ...(rec.sessionId ? { sessionId: rec.sessionId } : {}), reason: (rec.error ?? "outcome unknown").slice(0, 300), at: ev.ts });
         r.reconcileRequired = true;
       });
+  }
+
+  /** Written before a mutation request is sent, so a restart can tell it was interrupted (plan 004 §5.6). */
+  markInFlight(runId: string, operationId: string, tool: string, summary: string): void {
+    if (!this.store.has(runId)) return;
+    this.store.update(runId, (r) => {
+      r.inFlight.push({ operationId, tool, summary: summary.slice(0, 200), at: new Date().toISOString() });
+    });
+  }
+
+  clearInFlight(runId: string, operationId: string): void {
+    if (!this.store.has(runId) || !this.store.get(runId).inFlight.some((f) => f.operationId === operationId)) return;
+    this.store.update(runId, (r) => {
+      r.inFlight = r.inFlight.filter((f) => f.operationId !== operationId);
+    });
   }
 
   recordEvent(runId: string | undefined, ev: NewRunEvent): void {
