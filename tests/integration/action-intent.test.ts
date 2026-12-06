@@ -51,6 +51,12 @@ describe("structured intent on action and assertion events", () => {
     expect(fillPw).toMatchObject({ tool: "browser_fill", target: { label: "Password" }, args: { value: "[REDACTED]", redacted: true } });
     expect(fillSearch).toMatchObject({ target: { placeholder: "Search orders" }, args: { redacted: true } });
     expect(fillSearch!.args.value).not.toContain("abcdef123456");
+    // The step summary shows what was typed, so a reader can repeat the step; secrets stay redacted.
+    const fills = app.runs.store.events(c.run).filter((e) => e.type === "action" && e.tool === "browser_fill").map((e) => e.summary);
+    expect(fills[0]).toMatch(/^fill .* with "alice" \[default\/p1\]: OK$/);
+    expect(fills[1]).toBe('fill label "Password" with [REDACTED] [default/p1]: OK');
+    expect(fills[2]).toContain("with [REDACTED]");
+    expect(fills.join("\n")).not.toMatch(/hunter2|abcdef123456/);
     // Two "Open" buttons: the name alone is not unique, so the step is flagged.
     expect(clickOpen).toMatchObject({ ref: openRef, target: { role: "button", name: "Open" }, targetIssue: "ambiguous" });
     expect(clickNth).toMatchObject({ target: { role: "button", name: "Open", nth: 1 }, targetIssue: "positional" });

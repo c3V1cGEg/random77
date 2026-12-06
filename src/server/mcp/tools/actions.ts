@@ -23,6 +23,8 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
   ) => {
     if (opts.input && args.run) checkInput(app, args.run, opts.input);
     const intent = args.run ? newIntent(tool, { ...opts.intentArgs, ...(opts.input ? { input: opts.input } : {}) }) : undefined;
+    // The typed value is shown only after the sensitivity check, so a password never reaches the summary.
+    let checked = !opts.protect;
     return execute(deps, {
       tool,
       ...(intent ? { intent } : {}),
@@ -38,12 +40,15 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
         const loc = args.target ? await resolveTarget(app, args.sessionId, tracked, args.target) : undefined;
         if (args.target && loc) await requirePresent(tracked, args.target, loc, Math.min(2_000, actionMs()));
         if (intent && args.target && loc) await describeElement(intent, tracked.page, args.target, loc, args.target.ref ? app.refs.info(args.sessionId, tracked.pageId, args.target.ref) : undefined);
-        if (intent && opts.protect) await protectValue(intent, opts.protect.key, opts.protect.value, loc, opts.input?.kind === "secret");
+        if (intent && opts.protect) {
+          await protectValue(intent, opts.protect.key, opts.protect.value, loc, opts.input?.kind === "secret");
+          checked = true;
+        }
         await fn(loc, tracked.page);
         return pageDelta(app, args.sessionId, tracked, before);
       },
       ok: (delta) => delta,
-      summary: (_v, st) => `${label} [${args.sessionId}/${args.pageId ?? "p1"}]: ${st}`,
+      summary: (_v, st) => `${label}${checked ? typedText(intent?.args) : ""} [${args.sessionId}/${args.pageId ?? "p1"}]: ${st}`,
     });
   };
 
@@ -148,4 +153,13 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
         await page.waitForTimeout(150);
       }, { intentArgs: { direction: a.direction } }),
   );
+}
+
+/** What a fill or select typed, for the step summary: a reader can then repeat the step. Secrets stay redacted. */
+export function typedText(args: Record<string, unknown> | undefined): string {
+  const quote = (v: string) => JSON.stringify(v.length > 60 ? `${v.slice(0, 59)}…` : v);
+  if (args?.redacted) return " with [REDACTED]";
+  if (typeof args?.value === "string") return ` with ${quote(args.value)}`;
+  if (Array.isArray(args?.values)) return `: ${args.values.map((v) => quote(String(v))).join(", ")}`;
+  return "";
 }
