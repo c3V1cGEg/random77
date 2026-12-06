@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 
+/** A short one-word cell (an ID such as TC-01) stays on one line; the browser would break it at the hyphen. */
+const oneWord = (cell: string): string | undefined => (/^\S{1,24}$/.test(cell.trim().replace(/`/g, "")) ? "nowrap" : undefined);
+
 /**
  * Minimal, safe Markdown renderer for plans and reports. It produces React elements only (all text
  * is escaped by React); raw HTML is shown as text, and links are limited to http(s) and relative
@@ -105,7 +108,7 @@ export function Markdown({ source, resolve }: { source: string; resolve?: Resolv
           <thead>
             <tr>
               {head.map((c, j) => (
-                <th key={j}>{inline(c, `${key}h${j}`, resolve)}</th>
+                <th key={j} className={oneWord(c)}>{inline(c, `${key}h${j}`, resolve)}</th>
               ))}
             </tr>
           </thead>
@@ -113,7 +116,7 @@ export function Markdown({ source, resolve }: { source: string; resolve?: Resolv
             {rows.map((r, ri) => (
               <tr key={ri}>
                 {r.map((c, j) => (
-                  <td key={j}>{inline(c, `${key}r${ri}c${j}`, resolve)}</td>
+                  <td key={j} className={oneWord(c)}>{inline(c, `${key}r${ri}c${j}`, resolve)}</td>
                 ))}
               </tr>
             ))}

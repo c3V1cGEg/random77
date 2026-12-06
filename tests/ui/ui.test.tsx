@@ -91,6 +91,12 @@ describe("UI", () => {
     expect(safeHref("screenshots/a.png")).toBe("screenshots/a.png");
   });
 
+  it("Markdown tables: a short one-word cell such as a case ID does not wrap; longer text does", () => {
+    const { container } = render(<Markdown source={"| Case | What |\n|---|---|\n| TC-01 | Quantity 5 accepted |\n| `TC-02` | https://example.com/a/very/long/path/that/must/wrap |"} />);
+    const cells = [...container.querySelectorAll("td")].map((td) => td.className);
+    expect(cells).toEqual(["nowrap", "", "nowrap", ""]);
+  });
+
   it("renders the escapes of a report: escaped pipes and HTML, line breaks and resolved evidence links", () => {
     const md = "| Case | Title | Evidence |\n|---|---|---|\n| TC-01 | A &lt;b&gt;bold&lt;/b&gt; \\| case<br>rules: BR-1 | [a.png](<screenshots/a b.png>) |\n\nSee [site](https://example.test/x) and [plan](<plan.r1.md>).";
     const { container } = render(<Markdown source={md} resolve={(h) => `/api/runs/r_1/files/${h}`} />);
