@@ -241,6 +241,36 @@ describe("UI", () => {
     await waitFor(() => expect(location.pathname).toBe("/"));
   });
 
+  it("follow scrolls the event list to its real end, also after a thumbnail loads; scrolling up stops it", async () => {
+    routes["GET /api/runs/r_1"] = { run: runRecord(), plan: "", executing: false, attached: true };
+    const { container } = render(<RunPage runId="r_1" />);
+    await screen.findByLabelText("Show events");
+    const ol = container.querySelector("ol.events") as HTMLOListElement;
+    let height = 500;
+    let top = 0;
+    Object.defineProperty(ol, "scrollHeight", { configurable: true, get: () => height });
+    Object.defineProperty(ol, "clientHeight", { configurable: true, get: () => 200 });
+    Object.defineProperty(ol, "scrollTop", { configurable: true, get: () => top, set: (v: number) => (top = Math.min(v, height - 200)) });
+    act(() => FakeEventSource.last!.emit({ kind: "event", event: ev(3, { type: "screenshot", evidence: ["screenshots/a.png"] }) }));
+    await waitFor(() => expect(top).toBe(300));
+    // The thumbnail loads later and makes the list taller.
+    height = 900;
+    fireEvent.load(container.querySelector("ol.events img")!);
+    expect(top).toBe(700);
+    // The human scrolls up: follow stops, and a new event does not move the list.
+    top = 100;
+    fireEvent.scroll(ol);
+    const box = screen.getByLabelText("follow") as HTMLInputElement;
+    await waitFor(() => expect(box.checked).toBe(false));
+    height = 1000;
+    act(() => FakeEventSource.last!.emit({ kind: "event", event: ev(4) }));
+    expect(top).toBe(100);
+    // Back at the end: follow again.
+    top = 800;
+    fireEvent.scroll(ol);
+    await waitFor(() => expect(box.checked).toBe(true));
+  });
+
   it("timeline filter: problems only, or the events of one case chosen in the list or from the cases table", async () => {
     const cases = [{ id: "TC-01", title: "a", result: "PASS" }, { id: "TC-02", title: "b", result: "FAIL" }];
     routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "completed", cases }), plan: "", executing: false, attached: false };

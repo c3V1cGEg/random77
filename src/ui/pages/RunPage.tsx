@@ -800,10 +800,29 @@ function Timeline(props: { runId: string; events: RunEvent[]; selectedSeq?: numb
   const events = shown === "all" ? props.events : shown === "problems" ? props.events.filter(isProblem) : props.events.filter((e) => e.caseId === shown);
   const [follow, setFollow] = useState(true);
   const [preview, setPreview] = useState<string>();
-  const end = useRef<HTMLLIElement>(null);
-  useEffect(() => {
-    if (follow) end.current?.scrollIntoView?.({ block: "nearest" });
-  }, [events.length, follow]);
+  const list = useRef<HTMLOListElement>(null);
+  const following = useRef(follow);
+  following.current = follow;
+  /** Where the last automatic scroll put the list: a scroll event at or below it is not the human's. */
+  const autoTop = useRef(0);
+  // Scroll the list itself (not the page) to its real end. Thumbnails load later and make the list
+  // taller, so each loaded image scrolls again while following.
+  const toEnd = useCallback(() => {
+    const el = list.current;
+    if (!el || !following.current) return;
+    el.scrollTop = el.scrollHeight;
+    autoTop.current = el.scrollTop;
+  }, []);
+  useEffect(toEnd, [events.length, follow, toEnd]);
+  /** Scrolling up stops following; scrolling back to the end follows again. */
+  const onScroll = () => {
+    const el = list.current;
+    if (!el) return;
+    const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+    if (atEnd) {
+      if (!following.current) setFollow(true);
+    } else if (following.current && el.scrollTop < autoTop.current - 2) setFollow(false);
+  };
   return (
     <section className="panel timeline">
       <h2>
@@ -827,7 +846,7 @@ function Timeline(props: { runId: string; events: RunEvent[]; selectedSeq?: numb
         </label>
       </h2>
       {events.length === 0 && props.events.length > 0 && <p className="muted">No events match.</p>}
-      <ol className="events">
+      <ol className="events" ref={list} onScroll={onScroll}>
         {events.map((e) => (
           <li key={e.seq} className={`ev ev-${e.type.replace(/\./g, "-")} actor-${e.actor}${selectedSeq === e.seq ? " selected" : ""}`} data-seq={e.seq}>
             <button type="button" className="seq" title="Attach a note to this event" onClick={() => select(selectedSeq === e.seq ? undefined : e.seq)}>
@@ -863,7 +882,7 @@ function Timeline(props: { runId: string; events: RunEvent[]; selectedSeq?: numb
                     setPreview(rel);
                   }}
                 >
-                  <img src={api.fileUrl(runId, rel)} alt={rel} loading="lazy" />
+                  <img src={api.fileUrl(runId, rel)} alt={rel} loading="lazy" onLoad={toEnd} />
                 </a>
               ) : /\.zip$/i.test(rel) ? (
                 // Traces are not served over HTTP: they hold full page snapshots and network data.
@@ -880,7 +899,6 @@ function Timeline(props: { runId: string; events: RunEvent[]; selectedSeq?: numb
             ) : null}
           </li>
         ))}
-        <li ref={end} aria-hidden="true" />
       </ol>
       {preview && <ImagePreview url={api.fileUrl(runId, preview)} name={preview} close={() => setPreview(undefined)} />}
     </section>
