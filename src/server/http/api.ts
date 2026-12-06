@@ -37,9 +37,24 @@ import { ScenarioRepoError, type ScenarioRepoErrorCode, type ScenarioRepository,
 import { ReplayError, type ReplayErrorCode, type ReplayHandle, type ReplayStartInput } from "../replay/engine.js";
 import { CheckpointError, type CheckpointConfirmation } from "../replay/checkpoint.js";
 import { CompareError, compareStored } from "../replay/comparator.js";
+import { AuthError, type AuthService } from "../api/auth/service.js";
+import { AuthStoreError, type AuthDefinition } from "../api/auth/store.js";
+import { VaultError } from "../api/auth/vault.js";
+import type { CheckTarget } from "../api/auth/check.js";
+
+/** Auth definitions and values for the Authenticate panel (plan 004 §6.3, §8.3). */
+export interface AuthRouteDeps {
+  service: AuthService;
+  /** The check operation of an auth. */
+  checkTarget(def: AuthDefinition): CheckTarget | undefined;
+  /** Sends the check request through the API client (policy applies). */
+  send(url: string, headers: Record<string, string>, operation: string): Promise<{ status: number; body: string }>;
+}
 
 export interface ApiDeps {
   runs: RunManager;
+  /** Absent in tests without API testing. */
+  auths?: AuthRouteDeps;
   /** Approved knowledge and the clone's branch (plan 003 §12); absent in tests without it. */
   knowledge?: KnowledgeService;
   scenarios: ScenarioRepository;
@@ -137,6 +152,27 @@ const REPLAY_STATUS: Record<ReplayErrorCode, number> = {
   SCENARIO_CHANGED: 409,
 };
 
+const AuthRefSchema = zod.object({ origin: zod.string().min(1).max(500), name: zod.string().min(1).max(64) }).strict();
+/** The value is checked by the service; zod messages here never quote it. */
+const PasteRequestSchema = AuthRefSchema.extend({
+  value: zod.string().min(1).max(16_384),
+  kind: zod.enum(["bearer", "apiKey", "basic", "cookie"]).optional(),
+  user: zod.string().min(1).max(200).optional(),
+  expiresIn: zod.number().int().positive().max(31 * 24 * 3600).optional(),
+}).strict();
+
+const AUTH_STATUS: Record<AuthError["code"], number> = {
+  UNKNOWN_AUTH: 404,
+  AUTH_REQUIRED: 409,
+  TOKEN_URL_NOT_ALLOWED: 403,
+  TOKEN_REQUEST_FAILED: 502,
+  ENV_MISSING: 409,
+  PASTE_NOT_ALLOWED: 409,
+  BAD_VALUE: 400,
+  NO_CHECK_OPERATION: 409,
+  CHECK_FAILED: 502,
+};
+
 class HttpError extends Error {
   constructor(
     readonly status: number,
@@ -210,6 +246,12 @@ export function createApiRouter(deps: ApiDeps): Router {
                 ? e.code === "RUN_NOT_FOUND"
                   ? 404
                   : 409
+              : e instanceof AuthError
+                ? AUTH_STATUS[e.code]
+              : e instanceof AuthStoreError
+                ? e.code === "UNKNOWN_AUTH" ? 404 : 400
+              : e instanceof VaultError
+                ? 400
               : e instanceof GateError || e instanceof AttachError
                 ? 409
                 : e instanceof PolicyError
@@ -222,6 +264,7 @@ export function createApiRouter(deps: ApiDeps): Router {
       res.status(status).json({
         error: status === 500 ? "internal error" : (e as Error).message,
         ...(e instanceof ScenarioRepoError ? { code: e.code, ...(e.issues.length ? { issues: e.issues.slice(0, 50) } : {}) } : {}),
+        ...(e instanceof AuthError || e instanceof AuthStoreError ? { code: e.code, ...(e instanceof AuthError && e.hint ? { hint: e.hint } : {}) } : {}),
         ...(e instanceof ReplayError || e instanceof CheckpointError || e instanceof CompareError || e instanceof RepairError ? { code: e.code } : {}),
         ...(e instanceof ReplayError && e.preflight ? { preflight: e.preflight } : {}),
       });
@@ -773,6 +816,72 @@ export function createApiRouter(deps: ApiDeps): Router {
       });
       res.send(fs.readFileSync(file));
       return undefined;
+    }),
+  );
+
+  /**
+   * The Authenticate panel (plan 004 §6.3, §8.3). Definitions hold no values. A pasted value goes to
+   * the vault and is never part of an answer, an error or the log; answers carry the state only.
+   */
+  const authDeps = (): AuthRouteDeps => {
+    if (!deps.auths) throw new HttpError(404, "API testing is not available");
+    return deps.auths;
+  };
+  router.get(
+    "/auths",
+    h((req) => {
+      const a = authDeps();
+      const origin = typeof req.query.origin === "string" ? req.query.origin : undefined;
+      return { auths: a.service.store.list(origin).map((d) => a.service.row(d)) };
+    }),
+  );
+  router.post(
+    "/auths",
+    h((req) => {
+      const a = authDeps();
+      const d = a.service.store.put(req.body);
+      return { auth: a.service.row(d) };
+    }),
+  );
+  router.delete(
+    "/auths",
+    h((req) => {
+      const a = authDeps();
+      const { origin, name } = parse(AuthRefSchema, req.body);
+      const d = a.service.definition(origin, name);
+      a.service.forget(d.origin, d.name);
+      a.service.store.delete(d.origin, d.name);
+      return { deleted: { origin: d.origin, name: d.name } };
+    }),
+  );
+  router.post(
+    "/auths/paste",
+    h((req) => {
+      const a = authDeps();
+      const b = parse(PasteRequestSchema, req.body);
+      a.service.paste(b.origin, b.name, { value: b.value, ...(b.kind ? { kind: b.kind } : {}), ...(b.user ? { user: b.user } : {}), ...(b.expiresIn ? { expiresIn: b.expiresIn } : {}) });
+      return { auth: a.service.row(a.service.definition(b.origin, b.name)) };
+    }),
+  );
+  router.post(
+    "/auths/test",
+    h(async (req) => {
+      const a = authDeps();
+      const { origin, name } = parse(AuthRefSchema, req.body);
+      const d = a.service.definition(origin, name);
+      const target = a.checkTarget(d);
+      const check = await a.service.test(d.origin, d.name, target, (url, headers) => a.send(url, headers, target?.operation ?? "check"));
+      return { auth: a.service.row(d), check };
+    }),
+  );
+  router.post(
+    "/auths/forget",
+    h((req) => {
+      const a = authDeps();
+      const { origin, name } = parse(AuthRefSchema, req.body);
+      const d = a.service.definition(origin, name);
+      a.service.forget(d.origin, d.name);
+      return { auth: a.service.row(d) };
     }),
   );
 

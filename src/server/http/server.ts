@@ -41,6 +41,12 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<RunningH
   if (opts.mcpRouter) app.use("/mcp", opts.mcpRouter);
   if (opts.apiRouter) app.use("/api", requireJsonMutations(), express.json({ limit: "256kb" }), opts.apiRouter);
   app.use("/api", (_req, res) => res.status(404).json({ error: "not found" }));
+  // A body that is not valid JSON: the parser's message quotes the body, which can hold a pasted value.
+  app.use("/api", (err: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) return next(err);
+    const status = typeof (err as { status?: unknown }).status === "number" ? (err as { status: number }).status : 500;
+    res.status(status >= 400 && status < 600 ? status : 500).json({ error: status === 413 ? "body too large" : status < 500 ? "invalid JSON body" : "internal error" });
+  });
 
   const indexFile = path.join(opts.uiDir, "index.html");
   const sendIndex = (_req: express.Request, res: express.Response) => {

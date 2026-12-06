@@ -2,7 +2,8 @@ import { isUrlAllowed, redact, safeUrlForLog, truncate } from "../../security/po
 import { MIN_SECRET_LENGTH, registerSecretValue } from "../../security/index.js";
 import type { AppConfig } from "../../config/index.js";
 import { AuthStore, type Apply, type AuthDefinition } from "./store.js";
-import { normalizeOrigin, valueForms, type AuthStatus, type Credential, type Vault } from "./vault.js";
+import { allowedClaims, jwtClaims, normalizeOrigin, valueForms, type AuthStatus, type Credential, type Vault } from "./vault.js";
+import { subjectOf, type CheckTarget } from "./check.js";
 
 /**
  * Auths at run time (plan 004 §6.2, §6.3): definitions from the store, values from the vault, the
@@ -13,7 +14,7 @@ import { normalizeOrigin, valueForms, type AuthStatus, type Credential, type Vau
 export class AuthError extends Error {
   constructor(
     message: string,
-    readonly code: "UNKNOWN_AUTH" | "AUTH_REQUIRED" | "TOKEN_URL_NOT_ALLOWED" | "TOKEN_REQUEST_FAILED" | "ENV_MISSING",
+    readonly code: "UNKNOWN_AUTH" | "AUTH_REQUIRED" | "TOKEN_URL_NOT_ALLOWED" | "TOKEN_REQUEST_FAILED" | "ENV_MISSING" | "PASTE_NOT_ALLOWED" | "BAD_VALUE" | "NO_CHECK_OPERATION" | "CHECK_FAILED",
     readonly hint?: string,
   ) {
     super(message);
@@ -67,6 +68,33 @@ export function appliedName(def: AuthDefinition, schemes?: Record<string, Scheme
   return p.query ? { query: p.query } : p.cookie ? { cookie: p.cookie } : { header: p.header ?? "Authorization" };
 }
 
+/** A shorter pasted value is not a usable credential and could not be scrubbed safely. */
+const PASTE_MIN_LENGTH = Math.max(8, MIN_SECRET_LENGTH);
+
+/** The kind of a pasted value: from where the definition applies it. */
+function pastedKind(def: AuthDefinition): Credential["kind"] {
+  if (def.apply?.cookie) return "cookie";
+  if (def.apply?.query || (def.apply?.header && def.apply.header.toLowerCase() !== "authorization")) return "apiKey";
+  return "bearer";
+}
+
+export interface PasteInput {
+  value: string;
+  kind?: Credential["kind"];
+  /** The user name of basic auth. */
+  user?: string;
+  /** Seconds; a JWT's `exp` is used when not given. */
+  expiresIn?: number;
+}
+
+/** The result of the last check request of an auth: shown in the panel as `200 · approver01`. */
+export interface CheckResult {
+  status: number;
+  operation: string;
+  subject?: string;
+  at: string;
+}
+
 /** Refresh this long before expiry. */
 const REFRESH_MARGIN_MS = 60_000;
 
@@ -74,6 +102,7 @@ export class AuthService {
   readonly store: AuthStore;
   private readonly pending = new Map<string, Promise<void>>();
   private readonly registered = new Set<string>();
+  private readonly checks = new Map<string, CheckResult>();
 
   constructor(
     private readonly config: () => AppConfig,
@@ -96,6 +125,66 @@ export class AuthService {
 
   status(origin: string, name: string): AuthStatus {
     return this.vault.status(origin, name);
+  }
+
+  /** The panel row of an auth: the definition (it has no values), the state and the last check. */
+  row(def: AuthDefinition): Record<string, unknown> {
+    const check = this.checks.get(`${def.origin} ${def.name}`);
+    return { ...def, ...this.vault.status(def.origin, def.name), ...(check ? { check } : {}) };
+  }
+
+  /**
+   * The `paste` way (§6.3): the human pastes a value that the server keeps in the vault. The value is
+   * never returned or logged; errors do not quote it.
+   */
+  paste(origin: string, name: string, p: PasteInput): AuthStatus {
+    const def = this.definition(origin, name);
+    if (def.way === "env") throw new AuthError(`auth ${name} uses the env way; its value comes from the environment`, "PASTE_NOT_ALLOWED");
+    const kind = p.kind ?? pastedKind(def);
+    let value = p.value.trim();
+    if (kind === "bearer") value = value.replace(/^bearer\s+/i, "");
+    if (value.length < PASTE_MIN_LENGTH || /[\u0000-\u001f\u007f]/.test(value)) throw new AuthError(`the pasted value is not usable: it must have at least ${PASTE_MIN_LENGTH} characters and no control characters`, "BAD_VALUE");
+    if (kind === "basic" && !p.user) throw new AuthError("basic auth needs the user name", "BAD_VALUE");
+    this.checks.delete(`${def.origin} ${def.name}`);
+    const st = this.vault.put(def.origin, def.name, { kind, value, ...(p.user ? { user: p.user } : {}), ...(p.expiresIn ? { expiresAt: Date.now() + p.expiresIn * 1000 } : {}) });
+    this.log(`auth ${def.name} for ${def.origin}: value pasted`);
+    return st;
+  }
+
+  /** Deletes the value from the vault; the definition stays. */
+  forget(origin: string, name: string): AuthStatus {
+    const def = this.definition(origin, name);
+    this.vault.forget(def.origin, def.name);
+    this.checks.delete(`${def.origin} ${def.name}`);
+    this.log(`auth ${def.name} for ${def.origin}: value forgotten`);
+    return this.vault.status(def.origin, def.name);
+  }
+
+  /**
+   * Sends the check request with the auth's credential (§6.3). A 401 or 403 makes the auth `failed`.
+   * The response body is used only for the subject from its allowed fields.
+   */
+  async test(origin: string, name: string, target: CheckTarget | undefined, send: (url: string, headers: Record<string, string>) => Promise<{ status: number; body: string }>): Promise<CheckResult> {
+    const { def, cred } = await this.credential(origin, name);
+    if (!target) throw new AuthError(`no check operation for auth ${name}`, "NO_CHECK_OPERATION", "Give the auth a check operation: a GET that needs authentication and has no required parameters.");
+    const applied = applyCredential(def, cred, target.schemes);
+    const u = new URL(target.url);
+    for (const [k, v] of Object.entries(applied.query)) u.searchParams.set(k, v);
+    const headers = { ...applied.headers };
+    const cookies = Object.entries(applied.cookies).map(([k, v]) => `${k}=${v}`);
+    if (cookies.length) headers.Cookie = cookies.join("; ");
+    let res: { status: number; body: string };
+    try {
+      res = await send(u.toString(), headers);
+    } catch (e) {
+      throw new AuthError(`check request of auth ${name} failed: ${truncate(redact((e as Error).message), 200)}`, "CHECK_FAILED");
+    }
+    const subject = res.status < 300 ? subjectOf(allowedClaims(jwtClaims(cred.value)), res.body) : undefined;
+    const result: CheckResult = { status: res.status, operation: target.operation, ...(subject && redact(subject) === subject ? { subject } : {}), at: new Date().toISOString() };
+    this.checks.set(`${def.origin} ${def.name}`, result);
+    if (res.status === 401 || res.status === 403) this.vault.mark(def.origin, def.name, "failed", `check answered ${res.status}`);
+    this.log(`auth ${def.name} for ${def.origin}: check ${target.operation} answered ${res.status}`);
+    return result;
   }
 
   /** The run's auths: one row per definition of the origins, with state and allowed claims. */

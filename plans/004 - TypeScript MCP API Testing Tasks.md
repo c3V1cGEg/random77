@@ -82,7 +82,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A16. Captures and sealed variables.** `api_capture`, sealed variables, `auth: { var }`, refusal to type a sealed variable in a browser step. `browser_capture` of a token value becomes sealed (§6.7, §6.8).
   Done when: integration tests cover a login endpoint, a sealed token and its use in the next request.
 
-- [ ] **A17. `paste` way and the auth routes.** UI API routes for definitions, paste, test and forget (JSON, Origin check). The value of a paste is sent once and never returned (§6.3, §8.3).
+- [x] **A17. `paste` way and the auth routes.** UI API routes for definitions, paste, test and forget (JSON, Origin check). The value of a paste is sent once and never returned (§6.3, §8.3).
   Done when: integration tests cover each route, and no answer contains the pasted value.
 
 - [ ] **A18. Canary end-to-end test.** `tests/integration/api-security-e2e.test.ts` with the hostile fixture API (§15). It checks tool results, the run folder, the report, `api-auths.json`, the server log and `LEAK_BLOCKED == 0`.

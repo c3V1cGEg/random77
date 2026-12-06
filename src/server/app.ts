@@ -5,6 +5,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { AppConfig } from "./config/index.js";
 import { BrowserSessionManager, DialogManager, EvidenceRegistry, RefRegistry, type BrowserSession, type RecordingFile, type TrackedPage, type WindowFocusManager } from "./browser/index.js";
 import { OperationScheduler } from "./execution/index.js";
+import { findCheckTarget } from "./api/auth/check.js";
 import { createApiRouter, startHttpServer, type RunningHttpServer } from "./http/index.js";
 import { createMcpEndpoint, type McpEndpoint } from "./mcp/endpoint.js";
 import { SERVER_INSTRUCTIONS } from "./mcp/instructions.js";
@@ -216,6 +217,14 @@ export class App {
         preflight: (input) => this.replays.preflight(input),
         replays: this.replays,
         repairs: this.repairs,
+        auths: {
+          service: this.auths,
+          checkTarget: (def) => findCheckTarget(this.api, def, this.config.policy.allowedDomains),
+          send: async (url, headers, operation) => {
+            const r = await this.api.client.send({ method: "GET", url, headers, operationName: operation });
+            return { status: r.status, body: r.body.toString("utf8") };
+          },
+        },
       }),
       log: this.log,
     });

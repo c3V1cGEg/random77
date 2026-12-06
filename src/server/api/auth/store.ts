@@ -74,10 +74,17 @@ export class AuthStoreError extends Error {
 }
 
 /** Paths of string fields that `redact()` changes: they look like a credential. */
+/** Field names that hold a credential, whatever the value looks like. */
+const CREDENTIAL_NAME = /secret|passw(or)?d|^(access|refresh|id)?_?token$|api_?key|cookie|credential/i;
+
 export function credentialLikeFields(value: unknown, at = ""): string[] {
   if (typeof value === "string") return redact(value) !== value ? [at || "value"] : [];
   if (Array.isArray(value)) return value.flatMap((v, i) => credentialLikeFields(v, `${at}[${i}]`));
-  if (value && typeof value === "object") return Object.entries(value).flatMap(([k, v]) => credentialLikeFields(v, at ? `${at}.${k}` : k));
+  if (value && typeof value === "object")
+    return Object.entries(value).flatMap(([k, v]) => {
+      const p = at ? `${at}.${k}` : k;
+      return typeof v === "string" && v && CREDENTIAL_NAME.test(k) ? [p] : credentialLikeFields(v, p);
+    });
   return [];
 }
 
