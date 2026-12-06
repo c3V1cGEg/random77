@@ -95,6 +95,31 @@ describe("report builder", () => {
 
   it("writes durations a human can read", () => {
     const t = (ms: number) => duration("2026-01-01T00:00:00.000Z", new Date(Date.parse("2026-01-01T00:00:00.000Z") + ms).toISOString());
-    expect([t(850), t(2_900), t(245_000), t(3_725_000), duration("2026-01-01T00:00:01Z", "2026-01-01T00:00:00Z")]).toEqual(["850 ms", "2.9 s", "4 min 05 s", "1 h 02 min", "0 ms"]);
+    expect([t(850), t(2_900), t(245_000), t(3_725_000), duration("2026-01-01T00:00:01Z", "2026-01-01T00:00:00Z"), duration("t0", "t1")]).toEqual(["850 ms", "2.9 s", "4 min 05 s", "1 h 02 min", "0 ms", "unknown"]);
+  });
+
+  it("defect steps to reproduce show what was typed; redacted and replay inputs stay protected", () => {
+    const fill = (seq: number, args: Record<string, unknown>, tool = "browser_fill"): RunEvent =>
+      ev(seq, { type: "action", caseId: "TC-01", status: "OK", tool, summary: `step ${seq}`, data: { intent: { tool, args } } });
+    const events = [
+      fill(1, { value: "100" }),
+      fill(2, { value: "[REDACTED]", redacted: true }),
+      fill(3, { value: "x", input: { kind: "generated", rule: "email" } }),
+      fill(4, { value: "42", input: { kind: "param", name: "amount" } }),
+      fill(5, { values: ["Rush", "Gift"] }, "browser_select"),
+      ev(6, { type: "action", caseId: "TC-01", status: "OK", tool: "browser_click", summary: "step 6" }),
+      ev(7, { type: "defect", caseId: "TC-01", summary: "quantity 100 accepted" }),
+    ];
+    const data = buildReportData({ run: run(), events, plan: "" });
+    expect(data.defects[0]!.reproSteps.map((s) => s.summary)).toEqual([
+      'step 1 — typed "100"',
+      "step 2 — typed [REDACTED]",
+      "step 3 — typed generated email",
+      "step 4 — typed param amount",
+      'step 5 — selected "Rush", "Gift"',
+      "step 6",
+    ]);
+    // The timeline keeps the event text as recorded.
+    expect(data.timeline[0]!.summary).toBe("step 1");
   });
 });

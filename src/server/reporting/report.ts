@@ -151,7 +151,7 @@ export function buildReportData(input: ReportInput): JsonReport {
       reproSteps: events
         .filter((s) => s.seq < e.seq && (s.actor === "agent" || s.actor === "replay") && s.type === "action" && (e.caseId ? s.caseId === e.caseId : true) && s.status !== "BLOCKED")
         .slice(e.caseId ? 0 : -10)
-        .map((s) => ({ seq: s.seq, summary: s.summary })),
+        .map((s) => ({ seq: s.seq, summary: `${s.summary}${typedText(s)}` })),
       source: e.type === "defect" ? ("defect" as const) : ("assertion" as const),
       ...(e.rules?.length ? { rules: e.rules } : {}),
     }));
@@ -213,6 +213,26 @@ export function buildReportData(input: ReportInput): JsonReport {
     ...(replay ? { replay } : {}),
     followUps: run.followUps ?? [],
   };
+}
+
+/**
+ * What a fill or select step typed, from its structured intent, so a reader of the report can repeat
+ * the steps of a defect. Event summaries never contain the value (they go to the live UI); the report
+ * does. Redacted values stay redacted, and a value from a parameter, variable, generated data or a
+ * secret is named by its source, not shown (replays keep those values protected).
+ */
+export function typedText(e: RunEvent): string {
+  const intent = (e.data as { intent?: { tool?: string; args?: Record<string, unknown> } } | undefined)?.intent;
+  if (!intent || !["browser_fill", "browser_select"].includes(intent.tool ?? "")) return "";
+  const args = intent.args ?? {};
+  const quote = (v: string) => JSON.stringify(v.length > 60 ? `${v.slice(0, 59)}…` : v);
+  const input = args.input as { kind?: string; name?: string; rule?: string } | undefined;
+  if (args.redacted || input?.kind === "secret") return " — typed [REDACTED]";
+  if (input?.kind === "generated") return ` — typed generated ${input.rule ?? "data"}`;
+  if (input?.kind === "param" || input?.kind === "var") return ` — typed ${input.kind} ${input.name ?? ""}`.trimEnd();
+  if (typeof args.value === "string") return ` — typed ${quote(args.value)}`;
+  if (Array.isArray(args.values)) return ` — selected ${args.values.map((v) => quote(String(v))).join(", ")}`;
+  return "";
 }
 
 /** The time of an event; the date too when it is not the day of the first event. */
