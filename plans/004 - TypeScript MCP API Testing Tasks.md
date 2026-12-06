@@ -76,7 +76,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A14. Values the agent sends.** Sensitive request fields recorded as `[REDACTED]`. `authProbe`. Echo scrub for the same request. `{ secret }` and `{ credential }` values (§6.5).
   Done when: integration tests check the event, the evidence and the echo.
 
-- [ ] **A15. Server-side checks.** `api_assert` and `expect` checks: `exists`, `not-exists`, `matches`, `jwt-claim`, `equals-credential`, length. Results for sensitive fields carry no value (§6.6).
+- [x] **A15. Server-side checks.** `api_assert` and `expect` checks: `exists`, `not-exists`, `matches`, `jwt-claim`, `equals-credential`, length. Results for sensitive fields carry no value (§6.6).
   Done when: integration tests pass for each check on a sensitive and a normal field.
 
 - [ ] **A16. Captures and sealed variables.** `api_capture`, sealed variables, `auth: { var }`, refusal to type a sealed variable in a browser step. `browser_capture` of a token value becomes sealed (§6.7, §6.8).

@@ -16,7 +16,7 @@ export const FIXTURE_CLIENT = { id: "fixture-client", secret: "cs-FIXTURE-SECRET
 
 /**
  * A small REST API for API testing: `/echo` returns the request, `/status/<code>`, `/redirect?to=&code=`,
- * `/slow?ms=`, `/big?bytes=&length=0|1`, `/token`, `/me`, and `/orders` with create, read and delete. With `tls`, it
+ * `/slow?ms=`, `/big?bytes=&length=0|1`, `/token`, `/me`, `/login` (a JWT and a schema-marked field), and `/orders` with create, read and delete. With `tls`, it
  * serves HTTPS with the given key and certificate.
  */
 export async function startApiFixture(opts: { tls?: { key: string; cert: string } } = {}): Promise<ApiFixture> {
@@ -54,6 +54,12 @@ export async function startApiFixture(opts: { tls?: { key: string; cert: string 
               ? FIXTURE_CLIENT.user
               : undefined;
       return who ? json(res, 200, { sub: who, token_echo: bearer ?? null }) : json(res, 401, { error: "unauthorized" });
+    }
+    if (u.pathname === "/login" && req.method === "POST") {
+      const b = body ? JSON.parse(body) : {};
+      if (b.user !== FIXTURE_CLIENT.user || b.password !== FIXTURE_CLIENT.password) return json(res, 401, { error: "invalid_login" });
+      const exp = Math.floor(Date.now() / 1000) + 600;
+      return json(res, 200, { session: fixtureJwt({ sub: FIXTURE_CLIENT.user, scope: "orders read", exp, secret_claim: "sc-HIDDEN-CLAIM-1" }), recovery: "rc-FIXTURE-RECOVERY-1", user: FIXTURE_CLIENT.user, expires: exp });
     }
     if (u.pathname === "/echo") return json(res, 200, { method: req.method, path: u.pathname, query: Object.fromEntries(u.searchParams), headers: req.headers, body });
     const st = /^\/status\/(\d{3})$/.exec(u.pathname);
@@ -101,4 +107,10 @@ export async function startApiFixture(opts: { tls?: { key: string; cert: string 
     seen,
     close: () => new Promise<void>((r) => server.close(() => r())),
   };
+}
+
+/** An unsigned JWT for the fixture: header, claims and an empty signature. */
+export function fixtureJwt(claims: Record<string, unknown>): string {
+  const b = (v: unknown) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  return `${b({ alg: "none", typ: "JWT" })}.${b(claims)}.`;
 }

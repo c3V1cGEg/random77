@@ -60,6 +60,26 @@ paths:
                 client_secret: { type: string }
       responses:
         "200": { description: the request, content: { application/json: { schema: { type: object } } } }
+  /login:
+    post:
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { user: { type: string }, password: { type: string } } }
+      responses:
+        "200":
+          description: a session
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  session: { type: string }
+                  recovery: { type: string, x-sensitive: true }
+                  user: { type: string }
+                  expires: { type: integer }
+        "401": { description: wrong login }
   /me:
     get:
       operationId: getMe

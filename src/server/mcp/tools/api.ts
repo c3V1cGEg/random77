@@ -24,6 +24,7 @@ import type { AuthDefinition } from "../../api/auth/store.js";
 import type { SchemaCheck } from "../../api/spec/validate.js";
 import { redact, truncate } from "../../security/policy.js";
 import { defineTool, execute, ToolError, type ToolDeps } from "./runtime.js";
+import { ResponseMemory } from "../../api/responses.js";
 import { optionalRunArg, runArg, sessionArg } from "./common.js";
 
 const specArg = z.string().min(1).max(320).refine(isSpecId, "expected a spec ID from api_spec_discover or api_specs (e.g. orders@test.app.example)").describe("spec ID");
@@ -33,6 +34,17 @@ const specArg = z.string().min(1).max(320).refine(isSpecId, "expected a spec ID 
  * store, and the compact views. Reading views needs no run; with a run, the views use the revision
  * that the run uses.
  */
+/** One memory per app: the tools are registered per MCP session, the responses belong to the runs. */
+const memories = new WeakMap<object, ResponseMemory>();
+function responseMemory(deps: ToolDeps): ResponseMemory {
+  let m = memories.get(deps.app);
+  if (!m) {
+    memories.set(deps.app, (m = new ResponseMemory()));
+    deps.app.runs.onEnded(m.endRun);
+  }
+  return m;
+}
+
 export function registerApiTools(server: McpServer, deps: ToolDeps): void {
   const api = () => deps.app.api;
   const cfg = () => deps.app.config;
@@ -241,6 +253,79 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
   );
 
   const methodArg = z.enum(HTTP_METHODS.map((m) => m.toUpperCase()) as [string, ...string[]]);
+  const parseChecks = (list: z.infer<typeof CheckSchema>[] | undefined): Check[] =>
+    (list ?? []).map((ch) => {
+      const pc = parseCheck(ch);
+      if (!pc.ok) throw new ToolError(pc.error, "ERROR", "BAD_CHECK");
+      return pc.check;
+    });
+  /** The values `equals-credential` compares with, from the auths of the origin; never returned. */
+  const checkCredentials = async (checks: Check[], origin: string): Promise<Map<string, string>> => {
+    const out = new Map<string, string>();
+    for (const ch of checks)
+      if (ch.check === "equals-credential" && !out.has(ch.expected)) {
+        try {
+          out.set(ch.expected, (await deps.app.auths.credential(origin, ch.expected)).cred.value);
+        } catch (e) {
+          throw authToolError(e);
+        }
+      }
+    return out;
+  };
+  const recordChecks = (runId: string, tool: string, label: string, checksIn: Check[], results: CheckResult[], op: unknown, caseId: string | undefined) =>
+    results.forEach((r, i) => {
+      const ch = checksIn[i]!;
+      deps.app.runs.recordEvent(runId, {
+        type: "assertion",
+        actor: deps.app.runs.actorFor(runId),
+        tool,
+        ...(typeof op === "string" ? { operationId: op } : {}),
+        ...(caseId ? { caseId } : {}),
+        status: r.passed ? "PASSED" : "FAILED",
+        summary: truncate(`${label}: ${describeCheck(ch)} ${r.passed ? "passed" : "failed"}${r.error ? ` (${r.error})` : ""}`, 500),
+        ...(r.expected !== undefined ? { expected: truncate(typeof r.expected === "string" ? r.expected : JSON.stringify(r.expected), 500) } : {}),
+        ...(r.actual !== undefined ? { actual: truncate(typeof r.actual === "string" ? r.actual : JSON.stringify(r.actual), 500) } : {}),
+        data: { check: r.sensitive && "expected" in ch && ch.check !== "equals-credential" ? { ...ch, expected: "[REDACTED]" } : ch, ...(r.sensitive ? { sensitive: true } : {}) },
+      });
+    });
+
+  defineTool(
+    server,
+    "api_assert",
+    "Check the last response of an operation again (default: the run's last response), on the server. No new request. Sensitive values give only passed or failed.",
+    {
+      run: runArg,
+      operation: z.string().min(1).max(500).optional().describe("operationId or 'METHOD /path'"),
+      expect: z.array(CheckSchema).min(1).max(20),
+    },
+    async (a): Promise<ToolResult> => {
+      const mem = responseMemory(deps);
+      deps.app.runs.store.get(a.run);
+      const kept = mem.get(a.run, a.operation);
+      if (!kept) throw new ToolError(a.operation ? `no response of ${a.operation} in this run` : "no response in this run", "ERROR", "NO_RESPONSE", `Responses kept: ${mem.keys(a.run).slice(-10).join(", ") || "none"}. Send the request first.`);
+      const checksIn = parseChecks(a.expect);
+      const creds = await checkCredentials(checksIn, kept.origin);
+      const caseId = deps.app.runs.store.get(a.run).currentCaseId;
+      return execute(deps, {
+        tool: "api_assert",
+        kind: "observation",
+        runId: a.run,
+        channel: { kind: "api", clientId: "default" },
+        timeoutMs: 10_000,
+        intent: { ...newIntent("api_assert"), args: { ...(a.operation ? { operation: a.operation } : {}), expect: a.expect } },
+        run: async () => {
+          const echo = localScrubber(kept.scrub);
+          const checks = checksIn.map((ch) => runCheck(ch, { status: kept.status, headers: kept.headers, body: kept.body, ...(kept.text !== undefined ? { text: kept.text } : {}), schema: kept.schema, ms: kept.ms, sensitiveFields: cfg().api.sensitiveFields, sensitivePaths: kept.sensitivePaths, credentials: creds }));
+          for (const r of checks) for (const k of ["expected", "actual"] as const) if (typeof r[k] === "string") r[k] = echo(r[k] as string);
+          return checks;
+        },
+        ok: (checks) => ({ ...(checks.some((x) => !x.passed) ? { status: "FAILED" as const } : {}), response: kept.label, http: kept.status, checks }),
+        summary: (checks, st) => (checks ? `${kept.label}: ${checks.filter((x) => x.passed).length}/${checks.length} checks` : `${kept.label} checks ${st}`),
+        after: (checks, result) => recordChecks(a.run, "api_assert", kept.label, checksIn, checks, result.op, caseId),
+      });
+    },
+  );
+
   const scalar = z.union([z.string().max(4000), z.number(), z.boolean()]);
   const valueArg = z.union([
     scalar,
@@ -398,12 +483,8 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       sensitive.push(...sensitiveStrings(bodyValue, reqMarks, c.api.sensitiveFields));
       for (const [k, v] of new URL(url).searchParams) if (isSensitiveField(k, c.api.sensitiveFields)) sensitive.push(v);
 
-      const checksIn: Check[] = [];
-      for (const ch of a.expect ?? []) {
-        const pc = parseCheck(ch);
-        if (!pc.ok) throw new ToolError(pc.error, "ERROR", "BAD_CHECK");
-        checksIn.push(pc.check);
-      }
+      const checksIn = parseChecks(a.expect);
+      const checkCreds = await checkCredentials(checksIn, origin);
       const kind = isMutationMethod(method) ? "mutation" : "observation";
       // For replay: the request as given, {var}, {secret} and {credential} markers kept, literal
       // values in sensitive fields and credential headers redacted.
@@ -495,13 +576,16 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
             }
           }
           const schema: SchemaCheck = spec && op ? api().validatorOf(spec).checkResponse(op.path, op.method, res.status, ct, json, res.body.length === 0 && !res.truncated) : "no-schema";
-          const checks: CheckResult[] = checksIn.map((ch) => runCheck(ch, { status: res.status, headers: res.headers, body: json, text, schema, ms: res.ms, sensitiveFields: c.api.sensitiveFields }));
           const validator = spec && op ? api().validatorOf(spec) : undefined;
+          const resNode = validator && op ? validator.responseSchema(op.path, op.method, res.status, ct) : undefined;
+          const sensitivePaths = validator && resNode !== undefined && json !== undefined ? schemaSensitivePaths(validator.document, resNode, json) : new Set<string>();
+          const checks: CheckResult[] = checksIn.map((ch) => runCheck(ch, { status: res.status, headers: res.headers, body: json, text, schema, ms: res.ms, sensitiveFields: c.api.sensitiveFields, sensitivePaths, credentials: checkCreds }));
+          responseMemory(deps).keep(a.run, { key: op?.operationId ?? `${method} ${template}`, label: `${method} ${template}`, origin, ...(op?.operationId ? { operationId: op.operationId } : {}), status: res.status, headers: res.headers, body: json, ...(json === undefined && !res.truncated ? { text: text.slice(0, 1_000_000) } : {}), schema, ms: res.ms, sensitivePaths, scrub: sensitive });
           const tokenUrls = deps.app.auths.tokenUrls();
           const filter: FilterOptions = {
             sensitiveFields: c.api.sensitiveFields,
             returnHeaders: c.api.returnHeaders,
-            ...(validator && op ? { schema: { document: validator.document, node: validator.responseSchema(op.path, op.method, res.status, ct) } } : {}),
+            ...(validator && op ? { schema: { document: validator.document, node: resNode } } : {}),
             tokenEndpoint: isTokenEndpoint(url, tokenUrls) || isTokenEndpoint(res.url, tokenUrls),
             scrub: sensitive,
           };
@@ -554,24 +638,8 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
           });
           return [rel];
         },
-        after: (v, result) => {
-          // One assertion event per expect, after the request event, so the timeline reads in order.
-          v.checks.forEach((r, i) => {
-            const ch = checksIn[i]!;
-            deps.app.runs.recordEvent(a.run, {
-              type: "assertion",
-              actor: deps.app.runs.actorFor(a.run),
-              tool: "api_request",
-              ...(typeof result.op === "string" ? { operationId: result.op } : {}),
-              ...(caseOf() ? { caseId: caseOf() } : {}),
-              status: r.passed ? "PASSED" : "FAILED",
-              summary: truncate(`${method} ${template}: ${describeCheck(ch)} ${r.passed ? "passed" : "failed"}${r.error ? ` (${r.error})` : ""}`, 500),
-              ...(r.expected !== undefined ? { expected: truncate(typeof r.expected === "string" ? r.expected : JSON.stringify(r.expected), 500) } : {}),
-              ...(r.actual !== undefined ? { actual: truncate(typeof r.actual === "string" ? r.actual : JSON.stringify(r.actual), 500) } : {}),
-              data: { check: r.sensitive && "expected" in ch ? { ...ch, expected: "[REDACTED]" } : ch, ...(r.sensitive ? { sensitive: true } : {}) },
-            });
-          });
-        },
+        // One assertion event per expect, after the request event, so the timeline reads in order.
+        after: (v, result) => recordChecks(a.run, "api_request", `${method} ${template}`, checksIn, v.checks, result.op, caseOf()),
         data: (v) => ({
           http: {
             ...(spec ? { specId: spec.meta.id, specRevision: spec.revision.revision } : {}),
