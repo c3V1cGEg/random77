@@ -67,8 +67,8 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A11. Vault.** `src/server/api/auth/vault.ts`: values in memory only, state, expiry, allowed claims, registration of each value with its base64 and URL-encoded forms, `forget` (§6.1, §6.6, 3).
   Done when: unit tests check registration, expiry and that `forget` removes the value.
 
-- [ ] **A12. Environment-based auths.** `api-key`, `basic`, `bearer-env`, `client-credentials` with refresh before expiry; `apply` rules; link to `securitySchemes` in `api_operation` (§6.2, §6.3).
-  Done when: integration tests with a fake token endpoint pass, and the token endpoint body is never returned.
+- [ ] **A12. Auth store and the `env` way.** `src/server/api/auth/store.ts`: definitions in `<dataDir>/api-auths.json`, by API origin, with no values; refusal of a field that `redact()` changes. The `env` way: API key, basic, bearer and client credentials from a `secretEnv` name, refresh before expiry. `apply` rules and the link to `securitySchemes` in `api_operation` (§6.2, §6.3).
+  Done when: unit tests cover the store and the refusals, and integration tests make requests with each `env` kind against the fixture API.
 
 - [ ] **A13. Egress filter.** `src/server/api/filter.ts`: header allow-list, body fields by schema mark and name, token endpoint rule, value scrub, non-JSON bodies (§6.6).
   Done when: unit tests cover each rule.
@@ -82,37 +82,40 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A16. Captures and sealed variables.** `api_capture`, sealed variables, `auth: { var }`, refusal to type a sealed variable in a browser step. `browser_capture` of a token value becomes sealed (§6.7, §6.8).
   Done when: integration tests cover a login endpoint, a sealed token and its use in the next request.
 
-- [ ] **A17. `manual` auth and the paste route.** UI API route (JSON, Origin check) and the auth panel with **Paste token** and **Forget** (§6.3, §8.3).
-  Done when: HTTP security tests and UI tests pass. The panel never renders a value.
+- [ ] **A17. `paste` way and the auth routes.** UI API routes for definitions, paste, test and forget (JSON, Origin check). The value of a paste is sent once and never returned (§6.3, §8.3).
+  Done when: integration tests cover each route, and no answer contains the pasted value.
 
 - [ ] **A18. Canary end-to-end test.** `tests/integration/api-security-e2e.test.ts` with the hostile fixture API (§15). It checks tool results, the run folder, the report, the server log and `LEAK_BLOCKED == 0`.
   Done when: the test passes and fails if one filter rule is removed (check this once by hand, then restore).
 
-- [ ] **A19. Security documentation.** The API table in `docs/security.md`. The API section in `docs/authentication.md`. A new `docs/api-testing.md` and `docs/api-decisions.md` with D-A1 to D-A9 as decided.
+- [ ] **A19. Security documentation.** The API table in `docs/security.md`. The API section in `docs/authentication.md`. A new `docs/api-testing.md` and `docs/api-decisions.md` with D-A1 to D-A11 as decided.
   Done when: the documents match the code and the tests they name exist.
 
-## Phase 3 — Human sign-in (§6.4)
+## Phase 3 — Human sign-in and the API console (§6.3, §6.4, §8.3)
 
-- [ ] **A20. Internal auth sessions.** Sessions with the `auth-` prefix. Agent browser tools refuse them (`BLOCKED`, `POLICY`). They do not count against `browser.maxSessions` for agents (one per auth).
+- [ ] **A20. API window.** One internal visible session per run with the `auth-` prefix and a persistent profile per API origin. Agent browser tools refuse it (`BLOCKED`, `POLICY`), also its console tab. It does not count against `browser.maxSessions` for agents (§6.4).
   Done when: integration tests check the refusal for each browser tool.
 
-- [ ] **A21. `oauth-pkce`, loopback mode.** Discovery, PKCE, `state` and `nonce`, the `/auth/callback` route, code exchange, refresh, silent sign-in (§6.4).
-  Done when: an integration test with a fake identity provider (in the test process) and a headless window completes the flow. A wrong or used `state` is refused.
+- [ ] **A20a. API console.** `/runs/<id>/api`: run state and controls, the Authenticate panel with **Add auth** and the five ways, the live request list with request and response details and timing. Credentials masked by the rules of §8.3. The run page gets the same Authenticate panel.
+  Done when: UI tests cover the controls, the panel and the request details. The canary values never appear in the console data. A browser check at 390 px and at 1440 px shows no overflow.
 
-- [ ] **A22. `oauth-pkce`, intercept mode.** `page.route()` on the registered redirect URI and the static answer page.
-  Done when: the same test passes in intercept mode, and the application server gets no request on its callback.
+- [ ] **A21. `spec-oauth` way.** OAuth data from `securitySchemes` or an issuer, PKCE, `state` and `nonce`, intercept mode with `page.route()` and the static answer page, loopback mode with `/auth/callback`, the `Origin` header on the token request, code exchange, refresh, silent sign-in (§6.3, §6.4).
+  Done when: integration tests with a fake identity provider (in the test process) and a headless window complete the flow in both modes. The application server gets no request on its callback. A wrong or used `state` is refused.
+
+- [ ] **A22. `app-sign-in` and `swagger` ways.** Header capture from the application's requests to the API origin, kept current while the tab is open. Cookie requests through `BrowserContext.request`. Token capture from Swagger UI's token response or first request. Learned OAuth fields from the authorization and token requests (§6.3).
+  Done when: integration tests pass with the demo app extended by a token API and a cookie API, and with a fixture Swagger UI. A fixture Swagger UI with a broken OAuth setup gives learned fields that make `spec-oauth` work.
+
+- [ ] **A23. Check request.** The default check operation (an authenticated `GET` without required parameters), the human's choice, the subject from claims or allowed response fields, `failed` on `401` and `403` (§6.3).
+  Done when: integration tests cover success, `401` and an API without such an operation.
 
 - [ ] **A23a. Spec behind a sign-in.** `api_spec_discover` with `session` or `auth`. The background page opens in the session's context, which the agent cannot reach. The raw link is downloaded with the session's cookies or the auth (§4.1, 3).
   Done when: an integration test finds a spec behind a cookie sign-in, and no cookie value is in the result.
 
-- [ ] **A23. `browser-traffic` and `browser-cookies`.** Header capture from the first page request to the configured origin. Requests through `BrowserContext.request` for cookies (§6.3).
-  Done when: integration tests pass with the demo app extended by a token API and a cookie API.
-
-- [ ] **A23b. Human requests as interventions.** Watch the visible sessions' requests to the hosts of the loaded specs. Record them as `intervention` events with redacted bodies. A human mutation requires a reconcile. A request outside a pause gets a timeline warning (§5.6).
+- [ ] **A23b. Human requests as interventions.** Watch the requests of the API window and of the visible sessions to the hosts of the loaded specs. Record them as `intervention` events with masked values, and show them as "human" in the console. A human mutation requires a reconcile. A request outside a pause gets a timeline warning (§5.6).
   Done when: an integration test sends a request from a fixture Swagger page during a pause, and the agent's next mutation is `BLOCKED` (`RECONCILE_REQUIRED`).
 
-- [ ] **A24. Run waiting for a sign-in.** `api_auth_request`, `api_auth_status`, `AUTH_REQUIRED`, the `auth.*` events, `apiAuths` in `run.json`, the banner and **Sign in** in the auth panel (§8).
-  Done when: integration and UI tests cover request, success, timeout and expiry.
+- [ ] **A24. Run waiting for a sign-in.** `api_auth_request` (also for a new auth name), `api_auth_status`, `AUTH_REQUIRED`, the `auth.*` events, `apiAuths` in `run.json`, the banner in the run page and the console (§6.4, §8).
+  Done when: integration and UI tests cover request, new auth, success, timeout and expiry.
 
 - [ ] **A25. Password fields in snapshots.** Check that `browser_snapshot` never shows the value of a password field. Mask it if it does (§6.8).
   Done when: a test with a filled password field passes.
@@ -133,7 +136,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## Phase 5 — Replay and UI completion (§12, §8.3)
 
-- [ ] **A30. Scenario steps.** `api_request`, `api_assert`, `api_capture` steps, `roles[].authId`, `environment.apis`, validator rules for literal credentials (§12).
+- [ ] **A30. Scenario steps.** `api_request`, `api_assert`, `api_capture` steps, `roles[].auth`, `environment.apis`, validator rules for literal credentials (§12).
   Done when: validator unit tests pass, and old revisions stay valid.
 
 - [ ] **A31. Recorder and preflight.** Steps from `data.intent`. Redacted values become gaps. The preflight checks base URLs, auths and the spec revision. A human auth becomes a checkpoint.

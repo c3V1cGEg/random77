@@ -79,13 +79,15 @@ New modules under `src/server/api/`:
 | `spec/validate.ts` | Validates request and response bodies against the schemas. Uses `ajv` (§18 D-A1). |
 | `client.ts` | Sends one request through Playwright's `APIRequestContext`. Follows redirects manually and checks each one against the policy. Applies timeouts and size limits. |
 | `auth/vault.ts` | In-memory credential store. Holds the values, expiry and non-secret claims. Registers each value for scrubbing. |
-| `auth/flows/*.ts` | The ways to get a credential (§6.3). |
+| `auth/flows/*.ts` | The ways to get a credential: `app-sign-in`, `spec-oauth`, `swagger`, `paste`, `env` (§6.3). |
+| `auth/store.ts` | Auth definitions in `<dataDir>/api-auths.json`, without values (§6.2). |
+| `console/` | The API console page and its live request list (§8.3). |
 | `filter.ts` | The egress filter: headers, body fields and echoed values (§6.6). |
 | `record.ts` | Writes the redacted exchange as an event and as an evidence file. |
 | `coverage.ts` | Which operations and status codes a run used, compared with the spec. |
 | `src/server/mcp/tools/api.ts` | The `api_*` tools. |
 
-Why `APIRequestContext` and not `fetch`: it is already a dependency. It handles TLS options, proxies, `maxRedirects: 0` and multipart bodies. `BrowserContext.request` shares the cookie jar of a signed-in browser session. The server can call a cookie-authenticated API as that session, and the cookies never leave the server (§6.3, `browser-cookies`). A limit: it reads the whole response body. The client sets the `Accept` header and a timeout, and it stops at `maxResponseBytes` with `Content-Length` when the server sends it (§18 D-A4).
+Why `APIRequestContext` and not `fetch`: it is already a dependency. It handles TLS options, proxies, `maxRedirects: 0` and multipart bodies. `BrowserContext.request` shares the cookie jar of a signed-in browser session. The server can call a cookie-authenticated API as that session, and the cookies never leave the server (§6.3, `app-sign-in`). A limit: it reads the whole response body. The client sets the `Accept` header and a timeout, and it stops at `maxResponseBytes` with `Content-Length` when the server sends it (§18 D-A4).
 
 # 4. OpenAPI specs
 
@@ -98,7 +100,7 @@ Specs are not configured. There are many APIs and they change often. A server re
    - If the URL returns a spec document (an `openapi` or `swagger` field), it is the raw link.
    - If it is a Swagger UI page, the server opens it in a background page. It waits until Swagger UI shows the definition, and then it reads the raw link from the page (the link under the title, and the entries of the definition selector). It downloads each raw link. The page is closed. The agent cannot reach the background page.
    - There is no guessing of paths and no reading of Swagger UI scripts. A page without a raw link is an error: "no OpenAPI link found on this page; give the raw link".
-3. **Swagger behind a sign-in.** If the Swagger page or the raw link needs authentication, the agent passes `session` (a signed-in browser session) or `auth` (a configured auth, §6). With a session, the background page opens in that session's browser context, and the raw link is downloaded with `BrowserContext.request`, which uses the session's cookies. With an auth, the vault applies the credential. No credential is copied or returned. Without `session` or `auth`, the background page uses a temporary headless context with no stored data.
+3. **Swagger behind a sign-in.** If the Swagger page or the raw link needs authentication, the agent passes `session` (a signed-in browser session) or `auth` (an auth, §6). With a session, the background page opens in that session's browser context, and the raw link is downloaded with `BrowserContext.request`, which uses the session's cookies. With an auth, the vault applies the credential. No credential is copied or returned. Without `session` or `auth`, the background page uses a temporary headless context with no stored data.
 4. **Several groups.** A Swagger UI with several definitions gives several raw links, and so several specs. The result lists them by name. The agent chooses the ones the task needs.
 5. Each spec goes into the local spec store (§4.2). Its ID is the group name, or the `info.title` in lower case with hyphens, plus the host. Example: `orders@test.app.example`.
 
@@ -154,7 +156,7 @@ The method decides the kind, not the spec. A `GET` that changes data is a defect
 
 - Each request URL and each redirect target must match `policy.allowedDomains`. Redirects are followed manually, up to `api.maxRedirects` (default 3).
 - On a `productionDomains` host, a mutation is refused unless `allowProductionMutations` is set. `DELETE`, and an `operationId` or a path that matches `destructiveNamePatterns`, are refused on production in all cases.
-- A request header the agent gives cannot be `Authorization`, `Cookie`, `Proxy-Authorization`, or a header that a configured auth applies. The server applies credentials. The agent can send its own value in such a header only with `authProbe: true` (§6.5).
+- A request header the agent gives cannot be `Authorization`, `Cookie`, `Proxy-Authorization`, or a header that an auth applies. The server applies credentials. The agent can send its own value in such a header only with `authProbe: true` (§6.5).
 - TLS errors are failures. `api.tls.caFile` adds a trusted CA for test environments. `api.tls.insecureHosts` turns off certificate checks for named hosts only (§18 D-A5).
 - `api.maxRequestsPerMinute` (default 120) per run. This keeps an agent loop from becoming a load test.
 
@@ -209,81 +211,86 @@ The replay engine calls the same tool code, so a replay with API steps obeys the
 ## 6.1 Principles
 
 - **S1.** No credential value goes from the server to the agent. This covers tool results, errors, hints, events, reports, evidence files, the UI API answers that the agent can read (`test_run_read`), knowledge evidence and scenario files.
-- **S2.** The agent refers to credentials by configured name only. It never gets a handle that contains or encodes a value.
+- **S2.** The agent refers to credentials by auth name only. It never gets a handle that contains or encodes a value.
 - **S3.** Credential values exist only in server memory. They are not written to disk unless the human turns on persistence for one auth (§18 D-A3).
 - **S4.** The agent can send values of its own in credential fields (validation tests). The server records them redacted and does not return them in the result of that request.
 - **S5.** A human gets credentials that need a person (sign-in, MFA, consent) in a visible Chrome window, or by pasting them in the local UI. The agent never sees that window's content.
 - **S6.** Several independent layers enforce the boundary: structured filtering at the source, then the registered-value scrub of every tool result. A test proves the boundary end to end with canary values (§15).
 
-## 6.2 Configured auths
+## 6.2 Auths are created at run time
 
-An **auth** is a named way to make requests as an identity. It is configured by the human. The agent cannot create one.
+An **auth** is a named way to make requests as an identity, for example `approver`. Auths are not configured. The human creates them while the server runs, in the **Authenticate** panel of the API console (§6.4, §8.3) or of the run page. A change needs no restart. The agent cannot create or change an auth. It can only ask the human for one (`api_auth_request`, §7).
+
+The server saves each auth definition in `<dataDir>/api-auths.json`, so the next run can use it with one click. A definition has only data that is not secret:
 
 ```json
-"api": {
-  "auth": [
-    { "id": "approver", "role": "approver", "type": "oauth-pkce",
-      "issuer": "https://idp.test.example", "clientId": "orders-test-ui", "scopes": ["openid", "orders"],
-      "redirect": { "mode": "intercept", "uri": "https://test.app.example/callback" },
-      "profileId": "approver-auth" },
-    { "id": "requester", "role": "requester", "type": "browser-traffic", "profileId": "requester",
-      "capture": { "origin": "https://test.app.example", "header": "authorization" } },
-    { "id": "web", "type": "browser-cookies", "profileId": "requester" },
-    { "id": "service", "type": "client-credentials", "tokenUrl": "https://idp.test.example/token",
-      "clientId": "orders-svc", "clientSecretEnv": "ORDERS_SVC_SECRET", "scopes": ["orders.admin"] },
-    { "id": "key", "type": "api-key", "in": "header", "name": "X-API-Key", "env": "ORDERS_API_KEY" },
-    { "id": "basic", "type": "basic", "userEnv": "ORDERS_USER", "passwordEnv": "ORDERS_PASSWORD" },
-    { "id": "pasted", "type": "manual", "apply": { "header": "Authorization", "format": "Bearer {token}" } }
-  ]
-}
+{ "name": "approver", "role": "approver", "origin": "https://test.app.example",
+  "way": "spec-oauth", "schemes": ["oauth2"],
+  "oauth": { "authorizationUrl": "https://idp.test.example/authorize", "tokenUrl": "https://idp.test.example/token",
+             "clientId": "orders-test-ui", "scopes": ["openid", "orders"],
+             "redirectUri": "https://test.app.example/callback" },
+  "apply": { "header": "Authorization", "format": "Bearer {token}" },
+  "check": { "specId": "orders@test.app.example", "operationId": "getCurrentUser" } }
 ```
 
-- A secret comes from an environment variable that the auth names. The config file holds only the variable name. The server refuses to start when a config field holds a value that looks like a credential (`redact()` changes it).
-- `apply` says how the credential goes into a request: a header with a format, a query parameter or a cookie. The default comes from the type.
-- An auth can be linked to the OpenAPI `securitySchemes` it satisfies (`schemes: ["oauth2", "bearerAuth"]`). Then `api_operation` shows which configured auths an operation can use.
+- `origin` is the API origin. An auth is used only for requests to that origin. Several specs on the same origin share their auths.
+- `apply` says how the credential goes into a request: a header with a format, a query parameter or a cookie. The default comes from the way and from the spec's `securitySchemes`.
+- `schemes` links the auth to the `securitySchemes` it satisfies. Then `api_operation` shows which auths an operation can use.
+- A token, a refresh token, a password, a cookie, an API key or a client secret is never saved. The server refuses to save a definition with a field that `redact()` changes.
+- The human can edit, copy and delete definitions in the panel.
 
-## 6.3 Types
+## 6.3 Ways to get a credential
 
-| Type | Who gets the credential | Human needed |
+Swagger UI can have a wrong sign-in setup, so sign-in does not depend on it. The human chooses one of these ways. The panel shows them in this order:
+
+| Way | How the server gets the credential | Human needed |
 |---|---|---|
-| `api-key`, `basic`, `bearer-env` | The server reads environment variables. | No |
-| `client-credentials` | The server calls the token endpoint with the client secret from the environment. It refreshes before expiry. | No |
-| `oauth-pkce` | Authorization code with PKCE. The human signs in in a visible Chrome window (§6.4). The server exchanges the code. | Yes, unless the identity provider session in the profile is still valid. |
-| `browser-traffic` | The human or the agent signs in to the web application in a browser session. The server takes the `Authorization` header (or a named header) from the first request the page sends to the configured origin. | Yes, for the sign-in. |
-| `browser-cookies` | The API uses the cookie session of a signed-in browser session. The server sends the request with `BrowserContext.request`. No value is copied. | Yes, for the sign-in. |
-| `manual` | The human pastes a token in the run page. The field is a password field. The value goes to the server over the UI API and is never shown again. | Yes |
+| `app-sign-in` | The human signs in to the real web application that uses the API, in a visible window. The server watches the requests that the application sends to the API origin. It takes the `Authorization` header (or a named header) from the first one, and after that from each new one. Thus a token that the application refreshes stays current while the window is open. If the API uses cookies and no auth header is seen, the server sends the requests with `BrowserContext.request` of that window's context, with its cookies. No cookie value is copied. | Yes, for the sign-in |
+| `spec-oauth` | The server takes the OAuth data from the spec's `securitySchemes`: the `authorizationCode` flow URLs, or the `openIdConnectUrl`. These are usually correct even when the Swagger UI setup is wrong. The human can correct them or give an issuer for OpenID discovery. The server runs authorization code with PKCE in a visible window (§6.4). | Yes, unless the identity provider session in the profile is still valid |
+| `swagger` | The server opens Swagger UI in the visible window. The human clicks **Authorize** and signs in. The server takes the token from the token endpoint response in that window, or from the `Authorization` header of the first request that Swagger UI sends to the API origin. For an API key or basic auth in Swagger UI, the human enters it there and sends one request with **Try it out**. | Yes |
+| `paste` | The human gets a token in another way (a CLI, Postman, the developer tools) and pastes it in a password field in the panel. The value goes to the server once and is never shown again. | Yes |
+| `env` | An API key, basic auth, a bearer token or client credentials. The human chooses the name of an environment variable from the `secretEnv` list (§14). The server reads the value from its own environment. For client credentials, the token URL comes from the spec's `clientCredentials` flow, or the human enters it. The server refreshes before expiry. | No |
 
-Refresh tokens stay in the vault. The server refreshes silently when it can. Otherwise the auth becomes `expired`, and the next request that needs it is `BLOCKED` with reason `AUTH_REQUIRED`.
+**Fields learned from a working sign-in.** For `spec-oauth`, the human must give a client ID and a redirect URI that the identity provider already accepts. The server can find them. When a sign-in works in a window that the server watches (the application's sign-in with `app-sign-in`, or Swagger's with `swagger`), the server reads the request to the authorization endpoint: `client_id`, `scope`, `redirect_uri`, `audience` and the endpoint URL. It reads the token endpoint URL from the token request. It offers these values in the `spec-oauth` form of the panel. The human confirms them. Then a later sign-in needs one click. These values are not secret, but the server still does not return them to the agent.
 
-## 6.4 Human sign-in in the Playwright window
+**Testing the credential.** After each sign-in, the server sends one `GET` to the auth's check operation. By default, this is a `GET` operation that needs authentication and has no required parameters, for example `/me`. The human can choose another one. The panel shows the result, for example `200 · approver01`. A `401` or `403` makes the auth `failed`, and the panel says so at once. The subject comes from the token claims (§6.4, 6) or from the allowed fields of the check response.
 
-This is how the human gets a token that needs a person, for example OAuth with MFA:
+**Expiry.** The server refreshes silently when it can (a refresh token, client credentials, `app-sign-in` traffic, cookies). Otherwise the auth becomes `expired`, and the next request that needs it is `BLOCKED` with reason `AUTH_REQUIRED`. The human clicks **Authenticate** on the auth again, and the same way runs with the saved fields.
 
-1. The agent calls `api_auth_request { run, auth: "approver", reason }`, or the human presses **Sign in** on the auth in the run page.
-2. The server records an `auth.requested` event and sets the run to wait for a human, as for a checkpoint. The UI shows a banner: "API sign-in needed: approver".
-3. The server opens a visible Chrome window with the auth's own profile (`profileId`), at the authorization URL. The server makes the URL with `state`, `nonce` and a PKCE challenge. It reads the endpoints from `<issuer>/.well-known/openid-configuration` or from the configuration.
+**Restart.** Credential values are in memory only (S3). After a restart, each auth is `missing` until the human authenticates again. The saved definitions stay.
+
+## 6.4 Human sign-in in the API window
+
+Each run with API steps has one **API window**: a visible Chrome window of an internal session (§6.4, rules). Its first tab is the API console (§8.3). Each sign-in opens in a new tab of this window, so the human sees the run, the requests and the sign-in in one place.
+
+This is the flow:
+
+1. The agent calls `api_auth_request { run, auth: "approver", role, reason }`. Or the human presses **Authenticate** in the console or the run page. If the auth does not exist, the panel opens a new auth form with the name and role filled in, and the human chooses the way.
+2. The server records an `auth.requested` event and sets the run to wait for a human, as for a checkpoint. The console and the run page show a banner: "API sign-in needed: approver (approver role)".
+3. The server opens the sign-in tab for the chosen way: the application (`app-sign-in`), the authorization URL (`spec-oauth`), Swagger UI (`swagger`), or nothing (`paste`, `env`). For `spec-oauth`, the server makes the authorization URL with `state`, `nonce` and a PKCE challenge.
 4. The human signs in, with SSO and MFA, and gives consent.
-5. The identity provider redirects to the redirect URI:
-   - `mode: "loopback"`: the URI is `http://127.0.0.1:<port>/auth/callback`. The MCP server receives it. Use this when the client at the identity provider allows a loopback redirect.
-   - `mode: "intercept"`: the URI is the application's registered URI. The server intercepts it in that window with `page.route()`. The request never goes to the application. The server answers with a static page: "Signed in. You can close this window."
-6. The server checks `state`, exchanges the code with the PKCE verifier and stores the tokens in the vault. It records `auth.acquired` with non-secret data only: the auth ID, the expiry, the scopes, and the subject and roles claims from an allow-list (`sub`, `preferred_username`, `email`, `roles`, `groups`, `scope`). The agent uses them to verify the identity before role-sensitive steps, as it verifies the visible account in the UI.
-7. The server closes the window and resumes the run. The agent gets the result of `api_auth_request` or `test_run_wait_for_resume`: `{ "auth": "approver", "state": "valid", "expiresIn": 3540, "subject": "approver01" }`.
+5. For `spec-oauth`, the identity provider redirects to the redirect URI:
+   - **Intercept (default).** The URI is a redirect URI that the identity provider already accepts, usually the application's own. The server intercepts it in that tab with `page.route()`. The request never goes to the application. The server answers with a static page: "Signed in. You can close this tab."
+   - **Loopback.** The URI is `http://127.0.0.1:<port>/auth/callback`, and the MCP server receives it. Use this when the client at the identity provider allows a loopback redirect.
+   - The server checks `state` and exchanges the code with the PKCE verifier. Some identity providers accept the code of a single-page application client only from its own origin (for example Microsoft Entra ID). The server then sends the token request with the `Origin` of the redirect URI.
+6. The server stores the credential in the vault and sends the check request (§6.3). It records `auth.acquired` with non-secret data only: the auth name, the way, the expiry, the scopes, the check result, and the subject and roles claims from an allow-list (`sub`, `preferred_username`, `email`, `roles`, `groups`, `scope`). The agent uses them to verify the identity before role-sensitive steps, as it verifies the visible account in the UI.
+7. The server closes the sign-in tab (not for `app-sign-in`, whose tab stays open for refresh) and resumes the run. The agent gets the result of `api_auth_request` or `test_run_wait_for_resume`: `{ "auth": "approver", "state": "valid", "expiresIn": 3540, "subject": "approver01", "check": 200 }`.
 
-Rules for the auth window:
+Rules for the API window:
 
-- It is an internal session. Its ID has a reserved prefix (`auth-`). The agent's browser tools refuse it (`BLOCKED`, `POLICY`). Thus no snapshot, URL or console text of the sign-in page reaches the agent.
-- Its URL may leave `allowedDomains` (the identity provider). Navigation is free for the human there, as in the browser sign-in of plan 001.
-- The profile keeps the identity provider cookies. A later request often completes without the human. If the callback comes within `api.silentSignInMs` (default 5 s), no human is asked.
+- It is an internal session. Its ID has a reserved prefix (`auth-`). The agent's browser tools refuse it (`BLOCKED`, `POLICY`). Thus no snapshot, URL or console text of the console or a sign-in page reaches the agent, and the agent cannot press the run controls in the console.
+- It has its own persistent profile per API origin. The profile keeps the identity provider cookies, so a later sign-in often completes without the human. If the credential comes within `api.silentSignInMs` (default 5 s), no human is asked.
+- Its URLs may leave `allowedDomains` (the identity provider). Navigation is free for the human there, as in the browser sign-in of plan 001.
 - `state` is single-use and expires after `api.signInTimeoutMs` (default 10 min). A callback with an unknown or used `state` is refused and logged without its query.
-
-For `browser-traffic` and `browser-cookies`, the flow is the browser sign-in of `docs/authentication.md`. The agent pauses for the human with a checkpoint. When the human resumes, the server checks the auth state, and the run continues.
+- `app-sign-in` can also use a visible browser session of the run that the agent uses for UI tests. Then the agent can see that page, as now, but it never gets the header value that the server takes.
+- Requests that the human sends in this window (for example **Try it out** in Swagger UI) are recorded as interventions (§5.6).
 
 ## 6.5 Values the agent sends
 
 The agent can put its own values into credential fields. Examples: a wrong password on a login endpoint, an expired or malformed token, an empty API key. These rules apply:
 
 - In a body, a field is sensitive if the request schema marks it `format: password` or `writeOnly`, or if its name matches the sensitive field names (`password`, `secret`, `token`, `apiKey`, `client_secret` and the configured `api.sensitiveFields`). The event and the evidence store `[REDACTED]` and mark the intent `redacted`, as `protectValue()` does for browser fields.
-- A header the server normally sets (`Authorization`, `Cookie`, a configured key header) can be given only with `authProbe: true`. The request is then sent without the configured auth. The value is recorded as `[REDACTED]`.
+- A header the server normally sets (`Authorization`, `Cookie`, the key header of an auth) can be given only with `authProbe: true`. The request is then sent without the auth. The value is recorded as `[REDACTED]`.
 - The value of a sensitive field, and its base64 and URL-encoded forms, are scrubbed from the response of that same request. Thus an endpoint that echoes the input does not return it. These values are not registered for the whole process: a short test value such as `1234` must not damage other text.
 - The agent can send a real secret without knowing it: `{ "secret": "ORDERS_PASSWORD" }`, as in replay (`replay.secretEnv`, now `secretEnv` for both). Or it can send the value of an auth: `{ "credential": "approver" }` in a header for a probe, for example the token in a wrong header. The server puts the value in. The agent never sees it.
 
@@ -295,7 +302,7 @@ Each response goes through the filter before anything is stored or returned:
 2. **Body fields.** In a JSON body, a field is replaced with `"[REDACTED]"` when:
    - the response schema marks it `format: password`, `writeOnly` or `x-sensitive: true`;
    - its name matches the sensitive names, including `access_token`, `refresh_token`, `id_token`, `session`, `cookie` and `code`;
-   - the response is from a token endpoint of a configured auth (the whole body becomes `{ "credentials": "[REDACTED]" }`).
+   - the response is from the token endpoint of an auth (the whole body becomes `{ "credentials": "[REDACTED]" }`).
 3. **Values.** Every string goes through `redact()` and `scrubSecrets()`. The vault registers each credential value, its base64 form and its URL-encoded form. For basic auth, it registers `user:password` in base64 too.
 4. **Non-JSON bodies.** Text bodies are redacted and shortened. Binary bodies give only their type and size.
 5. **The final check.** `toCallResult()` runs `scrubSecrets()` on the serialized result of every MCP tool, browser tools included. It is the last point before the agent. A value found there is a defect of the filter. The server replaces it, logs a `LEAK_BLOCKED` warning without the value and counts it. A test expects 0.
@@ -330,7 +337,8 @@ This allows a test of a login endpoint, followed by requests with the token it r
 | Token in a URL (`Location`, links, a redirect with `#access_token=`) | `safeUrlForLog()` drops the query and the fragment. The redirect follower does not return intermediate URLs. |
 | Token in an error text (client errors, an API error that quotes the request) | `cleanError()` redacts. Registered values are scrubbed. |
 | A page that shows a token (a developer console, an API explorer) | The final check in `toCallResult()` scrubs registered values from snapshots too. Gap in the current code (§2). |
-| The sign-in window | The internal session is closed to agent tools (§6.4). |
+| The API window (console and sign-in tabs) | The internal session is closed to agent tools (§6.4). |
+| The API console data in the UI API | The console shows the same redacted evidence as the timeline. Credentials are masked (§8.3). |
 | A password field the human typed into | Test that `browser_snapshot` does not show password field values. Mask them if it does. |
 | `browser_capture` of a token on a page | A captured value that `redact()` changes or that is a registered value becomes sealed (§6.7). |
 | Events, reports, evidence, `test_run_read`, the UI API | Redacted at write time. A test searches every file in the run folder for the canary values. |
@@ -354,10 +362,10 @@ All new tools are in the optional toolset `api`. The core list does not change. 
 | `api_spec_load` | lifecycle | Loads a spec file that the user names, from the working folder. |
 | `api_specs` | lifecycle | The specs in the store: ID, latest version, source URL, the revision this run uses. |
 | `api_operations` | observation (no run needed) | A page of operation rows with filters (§4.3). |
-| `api_operation` | observation (no run needed) | One operation in compact form, with the configured auths that satisfy its security. |
+| `api_operation` | observation (no run needed) | One operation in compact form, with the auths that satisfy its security. |
 | `api_schema` | observation (no run needed) | One named schema. |
 | `api_auth_status` | observation | The run's auths: state (`missing`, `acquiring`, `valid`, `expired`, `failed`), expiry, allowed claims. No values. |
-| `api_auth_request` | lifecycle | Asks the human to sign in for one auth (§6.4). Returns when the auth is valid or the wait time ends. |
+| `api_auth_request` | lifecycle | Asks the human to authenticate one auth (§6.4). For an unknown name, it asks the human to create the auth, with the given role. Returns when the auth is valid or the wait time ends. |
 | `api_request` | by method | Sends one request (§5). Optional `expect` checks are recorded as assertions. |
 | `api_assert` | observation | Checks the last response of an operation again, or a new check on it (§6.6). No new request. |
 | `api_capture` | observation | Saves a value from a response into a run variable; sealed if sensitive (§6.7). |
@@ -367,10 +375,10 @@ All new tools are in the optional toolset `api`. The core list does not change. 
 ```ts
 {
   run: RunId,
-  auth?: AuthId | "none" | { var: string, apply: "bearer" | "header" | "query" },
+  auth?: AuthName | "none" | { var: string, apply: "bearer" | "header" | "query" },
   spec?: SpecId, operationId?: string,          // or:
   method?: HttpMethod, path?: string,           // a template, e.g. /orders/{id}
-  server?: string,                              // a configured server name, default the first
+  server?: string,                              // a server URL from the spec, default the first allowed one
   pathParams?: Record<string, ValueOrLiteral>,
   query?: Record<string, ValueOrLiteral | ValueOrLiteral[]>,
   headers?: Record<string, ValueOrLiteral>,     // no credential headers without authProbe
@@ -392,7 +400,7 @@ The replay toolset gets `api_request`, `api_assert` and `api_capture` for the in
 
 ## 8.1 Run record
 
-- `run.json` gets `apiAuths: [{ authId, role, type, state, subject?, acquiredAt?, expiresAt? }]`, like `sessions`. No values.
+- `run.json` gets `apiAuths: [{ name, role, way, origin, state, subject?, check?, acquiredAt?, expiresAt? }]`, like `sessions`. No values.
 - `run.json` gets `specs: [{ id, version, sha256, sourceUrl }]` for each spec the run used.
 - `BlockReason` gets `AUTH_REQUIRED`. `blockedHint()`: "Call api_auth_request for this auth, or record a checkpoint for the human. Do not retry with another auth."
 
@@ -402,16 +410,21 @@ The replay toolset gets `api_request`, `api_assert` and `api_capture` for the in
 - `data.http`: `{ specId, operationId, method, pathTemplate, path (safe), status, ms, auth, requestBytes, responseBytes, schema, undocumented }`.
 - `data.intent`: the redacted request structure for replay, with input kinds, as for browser actions.
 - New event types: `auth.requested`, `auth.acquired`, `auth.expired`, `auth.failed`, `auth.forgotten`.
-- Evidence: `api/<seq>-<operationId|method>.json`, with the redacted request and response. It is served as `text/plain`, as other `.json` artifacts are.
+- Evidence: `api/<seq>-<operationId|method>.json`, with the request and the response as the console shows them (§8.3): all headers and bodies, credentials masked. The tool result to the agent stays shorter (allow-listed headers, §6.6). It is served as `text/plain`, as other `.json` artifacts are.
 
 ## 8.3 UI
 
 - **Timeline.** An API event shows method, path template, status (colored by class), time and auth: `POST /orders → 201 · 84 ms · approver`. A click opens the evidence: the request and the response, redacted, with a JSON view. Case groups, folding and following work as now.
-- **Auth panel** in the run page, near the sessions. One row per auth: name, role, type, state, expiry, subject. Buttons: **Sign in** (opens the window, §6.4), **Paste token** (`manual` only: a password field, sent once, cleared), **Forget** (deletes the value from the vault). The panel never shows a value, also not to the human. A human who needs a token reads it from the identity provider.
-- **Banner** when a run waits for an API sign-in, as for a paused run.
+- **API console.** A page of the local server (`/runs/<id>/api`), opened as the first tab of the API window (§6.4) when the run first uses the `api` toolset. It is also reachable from the run page. It has:
+  - **Run state and controls:** **Pause**, **Resume**, **Step**, **Stop**, the same component as the run page (§5.6).
+  - **Authenticate panel:** one row per auth for the run's API origins: name, role, way, state, expiry, subject, check result (`200 · approver01`). Buttons: **Authenticate** (runs the way, §6.4), **Test** (sends the check request again), **Edit**, **Forget** (deletes the value from the vault, keeps the definition). **Add auth** opens the form with the five ways (§6.3) and the learned OAuth fields. **Paste token** is a password field that is sent once and cleared.
+  - **Live request list:** every API request of the run in order, from the agent, from the human (marked "human") and from auth checks. A row shows the time, method, URL, status (colored by class), duration, size, auth and case. A click opens the full request and response: the URL with its query, all headers, the body as formatted JSON or text, the redirect chain with each status, and the timing (start, duration). It updates live over the existing event stream.
+  - **What is masked:** the console shows every value that is not a credential. A credential is shown masked with its source, for example `Authorization: Bearer •••• (approver, valid until 10:42)` or `Set-Cookie: session=••••`. Masked are: credential headers, header names with `token`, `key`, `secret`, `auth`, `session`, `cookie` or `csrf`, sensitive body fields (§6.6, 2), and registered values everywhere. The reason: the agent can read the local UI API, so a value shown there in clear can reach the LLM. The human sees a token only in the sign-in tab or in Swagger UI, which agent tools cannot reach.
+- **Auth panel** in the run page, near the sessions: the same Authenticate panel as in the console.
+- **Banner** in the run page and in the console when a run waits for an API sign-in, as for a paused run.
 - **Run header.** The facts line names the specs in use (`orders 1.4.2`).
 - **New page `API`** (`/api-specs`): the specs in the store, with source URL, revisions (version, date, "changed without a version change" marks), operation count and load problems. **Refresh** reads a spec again. **Add** takes a Swagger or spec URL, the same as `api_spec_discover`. There is nothing to configure. Coverage per spec in the latest runs is a later step (§16, phase 5).
-- The UI routes for paste and sign-in accept JSON only and check the Origin, like the other mutations (`docs/security.md`). The loopback callback route `/auth/callback` accepts `GET` with a valid `state` only.
+- The UI routes for auth definitions, paste and sign-in accept JSON only and check the Origin, like the other mutations (`docs/security.md`). The loopback callback route `/auth/callback` accepts `GET` with a valid `state` only.
 
 # 9. Strategies for API testing
 
@@ -423,7 +436,7 @@ The strategies stay the same. The skill tells how each one works on an API. The 
 | Negative | Missing required fields, wrong types, values outside an enum, malformed JSON, a wrong `Content-Type`, unknown fields, a wrong method. Expect the documented 4xx and the error format. |
 | Boundary | `minLength`/`maxLength`, `minimum`/`maximum`, `exclusive*`, `maxItems`, `pattern`, date limits, page sizes. The server computes the edge values from the schema (§16, phase 4). |
 | Combinatorial | Optional parameters and filters in pairs. Content negotiation. |
-| Permissions | A matrix of auth × operation × resource, from the spec's `security` and the approved rules. No auth, a wrong token (`authProbe`), another role, another user's resource (object-level authorization). Only for the configured test identities. |
+| Permissions | A matrix of auth × operation × resource, from the spec's `security` and the approved rules. No auth, a wrong token (`authProbe`), another role, another user's resource (object-level authorization). Only for the auths of test identities. |
 | Multi-user | Two or more auths in one case. For example, the requester creates and the approver approves, and each sees what it may see. |
 | Regression | Operations that the change touches. The spec diff between two revisions (a later step) names changed operations. |
 | Risk-based | Mutating and destructive operations, auth-relevant operations, operations with money or state changes first. |
@@ -473,7 +486,7 @@ step("api_assert", { check, path?, expected? }),
 step("api_capture", { name, path, type, sealed? }),
 ```
 
-- `roles` get an optional `authId` beside `profileId`. A role can have a browser profile, an auth or both.
+- `roles` get an optional `auth` (an auth name) beside `profileId`. A role can have a browser profile, an auth or both.
 - `environment.apis`: the base URLs per spec. The preflight checks them against `allowedDomains`, checks that the auths exist, and warns when the current spec revision differs from the recorded one.
 - An auth that needs a human becomes a checkpoint before the first step that uses it: "Sign in for API auth approver". The replay calls `api_auth_request` and waits as at a checkpoint.
 - The recorder builds API steps from `data.intent`. A redacted value becomes a `{ "secret" }` parameter gap, as for password fields today.
@@ -492,7 +505,6 @@ step("api_capture", { name, path, type, sealed? }),
 {
   "api": {
     "specRetention": 20,
-    "auth": [ … ],
     "maxRedirects": 3,
     "maxResponseBytes": 5242880,
     "maxRequestsPerMinute": 120,
@@ -508,7 +520,7 @@ step("api_capture", { name, path, type, sealed? }),
 }
 ```
 
-`replay.secretEnv` stays accepted as an alias of `secretEnv`.
+`replay.secretEnv` stays accepted as an alias of `secretEnv`. `secretEnv` is the only auth-related configuration: environment variables are fixed when the server starts, and the list keeps the server from reading other variables. Specs (§4.1) and auths (§6.2) are not configured.
 
 # 15. Security tests
 
@@ -517,7 +529,8 @@ step("api_capture", { name, path, type, sealed? }),
 **Canary test.** The fixture puts unique canary values in every position: `Set-Cookie`, a custom token header, the `Location` query and fragment, a token endpoint body, nested JSON fields with and without sensitive names, an echo endpoint, an error text, a 3xx chain, a page that shows the token, and console output during sign-in. The test runs a full run through the real MCP transport, with all API tools and the relevant browser tools. Then it checks:
 
 - no tool result text contains a canary, in any form (plain, base64, URL-encoded);
-- no file in the run folder, the report or the server log contains a canary;
+- no file in the run folder, the report, `api-auths.json` or the server log contains a canary;
+- no answer of the UI API that the API console uses contains a canary, and the console shows each credential masked;
 - `LEAK_BLOCKED` stayed at 0, so the structured filters caught all canaries before the final check;
 - the assertions on the sensitive fields gave the correct pass/fail results.
 
@@ -525,7 +538,8 @@ Other tests:
 
 - Policy: a request or a redirect to a domain that is not allowed is `BLOCKED`. Production mutations and destructive operations are refused.
 - Gate: a mutation before plan approval, while paused, and during reconcile is `BLOCKED`. A `GET` is an observation.
-- Auth window: the agent's browser tools refuse an `auth-` session. A callback with a wrong or used `state` is refused.
+- API window: the agent's browser tools refuse an `auth-` session, also the console tab. A callback with a wrong or used `state` is refused.
+- Auth store: a definition with a field that `redact()` changes is refused. The `env` way accepts only names from `secretEnv`.
 - Agent values: a password the agent sends is `[REDACTED]` in the event, the evidence and the replay draft, and it is scrubbed from the echo.
 - Config: a credential value in the config file stops the server with a clear error.
 - Spec: a remote `$ref` to a host that is not allowed is refused. A cyclic `$ref` does not loop. A description with instructions is returned as text.
@@ -533,8 +547,8 @@ Other tests:
 # 16. Implementation phases
 
 1. **Foundation.** Run control for API steps (§5.6). Spec discovery from Swagger, the loader with the 2.0 conversion, the spec store with revisions, the index and compact views. The HTTP client with the policy. `execute()` with an API channel. `api_spec_discover`, `api_spec_load`, `api_specs`, `api_operations`, `api_operation`, `api_schema`, `api_request` without auth. Events, evidence, timeline rows. The final scrub in `toCallResult()`.
-2. **Credential boundary.** Vault, egress filter, `api-key`, `basic`, `bearer-env`, `client-credentials`, `manual`. Sensitive agent values. `api_assert` and `api_capture` with sealed variables. The canary test. The security documentation.
-3. **Human sign-in.** `oauth-pkce` with the loopback and intercept modes, `browser-traffic`, `browser-cookies`. `api_auth_request`, `api_auth_status`, `AUTH_REQUIRED`, the auth panel, the banner and the internal session lock.
+2. **Credential boundary.** Vault, auth store, egress filter, the `env` and `paste` ways. Sensitive agent values. `api_assert` and `api_capture` with sealed variables. The canary test. The security documentation.
+3. **Human sign-in and the API console.** The API window and its lock. The console with controls, the Authenticate panel and the live request list. The `app-sign-in`, `spec-oauth` (intercept and loopback) and `swagger` ways, learned OAuth fields and the check request. `api_auth_request`, `api_auth_status`, `AUTH_REQUIRED` and the banner.
 4. **Strategies, reporting and knowledge.** Skill references and version 1.4.0. Steps to reproduce with `curl`, the coverage section, contract deviations. `api-standard` rules. Server-computed boundary values from schemas for the agent to choose from (no automatic execution).
 5. **Replay and UI completion.** API scenario steps, recorder, preflight, auth checkpoints. The `API` page and coverage per spec. Spec diff for regression.
 
@@ -542,12 +556,14 @@ Each phase ends with a working server, passing tests and updated documentation.
 
 # 17. Acceptance criteria
 
-- With a configured spec, the agent finds an operation, reads it in compact form and sends a valid request in a run. Each step is one tool call. Each step appears in the timeline in order with the browser steps.
+- With a spec from Swagger, the agent finds an operation, reads it in compact form and sends a valid request in a run. Each step is one tool call. Each step appears in the timeline in order with the browser steps.
 - A `POST` before plan approval, while paused or during reconcile is `BLOCKED` without a request. A `GET` is allowed where an observation is allowed.
 - Pause, stop, step mode, instructions and reconcile work for API steps exactly as for browser steps (§5.6). A pause lets a sent request finish and then blocks the next one. Step mode allows one request per permit. The human can pause and stop from the API console tab.
 - A request that was in flight at a server restart is `UNCERTAIN` after the restart. A human request during a pause is recorded as an intervention and requires a reconcile before the next agent mutation.
 - A request or a redirect outside `allowedDomains` is `BLOCKED`. A production mutation is refused.
-- The human signs in for an OAuth auth in a visible Chrome window. The agent then makes requests with that auth. No tool result, event, report, evidence file or log contains the token, the refresh token, the authorization code, the password or a cookie value. The canary test proves this.
+- Without any auth configuration, the human creates an auth in the API console with each of the five ways, and the check request shows the subject. When the Swagger UI sign-in is broken, `app-sign-in` and `spec-oauth` still work. A second run uses the saved definition with one click.
+- The human sees every request of the run in the console, with URL, headers, bodies, status and duration. Credentials are masked there.
+- The human signs in for an OAuth auth in the API window. The agent then makes requests with that auth. No tool result, event, report, evidence file or log contains the token, the refresh token, the authorization code, the password or a cookie value. The canary test proves this.
 - The agent tests a login endpoint with a wrong password and with the real password from `secretEnv`. It checks that the response has a JWT with the right claims, and uses that token in the next request. It never sees the token or the real password.
 - A token that expires is refreshed without a human when possible. Otherwise the run waits for the human, and the agent gets `AUTH_REQUIRED`.
 - The report shows API steps to reproduce with credential placeholders, expected and actual values, and API coverage.
@@ -566,7 +582,7 @@ Each phase ends with a working server, passing tests and updated documentation.
 | D-A5 | Self-signed TLS in test environments | `tls.caFile` first. `tls.insecureHosts` only for named hosts, with a warning in the run header. |
 | D-A6 | Swagger 2.0 | Supported, because Swagger UI often serves 2.0. The server converts it to 3.0 when it loads it: own code for the common parts (`host`, `basePath`, `schemes`, `definitions`, `parameters` with `in: body` and `formData`, `securityDefinitions`), or the `swagger2openapi` library. Decide after a test with real 2.0 specs. |
 | D-A10 | Spec source | Not configured. Specs are loaded at run time from the raw OpenAPI link that Swagger UI shows (§4.1) and kept in a local store with revisions by `info.version` and a hash guard (§4.2). |
-| D-A11 | Auths and base URLs | Auths are still configured (§6.2), because they name secret environment variables and identity providers. The base URL comes from the spec. Whether auths also move to the UI is open. |
+| D-A11 | Auths | Not configured. The human creates them at run time in the API console with one of five ways, and the server saves the definitions without values (§6.2, §6.3). Only `secretEnv` stays in the configuration. |
 | D-A7 | Server-side generation of boundary and negative inputs | The server suggests values from the schema. The agent chooses and sends each one in its own call. No server loop sends requests. |
 | D-A8 | Mixed browser and API cases in one scenario | Yes. Roles can have a profile and an auth. |
 | D-A9 | Name of the shared secret list | `secretEnv` at the top level, with `replay.secretEnv` as an alias. |
