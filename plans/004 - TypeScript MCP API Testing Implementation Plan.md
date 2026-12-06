@@ -154,7 +154,8 @@ The method decides the kind, not the spec. A `GET` that changes data is a defect
 
 ## 5.3 Policy
 
-- Each request URL and each redirect target must match `policy.allowedDomains`. Redirects are followed manually, up to `api.maxRedirects` (default 3).
+- The same rule as for browser testing: a URL that is not approved in advance is forbidden. Each request URL and each redirect target must match `policy.allowedDomains`. This applies to the Swagger page, the raw spec link, a remote `$ref`, the spec's servers and every API request. There is no approval at run time, by the human or by the agent. A new host needs a change of `policy.allowedDomains`. Redirects are followed manually, up to `api.maxRedirects` (default 3).
+- **Token requests.** The server itself sends requests to an identity provider: OpenID discovery, the code exchange, refresh and client credentials. The target URL must match `policy.allowedDomains` or `api.tokenUrls`, a list of URL prefixes (for example `https://idp.test.example/oauth2/`). `api.tokenUrls` allows only these server-side token requests, not API requests. A token URL from the spec, from a learned sign-in or from the human that matches neither list is refused, and the panel says which list to change. The sign-in pages in the API window are not server requests: the human navigates there freely, as in the browser sign-in of plan 001.
 - On a `productionDomains` host, a mutation is refused unless `allowProductionMutations` is set. `DELETE`, and an `operationId` or a path that matches `destructiveNamePatterns`, are refused on production in all cases.
 - A request header the agent gives cannot be `Authorization`, `Cookie`, `Proxy-Authorization`, or a header that an auth applies. The server applies credentials. The agent can send its own value in such a header only with `authProbe: true` (§6.5).
 - TLS errors are failures. `api.tls.caFile` adds a trusted CA for test environments. `api.tls.insecureHosts` turns off certificate checks for named hosts only (§18 D-A5).
@@ -212,7 +213,7 @@ The replay engine calls the same tool code, so a replay with API steps obeys the
 
 - **S1.** No credential value goes from the server to the agent. This covers tool results, errors, hints, events, reports, evidence files, the UI API answers that the agent can read (`test_run_read`), knowledge evidence and scenario files.
 - **S2.** The agent refers to credentials by auth name only. It never gets a handle that contains or encodes a value.
-- **S3.** Credential values exist only in server memory. They are not written to disk unless the human turns on persistence for one auth (§18 D-A3).
+- **S3.** Credential values exist only in server memory. They are never written to disk. A server restart needs a new authentication (§18 D-A3).
 - **S4.** The agent can send values of its own in credential fields (validation tests). The server records them redacted and does not return them in the result of that request.
 - **S5.** A human gets credentials that need a person (sign-in, MFA, consent) in a visible Chrome window, or by pasting them in the local UI. The agent never sees that window's content.
 - **S6.** Several independent layers enforce the boundary: structured filtering at the source, then the registered-value scrub of every tool result. A test proves the boundary end to end with canary values (§15).
@@ -506,6 +507,7 @@ step("api_capture", { name, path, type, sealed? }),
   "api": {
     "specRetention": 20,
     "maxRedirects": 3,
+    "tokenUrls": ["https://idp.test.example/oauth2/"],
     "maxResponseBytes": 5242880,
     "maxRequestsPerMinute": 120,
     "returnHeaders": [],
@@ -520,7 +522,7 @@ step("api_capture", { name, path, type, sealed? }),
 }
 ```
 
-`replay.secretEnv` stays accepted as an alias of `secretEnv`. `secretEnv` is the only auth-related configuration: environment variables are fixed when the server starts, and the list keeps the server from reading other variables. Specs (§4.1) and auths (§6.2) are not configured.
+`replay.secretEnv` stays accepted as an alias of `secretEnv`. Specs (§4.1) and auths (§6.2) are not configured. The configuration keeps what must be approved in advance: `policy.allowedDomains` (as for browser testing), `api.tokenUrls` for token requests, and `secretEnv`, because environment variables are fixed when the server starts.
 
 # 15. Security tests
 
@@ -536,7 +538,7 @@ step("api_capture", { name, path, type, sealed? }),
 
 Other tests:
 
-- Policy: a request or a redirect to a domain that is not allowed is `BLOCKED`. Production mutations and destructive operations are refused.
+- Policy: a request or a redirect to a domain that is not allowed is `BLOCKED`, also for the Swagger page, the raw link and a remote `$ref`. A token request outside `policy.allowedDomains` and `api.tokenUrls` is refused. Production mutations and destructive operations are refused.
 - Gate: a mutation before plan approval, while paused, and during reconcile is `BLOCKED`. A `GET` is an observation.
 - API window: the agent's browser tools refuse an `auth-` session, also the console tab. A callback with a wrong or used `state` is refused.
 - Auth store: a definition with a field that `redact()` changes is refused. The `env` way accepts only names from `secretEnv`.
@@ -577,12 +579,12 @@ Each phase ends with a working server, passing tests and updated documentation.
 |---|---|---|
 | D-A1 | Schema validation library | `ajv` with `ajv-formats` (JSON Schema 2020-12 for OpenAPI 3.1; a small conversion for 3.0 `nullable`). Record in D7. No OpenAPI parser library: the `yaml` library and an own `$ref` resolver are enough, and they keep the supply chain small. |
 | D-A2 | Scenario schema version | Keep version 1 and add the API operations. An older server refuses an unknown `op` with `UNKNOWN_OP`, which is safe. |
-| D-A3 | Keep tokens across a server restart | No, by default. Option per auth later: encrypted with an OS key store (keytar or DPAPI/Keychain). A restart needs a new sign-in, which is often silent with the profile's identity provider cookies. |
+| D-A3 | Keep tokens across a server restart | **Decided:** no. After a restart, the human authenticates again. This is often silent with the profile's identity provider cookies. Encrypted storage with an OS key store can come later if needed. |
 | D-A4 | Response size limit with `APIRequestContext` | Check `Content-Length` before the body is read. Use `fetch` with a stream reader only if a test shows memory problems. |
-| D-A5 | Self-signed TLS in test environments | `tls.caFile` first. `tls.insecureHosts` only for named hosts, with a warning in the run header. |
-| D-A6 | Swagger 2.0 | Supported, because Swagger UI often serves 2.0. The server converts it to 3.0 when it loads it: own code for the common parts (`host`, `basePath`, `schemes`, `definitions`, `parameters` with `in: body` and `formData`, `securityDefinitions`), or the `swagger2openapi` library. Decide after a test with real 2.0 specs. |
-| D-A10 | Spec source | Not configured. Specs are loaded at run time from the raw OpenAPI link that Swagger UI shows (§4.1) and kept in a local store with revisions by `info.version` and a hash guard (§4.2). |
-| D-A11 | Auths | Not configured. The human creates them at run time in the API console with one of five ways, and the server saves the definitions without values (§6.2, §6.3). Only `secretEnv` stays in the configuration. |
+| D-A5 | Self-signed TLS in test environments | **Decided:** `tls.caFile` first. `tls.insecureHosts` only for named hosts, with a warning in the run header. |
+| D-A6 | Swagger 2.0 | Supported, because Swagger UI often serves 2.0. The server converts it to 3.0 when it loads it: own code for the common parts (`host`, `basePath`, `schemes`, `definitions`, `parameters` with `in: body` and `formData`, `securityDefinitions`), or the `swagger2openapi` library. **Decided:** choose after a test with real 2.0 specs. |
+| D-A10 | Spec source | **Decided:** not configured. Specs are loaded at run time from the raw OpenAPI link that Swagger UI shows (§4.1) and kept in a local store with revisions by `info.version` and a hash guard (§4.2). |
+| D-A11 | Auths | **Decided:** not configured. The human creates them at run time in the API console with one of five ways, and the server saves the definitions without values (§6.2, §6.3). URLs follow the browser rule: only `policy.allowedDomains`, and `api.tokenUrls` for token requests (§5.3). |
 | D-A7 | Server-side generation of boundary and negative inputs | The server suggests values from the schema. The agent chooses and sends each one in its own call. No server loop sends requests. |
-| D-A8 | Mixed browser and API cases in one scenario | Yes. Roles can have a profile and an auth. |
-| D-A9 | Name of the shared secret list | `secretEnv` at the top level, with `replay.secretEnv` as an alias. |
+| D-A8 | Mixed browser and API cases in one scenario | **Decided:** yes. Roles can have a profile and an auth. |
+| D-A9 | Name of the shared secret list | Proposal, not final: `secretEnv` at the top level, with `replay.secretEnv` as an alias. |
