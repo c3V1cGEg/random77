@@ -70,7 +70,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A12. Auth store and the `env` way.** `src/server/api/auth/store.ts`: definitions in `<dataDir>/api-auths.json`, by API origin, with no values; refusal of a field that `redact()` changes. The `env` way: API key, basic, bearer and client credentials from a `secretEnv` name, refresh before expiry. `apply` rules and the link to `securitySchemes` in `api_operation` (§6.2, §6.3).
   Done when: unit tests cover the store and the refusals (a credential-like field, a variable not in `secretEnv`), and integration tests make requests with each `env` kind against the fixture API. A token URL outside `policy.allowedDomains` and `api.tokenUrls` is refused.
 
-- [ ] **A13. Egress filter.** `src/server/api/filter.ts`: header allow-list, body fields by schema mark and name, token endpoint rule, value scrub, non-JSON bodies (§6.6).
+- [x] **A13. Egress filter.** `src/server/api/filter.ts`: header allow-list, body fields by schema mark and name, token endpoint rule, value scrub, non-JSON bodies (§6.6).
   Done when: unit tests cover each rule.
 
 - [ ] **A14. Values the agent sends.** Sensitive request fields recorded as `[REDACTED]`. `authProbe`. Echo scrub for the same request. `{ secret }` and `{ credential }` values (§6.5).

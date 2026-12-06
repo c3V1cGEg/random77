@@ -15,6 +15,7 @@ import { CheckSchema, describeCheck, parseCheck, runCheck, type Check, type Chec
 import { filterHeaders, isJsonContentType, isTextContentType, redactBody, selectBody, summarizeBody } from "../../api/response.js";
 import { baseUrlFor } from "../../api/service.js";
 import { evidenceBody, maskHeaders, maskUrl, writeApiEvidence } from "../../api/evidence.js";
+import { filterBody, filterJson, isTokenEndpoint, type FilterOptions } from "../../api/filter.js";
 import { newIntent } from "./intent.js";
 import { AuthError, applyCredential, appliedName, type SchemeInfo } from "../../api/auth/service.js";
 import type { AuthDefinition } from "../../api/auth/store.js";
@@ -415,17 +416,27 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
           }
           const schema: SchemaCheck = spec && op ? api().validatorOf(spec).checkResponse(op.path, op.method, res.status, ct, json, res.body.length === 0 && !res.truncated) : "no-schema";
           const checks: CheckResult[] = checksIn.map((ch) => runCheck(ch, { status: res.status, headers: res.headers, body: json, text, schema, ms: res.ms, sensitiveFields: c.api.sensitiveFields }));
-          return { res, json, text, ct, schema, checks, startedAt, sendUrl, sendHeaders };
+          const validator = spec && op ? api().validatorOf(spec) : undefined;
+          const tokenUrls = deps.app.auths.tokenUrls();
+          const filter: FilterOptions = {
+            sensitiveFields: c.api.sensitiveFields,
+            returnHeaders: c.api.returnHeaders,
+            ...(validator && op ? { schema: { document: validator.document, node: validator.responseSchema(op.path, op.method, res.status, ct) } } : {}),
+            tokenEndpoint: isTokenEndpoint(url, tokenUrls) || isTokenEndpoint(res.url, tokenUrls),
+          };
+          return { res, json, text, ct, schema, checks, startedAt, sendUrl, sendHeaders, filter };
         },
-        ok: ({ res, json, text, ct, schema, checks }) => {
+        ok: ({ res, json, ct, schema, checks, filter }) => {
           const h = filterHeaders(res.headers, c.api.returnHeaders);
           const removed = new Set<string>();
           let shown: unknown;
           if (json !== undefined) {
-            const safe = redactBody(json, c.api.sensitiveFields, removed);
-            shown = a.select?.length ? selectBody(safe, a.select) : summarizeBody(safe);
-          } else if (res.body.length && (isTextContentType(ct) || (!ct && !/[\u0000-\u0008]/.test(text)) || isJsonContentType(ct))) shown = truncate(redact(text), 1000);
-          else if (res.body.length) shown = `[${ct ?? "binary"} ${res.bytes} bytes]`;
+            const safe = filterJson(json, filter, removed);
+            shown = a.select?.length && !filter.tokenEndpoint ? selectBody(safe, a.select) : summarizeBody(safe);
+          } else {
+            const b = filterBody(res.body, ct, filter, removed);
+            if (b.kind !== "empty") shown = b.kind === "binary" ? `[${ct ?? "binary"} ${res.bytes} bytes]` : b.value;
+          }
           const failed = checks.filter((x) => !x.passed);
           return {
             ...(failed.length ? { status: "FAILED" as const } : {}),
@@ -451,8 +462,8 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
           const seq = runs.store.get(a.run).lastSeq + 1;
           const sens = c.api.sensitiveFields;
           const rel = writeApiEvidence(runs.store.runDir(a.run), seq, op?.operationId ?? `${method}-${template}`, {
-            request: { method, url: maskUrl(v.sendUrl, sens), headers: maskHeaders({ ...sentHeaders, ...v.sendHeaders }), ...(body ? { body: evidenceBody("json" in body ? body.json : "text" in body ? body.text : "form" in body ? body.form : body.multipart, "json" in body ? undefined : sentHeaders["content-type"], sens) } : {}), bytes: v.res.requestBytes },
-            response: { status: v.res.status, statusText: v.res.statusText, headers: maskHeaders(v.res.headers), ...(v.res.body.length ? { body: evidenceBody(v.res.body, v.ct, sens) } : {}), bytes: v.res.bytes, ...(v.res.truncated ? { truncated: true } : {}), url: maskUrl(v.res.url, sens) },
+            request: { method, url: maskUrl(v.sendUrl, sens), headers: maskHeaders({ ...sentHeaders, ...v.sendHeaders }), ...(body ? { body: "json" in body ? filterJson(body.json, { sensitiveFields: sens, ...(spec && op ? { schema: { document: api().validatorOf(spec).document, node: api().validatorOf(spec).requestSchema(op.path, op.method, "application/json") } } : {}) }) : evidenceBody("text" in body ? body.text : "form" in body ? body.form : body.multipart, sentHeaders["content-type"], sens) } : {}), bytes: v.res.requestBytes },
+            response: { status: v.res.status, statusText: v.res.statusText, headers: maskHeaders(v.res.headers), ...(v.res.body.length ? { body: responseEvidence(v.res.body, v.ct, v.filter) } : {}), bytes: v.res.bytes, ...(v.res.truncated ? { truncated: true } : {}), url: maskUrl(v.res.url, sens) },
             redirects: v.res.redirects.map((r) => ({ status: r.status, url: maskUrl(r.url, sens) })),
             timing: { start: v.startedAt, ms: v.res.ms },
             ...(spec ? { spec: { id: spec.meta.id, revision: spec.revision.revision, ...(op?.operationId ? { operationId: op.operationId } : {}) } } : {}),
@@ -497,6 +508,12 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       });
     },
   );
+}
+
+/** The response body of the evidence file: the same filter, with a larger text limit. */
+function responseEvidence(body: Buffer, ct: string | undefined, filter: FilterOptions): unknown {
+  const b = filterBody(body, ct, { ...filter, maxText: 256 * 1024 });
+  return b.kind === "empty" ? undefined : b.value;
 }
 
 function originOf(url: string | undefined): string | undefined {

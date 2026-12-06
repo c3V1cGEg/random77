@@ -101,7 +101,7 @@ export class SpecValidator {
   private readonly ajv = new Map<Direction, Ajv2020>();
   private readonly compiled = new Map<string, ValidateFunction | null>();
 
-  constructor(private readonly document: JsonObject) {}
+  constructor(readonly document: JsonObject) {}
 
   private instance(direction: Direction): Ajv2020 {
     let a = this.ajv.get(direction);
@@ -165,6 +165,29 @@ export class SpecValidator {
     const o = this.operation(path, method);
     const rb = o ? this.follow([...o.segments, "requestBody"], o.op.requestBody).node : undefined;
     return isObject(rb) && isObject(rb.content) ? Object.keys(rb.content) : [];
+  }
+
+  /** The documented request body schema for a content type (not dereferenced). */
+  requestSchema(path: string, method: string, contentType: string): Json | undefined {
+    const o = this.operation(path, method);
+    const rb = o ? this.follow([...o.segments, "requestBody"], o.op.requestBody).node : undefined;
+    if (!isObject(rb) || !isObject(rb.content)) return undefined;
+    const media = pickMedia(rb.content, contentType);
+    const e = media ? rb.content[media] : undefined;
+    return isObject(e) ? e.schema : undefined;
+  }
+
+  /** The documented response schema for a status and content type (not dereferenced). */
+  responseSchema(path: string, method: string, status: number, contentType: string | undefined): Json | undefined {
+    const o = this.operation(path, method);
+    const responses = o ? this.follow([...o.segments, "responses"], o.op.responses).node : undefined;
+    if (!isObject(responses)) return undefined;
+    const key = responseKey(responses, status);
+    const res = key ? this.follow([], responses[key]).node : undefined;
+    if (!isObject(res) || !isObject(res.content)) return undefined;
+    const media = pickMedia(res.content, contentType);
+    const e = media ? res.content[media] : undefined;
+    return isObject(e) ? e.schema : undefined;
   }
 
   /** Checks a JSON request body against the documented request body schema. */

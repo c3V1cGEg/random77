@@ -1,7 +1,8 @@
 import { isUrlAllowed, redact, safeUrlForLog, truncate } from "../../security/policy.js";
+import { MIN_SECRET_LENGTH, registerSecretValue } from "../../security/index.js";
 import type { AppConfig } from "../../config/index.js";
 import { AuthStore, type Apply, type AuthDefinition } from "./store.js";
-import { normalizeOrigin, type AuthStatus, type Credential, type Vault } from "./vault.js";
+import { normalizeOrigin, valueForms, type AuthStatus, type Credential, type Vault } from "./vault.js";
 
 /**
  * Auths at run time (plan 004 §6.2, §6.3): definitions from the store, values from the vault, the
@@ -72,6 +73,7 @@ const REFRESH_MARGIN_MS = 60_000;
 export class AuthService {
   readonly store: AuthStore;
   private readonly pending = new Map<string, Promise<void>>();
+  private readonly registered = new Set<string>();
 
   constructor(
     private readonly config: () => AppConfig,
@@ -112,6 +114,11 @@ export class AuthService {
       for (const d of this.store.list(origin)) out.push({ name: d.name, origin, ...(d.role ? { role: d.role } : {}), way: d.way, ...(d.schemes?.length ? { schemes: d.schemes } : {}), ...this.vault.status(origin, d.name) });
     }
     return out;
+  }
+
+  /** The token endpoints of all auths: their responses are credentials as a whole (§6.6, 2). */
+  tokenUrls(): string[] {
+    return this.store.list().flatMap((d) => [d.env?.kind === "clientCredentials" ? d.env.tokenUrl : undefined, typeof d.oauth?.tokenUrl === "string" ? d.oauth.tokenUrl : undefined].filter((x): x is string => !!x));
   }
 
   /** Names of the origin's auths that satisfy one of the security schemes. */
@@ -170,6 +177,11 @@ export class AuthService {
     if (e.kind === "basic") {
       this.vault.put(def.origin, def.name, { kind: "basic", user: e.user, value });
       return;
+    }
+    // The client secret stays scrubbed for the life of the process, like a replay secret.
+    if (!this.registered.has(value) && value.length >= MIN_SECRET_LENGTH) {
+      this.registered.add(value);
+      for (const f of valueForms(value)) registerSecretValue(f);
     }
     // Client credentials: the token request goes only to an allowed token URL.
     if (!tokenUrlAllowed(e.tokenUrl, c)) {

@@ -101,6 +101,17 @@ describe("API auths: the env way", () => {
     expect(JSON.stringify(r)).not.toContain("invalid_client");
   });
 
+  it("a response from an auth's token endpoint is a credential as a whole", async () => {
+    const r = await c.call("api_request", { run, method: "POST", path: `${fx.origin}/token`, bodyType: "form", body: { grant_type: "client_credentials", client_id: FIXTURE_CLIENT.id, client_secret: { var: "nope" } } }).catch((e) => e);
+    expect(r).toMatchObject({ status: "ERROR", code: "UNKNOWN_VARIABLE" });
+    const ok = await c.call("api_request", { run, method: "POST", path: `${fx.origin}/token`, bodyType: "form", body: { grant_type: "client_credentials", client_id: FIXTURE_CLIENT.id, client_secret: "cs-FIXTURE-SECRET-1" } });
+    expect(ok).toMatchObject({ http: 200, body: { credentials: "[REDACTED]" } });
+    const e = app.runs.store.events(run).filter((x) => x.tool === "api_request").pop()!;
+    const file = fs.readFileSync(path.join(app.runs.store.runDir(run), e.evidence![0]!), "utf8");
+    expect(JSON.parse(file).response.body).toEqual({ credentials: "[REDACTED]" });
+    expect(file).not.toMatch(/cc-\d+-z{12}/);
+  });
+
   it("refreshes a client-credentials token before expiry", async () => {
     put({ name: "short", env: { kind: "clientCredentials", clientId: FIXTURE_CLIENT.id, var: "BT_FX_SECRET", tokenUrl: `${fx.origin}/token?expires_in=30` } });
     const n = () => fx.seen.filter((r) => r.path.startsWith("/token")).length;
