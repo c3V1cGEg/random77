@@ -116,9 +116,11 @@ describe("toolsets", () => {
     // Measured: core 15.5 KB (25 tools), all 21.5 KB (40 tools); before toolsets and compact schemas, all 39 tools were 44.9 KB.
     // With the knowledge toolset and rule IDs on cases, assertions and defects: core 15.9 KB, all 23.2 KB (43 tools).
     expect(coreBytes).toBeLessThan(16_500);
-    for (const s of TOOLSET_NAMES) expect(sizes[s], s).toBeLessThan(4_500);
-    // With the api toolset (6 spec tools, 4.1 KB): all 27.3 KB (50 tools). The api toolset is listed only on request.
-    expect(allBytes).toBeLessThan(28_500);
+    // The api group is a tool family of its own (spec views, requests, auth, checks): its own limit.
+    for (const s of TOOLSET_NAMES) expect(sizes[s], s).toBeLessThan(s === "api" ? 9_000 : 4_500);
+    // With the api toolset (6 spec tools, 4.1 KB): all 27.3 KB (50 tools); with api_request, the api group is 4.7 KB and all tools 29.6 KB (51 tools).
+    // The api toolset is listed only on request.
+    expect(allBytes).toBeLessThan(31_000);
     if (process.env.TOKEN_REPORT) console.log(JSON.stringify({ coreBytes, coreTools: core.length, sizes, allBytes }));
   });
 });

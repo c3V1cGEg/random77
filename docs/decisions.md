@@ -31,6 +31,7 @@ The provisional names become final: `test_run_start`, `test_run_list`, `test_run
 ## D7 — Libraries
 - Validation: `zod` (shared with the MCP SDK).
 - HTTP: `express` (already a dependency of the MCP SDK's Streamable HTTP server support).
+- JSON Schema for API testing: `ajv` with `ajv-formats` (both already dependencies of the MCP SDK). Request and response bodies are checked against the spec's schemas with JSON Schema 2020-12; OpenAPI 3.0 `nullable` and boolean exclusive bounds are converted first. There is no OpenAPI parser library: the `yaml` library and an own `$ref` resolver load the specs.
 - Tests: `vitest` (unit, integration, UI with `jsdom` + Testing Library).
 - UI bundler: Vite (build-time only).
 

@@ -1,7 +1,9 @@
 import path from "node:path";
 import type { AppConfig } from "../config/index.js";
 import { isUrlAllowed } from "../security/policy.js";
+import { ApiClient } from "./client.js";
 import { SpecIndex } from "./spec/index.js";
+import { SpecValidator } from "./spec/validate.js";
 import { isObject, type JsonObject, type LoadedSpec } from "./spec/loader.js";
 import { SpecStore, specIdFor, type SaveResult, type StoredSpec } from "./spec/store.js";
 
@@ -56,11 +58,14 @@ export function baseUrlFor(document: JsonObject, sourceUrl: string | undefined, 
 
 export class ApiService {
   readonly store: SpecStore;
+  readonly client: ApiClient;
   private readonly indexes = new Map<string, SpecIndex>();
+  private readonly validators = new Map<string, SpecValidator>();
   /** runId → specId → revision. */
   private readonly runSpecs = new Map<string, Map<string, RunSpecRef>>();
 
   constructor(private readonly config: AppConfig) {
+    this.client = new ApiClient(() => this.config);
     this.store = new SpecStore(path.join(config.dataDir, "api-specs"), config.api.specRetention, (id) => this.revisionsInUse(id));
   }
 
@@ -129,6 +134,22 @@ export class ApiService {
 
   forgetRun(runId: string): void {
     this.runSpecs.delete(runId);
+    this.client.forgetRun(runId);
+  }
+
+  async dispose(): Promise<void> {
+    await this.client.dispose();
+  }
+
+  validatorOf(s: StoredSpec): SpecValidator {
+    const key = `${s.meta.id}\u0000${s.revision.revision}`;
+    let v = this.validators.get(key);
+    if (!v) {
+      if (this.validators.size > 20) this.validators.delete(this.validators.keys().next().value!);
+      v = new SpecValidator(s.document);
+      this.validators.set(key, v);
+    }
+    return v;
   }
 
   /** The revision a run uses (pinned on first use), or the latest without a run. */

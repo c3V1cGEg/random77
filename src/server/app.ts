@@ -314,6 +314,7 @@ export class App {
       this.replays.cancelAll();
       await this.scheduler.shutdown(this.config.timeouts.operationMs);
       await this.sessions.shutdown();
+      await this.api.dispose();
       await this.mcp?.closeAll();
       await this.http?.close();
     })();

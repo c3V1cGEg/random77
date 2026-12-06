@@ -9,9 +9,15 @@ import { confinePath, safeUrlForLog } from "../../security/policy.js";
 import { discoverSpecs, DiscoverError, policyFetch, swaggerReader } from "../../api/spec/discover.js";
 import { loadSpec, SpecError } from "../../api/spec/loader.js";
 import { isSpecId } from "../../api/spec/store.js";
-import { HTTP_METHODS } from "../../api/spec/index.js";
+import { HTTP_METHODS, type OperationInfo } from "../../api/spec/index.js";
+import { ApiClientError, buildUrl, isMutationMethod, type ApiBody } from "../../api/client.js";
+import { CheckSchema, describeCheck, parseCheck, runCheck, type Check, type CheckResult } from "../../api/checks.js";
+import { filterHeaders, isJsonContentType, isTextContentType, redactBody, selectBody, summarizeBody } from "../../api/response.js";
+import { baseUrlFor } from "../../api/service.js";
+import type { SchemaCheck } from "../../api/spec/validate.js";
+import { redact, truncate } from "../../security/policy.js";
 import { defineTool, execute, ToolError, type ToolDeps } from "./runtime.js";
-import { optionalRunArg, sessionArg } from "./common.js";
+import { optionalRunArg, runArg, sessionArg } from "./common.js";
 
 const specArg = z.string().min(1).max(320).refine(isSpecId, "expected a spec ID from api_spec_discover or api_specs (e.g. orders@test.app.example)").describe("spec ID");
 
@@ -191,6 +197,181 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       const view = idx.schema(a.name, { ...(a.full ? { full: true } : {}), ...(a.depth !== undefined ? { depth: a.depth } : {}) });
       if (view === undefined) throw new ToolError(`unknown schema ${a.name} in ${a.spec}`, "ERROR", "UNKNOWN_SCHEMA", `Known schemas: ${idx.schemaNames().slice(0, 30).join(", ")}`);
       return { status: "OK", spec: s.meta.id, revision: s.revision.revision, name: a.name, schema: view };
+    },
+  );
+  const methodArg = z.enum(HTTP_METHODS.map((m) => m.toUpperCase()) as [string, ...string[]]);
+  const scalar = z.union([z.string().max(4000), z.number(), z.boolean()]);
+  const valueArg = z.union([scalar, z.object({ var: z.string().min(1).max(64) }).strict()]);
+
+  defineTool(
+    server,
+    "api_request",
+    "Send one HTTP request (a spec operation, or method and path). GET/HEAD/OPTIONS observe, others mutate. An HTTP error status is a response, not a tool error: check it with expect. Values may be {var}.",
+    {
+      run: runArg,
+      spec: specArg.optional(),
+      operation: z.string().min(1).max(500).optional().describe("operationId or 'METHOD /path'"),
+      method: methodArg.optional(),
+      path: z.string().min(1).max(2000).optional().describe("template (/orders/{id}) or URL"),
+      server: z.string().url().max(2000).optional().describe("base URL; default from the spec"),
+      pathParams: z.record(z.string().max(100), valueArg).optional(),
+      query: z.record(z.string().max(100), z.union([valueArg, z.array(valueArg).max(50)])).optional(),
+      headers: z.record(z.string().regex(/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/), valueArg).optional(),
+      body: z.unknown().optional(),
+      bodyType: z.enum(["json", "form", "multipart", "text"]).optional(),
+      select: z.array(z.string().max(300)).max(20).optional().describe("body parts to return"),
+      expect: z.array(CheckSchema).max(20).optional(),
+    },
+    async (a): Promise<ToolResult> => {
+      const c = cfg();
+      const vars = () => deps.app.runs.variables(a.run);
+      let spec: ReturnType<typeof specOrThrow> | undefined;
+      let op: OperationInfo | undefined;
+      if (a.spec) {
+        spec = specOrThrow(a.spec, a.run);
+        const idx = api().indexOf(spec);
+        if (a.operation) {
+          op = idx.get(a.operation);
+          if (!op) throw new ToolError(`unknown operation ${a.operation} in ${a.spec}`, "ERROR", "UNKNOWN_OPERATION", "Find it with api_operations.");
+        } else if (a.method && a.path && !/^https?:/i.test(a.path)) op = idx.byMethodPath(a.method, a.path);
+      } else if (a.operation) throw new ToolError("operation needs spec", "ERROR", "BAD_REQUEST");
+      const method = (op?.method ?? a.method ?? "").toUpperCase();
+      const template = op?.path ?? a.path;
+      if (!method || !template) throw new ToolError("give spec and operation, or method and path", "ERROR", "BAD_REQUEST");
+      if (a.method && op && a.method.toUpperCase() !== method) throw new ToolError(`operation ${op.id} is ${method}, not ${a.method}`, "ERROR", "BAD_REQUEST");
+
+      const resolve = (v: unknown): unknown => {
+        if (Array.isArray(v)) return v.map(resolve);
+        if (v && typeof v === "object") {
+          const keys = Object.keys(v);
+          if (keys.length === 1 && keys[0] === "var" && typeof (v as { var: unknown }).var === "string") {
+            const name = (v as { var: string }).var;
+            const all = vars();
+            if (!(name in all)) throw new ToolError(`unknown run variable ${name}`, "ERROR", "UNKNOWN_VARIABLE", `Known: ${Object.keys(all).slice(0, 20).join(", ") || "none"}. Capture one first.`);
+            return all[name];
+          }
+          return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolve(x)]));
+        }
+        return v;
+      };
+
+      const headers: Record<string, string> = {};
+      for (const [k, v] of Object.entries(a.headers ?? {})) {
+        if (/^(authorization|cookie|proxy-authorization|host|content-length)$/i.test(k))
+          throw new ToolError(`the header ${k} is set by the server`, "BLOCKED", "CREDENTIAL_HEADER", "Credentials are applied by the server from an auth; do not send them yourself.", "POLICY");
+        headers[k] = String(resolve(v));
+      }
+      let url: string;
+      try {
+        const absolute = /^https?:\/\//i.test(template);
+        const base = absolute ? "" : (a.server ?? (spec ? baseUrlFor(spec.document, spec.revision.sourceUrl ?? spec.meta.sourceUrl, c.policy.allowedDomains) : undefined));
+        if (!absolute && !base) throw new ToolError("no base URL: give server, or an absolute path", "ERROR", "BAD_REQUEST");
+        url = buildUrl(base ?? "", template, resolve(a.pathParams ?? {}) as Record<string, string>, resolve(a.query ?? {}) as Record<string, unknown>);
+      } catch (e) {
+        if (e instanceof ApiClientError) throw new ToolError(e.message, "ERROR", e.code);
+        throw e;
+      }
+
+      const bodyValue = a.body === undefined ? undefined : resolve(a.body);
+      const media = spec && op ? api().validatorOf(spec).requestMediaTypes(op.path, op.method) : [];
+      const bodyType =
+        a.bodyType ??
+        (bodyValue === undefined ? undefined : media.length && !media.some((m) => /json/i.test(m)) ? (media.some((m) => /multipart/i.test(m)) ? "multipart" : media.some((m) => /urlencoded/i.test(m)) ? "form" : "text") : typeof bodyValue === "string" && media.length && !media.some((m) => /json/i.test(m)) ? "text" : "json");
+      let body: ApiBody | undefined;
+      if (bodyValue !== undefined) {
+        if (bodyType === "json") body = { json: bodyValue };
+        else if (bodyType === "text") body = { text: typeof bodyValue === "string" ? bodyValue : JSON.stringify(bodyValue), ...(media[0] ? { contentType: media[0] } : {}) };
+        else {
+          if (!bodyValue || typeof bodyValue !== "object" || Array.isArray(bodyValue)) throw new ToolError(`a ${bodyType} body is an object of fields`, "ERROR", "BAD_REQUEST");
+          const fields = Object.fromEntries(Object.entries(bodyValue).map(([k, v]) => [k, typeof v === "object" && v !== null ? JSON.stringify(v) : (v as string | number | boolean)]));
+          body = bodyType === "form" ? { form: fields } : { multipart: fields };
+        }
+      }
+      let requestSchema: SchemaCheck | undefined;
+      if (spec && op && body && "json" in body) requestSchema = api().validatorOf(spec).checkRequest(op.path, op.method, "application/json", body.json);
+
+      const checksIn: Check[] = [];
+      for (const ch of a.expect ?? []) {
+        const pc = parseCheck(ch);
+        if (!pc.ok) throw new ToolError(pc.error, "ERROR", "BAD_CHECK");
+        checksIn.push(pc.check);
+      }
+      const kind = isMutationMethod(method) ? "mutation" : "observation";
+      return execute(deps, {
+        tool: "api_request",
+        kind,
+        runId: a.run,
+        channel: { kind: "api", clientId: "default" },
+        timeoutMs: c.timeouts.apiRequestMs + 5_000,
+        run: async () => {
+          let res;
+          try {
+            res = await api().client.send({ method, url, headers, ...(body ? { body } : {}), runId: a.run, operationName: op?.operationId ?? template });
+          } catch (e) {
+            if (!(e instanceof ApiClientError)) throw e;
+            if (e.blocked && !e.sent) throw new ToolError(e.message, "BLOCKED", e.code, e.code === "RATE_LIMIT" ? "Slow down; this limit keeps an agent loop from becoming a load test." : "The request is outside the configured policy; do not try to work around it.", "POLICY");
+            if (e.sent && kind === "mutation") throw new ToolError(e.message, "UNCERTAIN", e.code, "The request was sent; check the state with GET requests and record a reconcile event. Do not repeat the request.");
+            if (e.code === "TIMEOUT") throw new ToolError(e.message, "TIMEOUT", e.code);
+            throw new ToolError(e.message, "ERROR", e.code === "POLICY" ? "REDIRECT_BLOCKED" : e.code);
+          }
+          const ct = res.headers["content-type"];
+          const text = res.body.toString("utf8");
+          let json: unknown;
+          if (res.body.length && !res.truncated && (isJsonContentType(ct) || (!ct && /^\s*[[{]/.test(text)))) {
+            try {
+              json = JSON.parse(text);
+            } catch {
+              json = undefined;
+            }
+          }
+          const schema: SchemaCheck = spec && op ? api().validatorOf(spec).checkResponse(op.path, op.method, res.status, ct, json, res.body.length === 0 && !res.truncated) : "no-schema";
+          const checks: CheckResult[] = checksIn.map((ch) => runCheck(ch, { status: res.status, headers: res.headers, body: json, text, schema, ms: res.ms, sensitiveFields: c.api.sensitiveFields }));
+          return { res, json, text, ct, schema, checks };
+        },
+        ok: ({ res, json, text, ct, schema, checks }) => {
+          const h = filterHeaders(res.headers, c.api.returnHeaders);
+          const removed = new Set<string>();
+          let shown: unknown;
+          if (json !== undefined) {
+            const safe = redactBody(json, c.api.sensitiveFields, removed);
+            shown = a.select?.length ? selectBody(safe, a.select) : summarizeBody(safe);
+          } else if (res.body.length && (isTextContentType(ct) || (!ct && !/[\u0000-\u0008]/.test(text)) || isJsonContentType(ct))) shown = truncate(redact(text), 1000);
+          else if (res.body.length) shown = `[${ct ?? "binary"} ${res.bytes} bytes]`;
+          const failed = checks.filter((x) => !x.passed);
+          return {
+            ...(failed.length ? { status: "FAILED" as const } : {}),
+            http: res.status,
+            ms: res.ms,
+            ...(op ? { operation: op.id } : { undocumented: !!spec }),
+            headers: h.headers,
+            ...(shown !== undefined ? { body: shown } : {}),
+            ...(res.truncated ? { truncated: true, bytes: res.bytes } : {}),
+            schema,
+            ...(requestSchema && requestSchema !== "valid" && requestSchema !== "no-schema" ? { requestSchema } : {}),
+            ...(h.credentials.length || removed.size ? { credentials: [...h.credentials, ...[...removed].map((f) => `body.${f}`)] } : {}),
+            ...(res.redirects.length ? { redirects: res.redirects } : {}),
+            ...(checks.length ? { checks } : {}),
+          };
+        },
+        summary: (v, st) =>
+          v
+            ? `${method} ${template} → ${v.res.status} · ${v.res.ms} ms${v.checks.length ? ` · ${v.checks.filter((x) => x.passed).length}/${v.checks.length} checks${v.checks.some((x) => !x.passed) ? ` (failed: ${v.checks.filter((x) => !x.passed).map((x) => describeCheck(checksIn[v.checks.indexOf(x)]!)).join(", ")})` : ""}` : ""}`
+            : `${method} ${template} ${st}`,
+        data: (v) => ({
+          http: {
+            ...(spec ? { specId: spec.meta.id, specRevision: spec.revision.revision } : {}),
+            ...(op?.operationId ? { operationId: op.operationId } : {}),
+            method,
+            pathTemplate: template,
+            status: v.res.status,
+            ms: v.res.ms,
+            requestBytes: v.res.requestBytes,
+            responseBytes: v.res.bytes,
+            schema: typeof v.schema === "string" ? v.schema : "invalid",
+            ...(spec && !op ? { undocumented: true } : {}),
+          },
+        }),
+      });
     },
   );
 }

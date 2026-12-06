@@ -1,0 +1,66 @@
+openapi: 3.0.3
+info:
+  title: Fixture API
+  version: 2.0.0
+paths:
+  /orders:
+    get:
+      operationId: listOrders
+      responses:
+        "200":
+          description: all orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Order" }
+    post:
+      operationId: createOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewOrder" }
+      responses:
+        "201":
+          description: created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+  /orders/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getOrder
+      responses:
+        "200":
+          description: one order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+    delete:
+      operationId: deleteOrder
+      responses:
+        "204": { description: deleted }
+  /echo:
+    get:
+      operationId: echo
+      responses:
+        "200": { description: the request, content: { application/json: { schema: { type: object } } } }
+components:
+  schemas:
+    NewOrder:
+      type: object
+      required: [item, quantity]
+      properties:
+        item: { type: string }
+        quantity: { type: integer, minimum: 1 }
+        access_token: { type: string }
+    Order:
+      allOf:
+        - $ref: "#/components/schemas/NewOrder"
+        - type: object
+          required: [id, state]
+          properties:
+            id: { type: string, readOnly: true }
+            state: { type: string, enum: [draft, placed] }
