@@ -273,6 +273,25 @@ export function createApiRouter(deps: ApiDeps): Router {
     }),
   );
 
+  /** Why a run cannot be deleted now, or undefined. */
+  const deleteBlock = (r: RunRecord): string | undefined =>
+    deps.executing(r.id) || deps.replays.isRunning(r.id) ? `run ${r.id} is executing; stop it first` : runs.attachedClient(r.id) !== undefined ? `run ${r.id} is attached to an agent session; stop it first` : undefined;
+
+  router.delete(
+    "/suites/:id",
+    h((req) => {
+      const id = String(req.params.id);
+      if (!runs.store.listSuites().some((s) => s.id === id)) throw new HttpError(404, `suite ${id} not found`);
+      const list = runs.store.listRuns({ suiteId: id });
+      for (const r of list) {
+        const why = deleteBlock(r);
+        if (why) throw new HttpError(409, why);
+      }
+      for (const r of list) runs.deleteRun(r.id);
+      return { deleted: list.map((r) => r.id) };
+    }),
+  );
+
   router.get(
     "/runs",
     h((req) => {
@@ -370,6 +389,17 @@ export function createApiRouter(deps: ApiDeps): Router {
         offGate();
       });
       return undefined;
+    }),
+  );
+
+  router.delete(
+    "/runs/:id",
+    h((req) => {
+      const r = runOf(req);
+      const why = deleteBlock(r);
+      if (why) throw new HttpError(409, why);
+      runs.deleteRun(r.id);
+      return { deleted: [r.id] };
     }),
   );
 

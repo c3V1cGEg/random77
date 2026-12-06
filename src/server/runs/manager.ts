@@ -482,6 +482,16 @@ export class RunManager implements RunBinding {
     });
   }
 
+  /** Deletes a run and its files. Refused while an agent or the replay engine holds the run. */
+  deleteRun(runId: string): void {
+    if (this.attachedClient(runId) !== undefined) throw new AttachError(`run ${runId} is attached to an agent session; stop it first`, "ATTACHED_ELSEWHERE");
+    if (this.gates.get(runId)?.snapshot().inFlight) throw new AttachError(`run ${runId} has an operation in progress`, "ATTACHED_ELSEWHERE");
+    this.store.deleteRun(runId);
+    this.gates.delete(runId);
+    this.attachments.delete(runId);
+    this.steps.delete(runId);
+  }
+
   setKnowledge(runId: string, knowledge: { revision: string; state: string }): void {
     const cur = this.store.get(runId).knowledge;
     if (cur?.revision === knowledge.revision && cur.state === knowledge.state) return;

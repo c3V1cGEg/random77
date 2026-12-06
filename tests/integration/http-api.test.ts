@@ -212,4 +212,32 @@ describe("HTTP API and SSE", () => {
     expect((await post(`runs/${run}/control`, { action: "resume" })).status).toBe(409);
     expect((await post(`runs/${run}/instructions`, { text: "late" })).status).toBe(409);
   });
+  it("deletes a run and a whole suite with their files, but never a run an agent holds", async () => {
+    const del = (p: string, form = false) => api(p, { method: "DELETE", body: "{}", form });
+    const { run: a } = await c.call("test_run_start", { name: "Old A", suite: "trash" });
+    expect((await del(`runs/${a}`)).status).toBe(409);
+    await c.call("test_run_detach", { run: a });
+    const { run: b } = await c.call("test_run_start", { name: "Old B", suite: "trash" });
+    await c.call("test_run_detach", { run: b });
+    const dirA = app.runs.store.runDir(a);
+    expect((await del(`runs/${a}`, true)).status).toBe(415);
+    const res = await del(`runs/${a}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ deleted: [a] });
+    expect(fs.existsSync(dirA)).toBe(false);
+    expect((await api(`runs/${a}`)).status).toBe(404);
+    expect((await del(`runs/${a}`)).status).toBe(404);
+
+    const suiteId = app.runs.store.get(b).suiteId;
+    const { run: c2 } = await c.call("test_run_start", { name: "Held", suite: "trash" });
+    expect((await del(`suites/${suiteId}`)).status).toBe(409);
+    expect(app.runs.store.has(b)).toBe(true);
+    await c.call("test_run_detach", { run: c2 });
+    const dirB = app.runs.store.runDir(b);
+    const out = await (await del(`suites/${suiteId}`)).json();
+    expect(out.deleted.sort()).toEqual([b, c2].sort());
+    expect(fs.existsSync(dirB)).toBe(false);
+    expect((await api(`suites/${suiteId}`)).status).toBe(404);
+    expect((await (await api("suites")).json()).suites.map((s: { id: string }) => s.id)).not.toContain(suiteId);
+  });
 });

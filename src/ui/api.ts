@@ -25,10 +25,10 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
+async function request<T>(path: string, body?: unknown, method: "POST" | "DELETE" = "POST"): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(`/api/${path}`, { method: body === undefined ? "GET" : "POST", headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+  const res = await fetch(`/api/${path}`, { method: body === undefined ? "GET" : method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
   const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string; preflight?: PreflightResult };
   if (!res.ok) throw new ApiError(res.status, data.error ?? `request failed (${res.status})`, data.code, data.preflight);
   return data as T;
@@ -40,6 +40,8 @@ export const api = {
   suites: () => request<{ suites: SuiteSummary[] }>("suites"),
   suite: (id: string, limit = 50) => request<{ suite: { id: string; name: string }; runs: RunSummary[]; total: number }>(`suites/${enc(id)}?limit=${limit}`),
   run: (id: string) => request<RunDetail>(`runs/${enc(id)}`),
+  deleteRun: (id: string) => request<{ deleted: string[] }>(`runs/${enc(id)}`, {}, "DELETE"),
+  deleteSuite: (id: string) => request<{ deleted: string[] }>(`suites/${enc(id)}`, {}, "DELETE"),
   control: (id: string, action: ControlAction) => request<{ run: RunSummary }>(`runs/${enc(id)}/control`, { action }),
   plan: (id: string, decision: "approve" | "request_changes", revision: number, comment?: string) =>
     request<{ run: RunSummary }>(`runs/${enc(id)}/plan`, { decision, revision, ...(comment ? { comment } : {}) }),

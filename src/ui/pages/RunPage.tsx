@@ -132,6 +132,7 @@ export function RunPage({ runId }: { runId: string }) {
             {terminal ? "Report" : "Report preview"}
           </Link>
           {terminal && <ReplayButton run={run} busy={busy} act={act} />}
+          <DeleteRunButton run={run} held={attached || executing} busy={busy} act={act} />
         </div>
       </header>
       {error && (
@@ -207,6 +208,28 @@ function Controls(p: { runId: string; control: string; stepMode: boolean; execut
       {control === "PAUSED" && <span className="muted">Paused: no new browser actions will start.</span>}
       {control === "REPLAN_REQUIRED" && <span className="muted">A revised plan needs approval before execution continues.</span>}
     </div>
+  );
+}
+
+/** Deletes the run and all its files, then goes back to its suite (or to the suite list when the suite is now empty). */
+function DeleteRunButton({ run, held, busy, act }: { run: RunRecord; held: boolean; busy?: string; act: Act }) {
+  const go = async () => {
+    await api.deleteRun(run.id);
+    const left = (await api.suites()).suites.some((s) => s.id === run.suiteId);
+    navigate(left ? `/suites/${encodeURIComponent(run.suiteId)}` : "/");
+  };
+  return (
+    <button
+      type="button"
+      className="danger"
+      disabled={busy !== undefined || held}
+      title={held ? "An agent holds this run. Stop it before you delete it." : "Delete this run and all its files"}
+      onClick={() => {
+        if (window.confirm(`Delete the run "${run.name}" and all its files (events, screenshots, logs, reports)? You cannot undo this.`)) void act("Delete", go);
+      }}
+    >
+      Delete run
+    </button>
   );
 }
 

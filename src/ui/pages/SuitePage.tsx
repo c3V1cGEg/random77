@@ -5,13 +5,14 @@ import { api } from "../api.js";
 import { fmtTime, tone } from "../format.js";
 import { Counts } from "../components/Counts.js";
 import { duration } from "../../shared/duration.js";
-import { Link } from "../router.js";
+import { Link, navigate } from "../router.js";
 
 export function SuitePage({ suiteId }: { suiteId: string }) {
   const [data, setData] = useState<{ suite: { id: string; name: string }; runs: RunSummary[]; total: number } | null>(null);
   const [limit, setLimit] = useState(50);
   const [scenarios, setScenarios] = useState<ScenarioMeta[]>([]);
   const [error, setError] = useState<string>();
+  const [deleting, setDeleting] = useState(false);
   useEffect(() => {
     void api
       .scenarios(suiteId)
@@ -38,6 +39,25 @@ export function SuitePage({ suiteId }: { suiteId: string }) {
         <Link to="/">Test Suites</Link> › <span>{data?.suite.name ?? suiteId}</span>
       </nav>
       <h1>{data?.suite.name ?? "Suite"}: Test Runs</h1>
+      {data && (
+        <div className="actions">
+          <button
+            type="button"
+            className="danger"
+            disabled={deleting}
+            onClick={() => {
+              if (!window.confirm(`Delete the suite "${data.suite.name}" with all its ${data.total} runs and their files? You cannot undo this.`)) return;
+              setDeleting(true);
+              api
+                .deleteSuite(suiteId)
+                .then(() => navigate("/"))
+                .catch((e: Error) => (setError(e.message), setDeleting(false)));
+            }}
+          >
+            Delete suite
+          </button>
+        </div>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       {data && (
         <table className="list">

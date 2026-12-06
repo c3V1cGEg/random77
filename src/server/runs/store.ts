@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync } from "node:fs";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { ID_PREFIX, newId } from "../../shared/ids.js";
@@ -270,6 +270,22 @@ export class RunStore {
     this.runs.set(runId, next);
     this.emitter.emit("run", next);
     return next;
+  }
+
+  /** Deletes a run: its folder with all files, and its index entries. A suite without runs is removed. */
+  deleteRun(runId: string): void {
+    const rec = this.get(runId);
+    if (!rec.dir || path.basename(rec.dir) !== rec.dir || rec.dir === "..") throw new RunStoreError(`run ${runId} has no valid folder`, "RUN_NOT_FOUND");
+    const dir = path.join(this.root, rec.dir);
+    // Remove run.json first: a failed delete then leaves no half-loaded run at the next start.
+    rmSync(path.join(dir, RUN_FILES.meta), { force: true });
+    rmSync(dir, { recursive: true, force: true });
+    this.runs.delete(runId);
+    const suite = this.suites.get(rec.suiteId);
+    if (suite) {
+      suite.runIds = suite.runIds.filter((id) => id !== runId);
+      if (suite.runIds.length === 0) this.suites.delete(suite.id);
+    }
   }
 
   private persist(rec: RunRecord): void {

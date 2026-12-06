@@ -207,6 +207,40 @@ describe("UI", () => {
     await waitFor(() => expect(container.querySelectorAll(".evidence-list a")).toHaveLength(2));
   });
 
+  it("deletes a run after confirmation and goes back to its suite; the button is off while an agent holds the run", async () => {
+    routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "completed" }), plan: "", executing: false, attached: false };
+    routes["DELETE /api/runs/r_1"] = { deleted: ["r_1"] };
+    routes["GET /api/suites"] = { suites: [{ id: "s_1", name: "Checkout", latestStatus: "completed", lastRunAt: "", runCount: 1 }] };
+    const asked: string[] = [];
+    vi.stubGlobal("confirm", (m: string) => (asked.push(m), true));
+    render(<RunPage runId="r_1" />);
+    fireEvent.click(await screen.findByText("Delete run"));
+    await waitFor(() => expect(location.pathname).toBe("/suites/s_1"));
+    expect(asked[0]).toContain("cannot undo");
+    const del = calls.find((c) => c.init?.method === "DELETE")!;
+    expect(del.url).toBe("/api/runs/r_1");
+    expect((del.init!.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
+    cleanup();
+    routes["GET /api/runs/r_1"] = { run: runRecord(), plan: "", executing: false, attached: true };
+    render(<RunPage runId="r_1" />);
+    expect(((await screen.findByText("Delete run")) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("deletes a whole suite after confirmation, and shows a refusal", async () => {
+    routes["GET /api/suites/s_1?limit=50"] = { suite: { id: "s_1", name: "Checkout" }, total: 0, runs: [] };
+    history.replaceState(null, "", "/suites/s_1");
+    render(<SuitePage suiteId="s_1" />);
+    vi.stubGlobal("confirm", () => false);
+    fireEvent.click(await screen.findByText("Delete suite"));
+    expect(calls.some((c) => c.init?.method === "DELETE")).toBe(false);
+    vi.stubGlobal("confirm", () => true);
+    fireEvent.click(screen.getByText("Delete suite"));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    routes["DELETE /api/suites/s_1"] = { deleted: [] };
+    fireEvent.click(screen.getByText("Delete suite"));
+    await waitFor(() => expect(location.pathname).toBe("/"));
+  });
+
   it("timeline filter: problems only, or the events of one case chosen in the list or from the cases table", async () => {
     const cases = [{ id: "TC-01", title: "a", result: "PASS" }, { id: "TC-02", title: "b", result: "FAIL" }];
     routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "completed", cases }), plan: "", executing: false, attached: false };
