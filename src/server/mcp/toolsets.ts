@@ -18,12 +18,13 @@ import { defineTool } from "./tools/runtime.js";
  * validation when it is called. The replay engine calls tool code directly and is not affected.
  */
 export const TOOLSETS = {
-  replay: { tools: ["scenario_record", "scenario_list", "scenario_get", "scenario_revise", "scenario_preflight", "replay_failures", "replay_propose_repair"], purpose: "record scenarios from finished runs and repair replays, when the human asks" },
+  replay: { tools: ["scenario_record", "scenario_list", "scenario_get", "scenario_revise", "scenario_preflight", "replay_failures", "replay_propose_repair"], purpose: "record and repair replay scenarios, when the human asks" },
   diagnostics: { tools: ["browser_console_logs", "browser_network_errors"], purpose: "console messages, failed requests" },
   input: { tools: ["browser_hover", "browser_scroll", "browser_upload_file"], purpose: "hover, scroll, file upload" },
-  windows: { tools: ["browser_switch", "browser_focus"], purpose: "mark the active session, raise its window for the human" },
+  windows: { tools: ["browser_switch", "browser_focus"], purpose: "active session, raise its window" },
   skill: { tools: ["get_testing_skill"], purpose: "install or update a native skill, when the human asks" },
   knowledge: { tools: ["knowledge_status", "knowledge_search", "knowledge_read", "knowledge_evidence", "knowledge_write", "knowledge_review"], purpose: "approved business rules and UI standards" },
+  api: { tools: ["api_spec_discover", "api_spec_load", "api_specs", "api_operations", "api_operation", "api_schema"], purpose: "REST API tests from OpenAPI specs" },
 } as const satisfies Record<string, { tools: readonly string[]; purpose: string }>;
 
 export type ToolsetName = keyof typeof TOOLSETS;

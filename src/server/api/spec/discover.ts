@@ -174,24 +174,25 @@ export async function readSwaggerLinks(page: Page, url: string, allowedDomains: 
   const abs = (v: string) => new URL(v, base).toString();
   const found: { links: SwaggerLink[]; title?: string } = { links: [] };
   for (const o of await page.locator(".swagger-ui .topbar select option, select#select option").all()) {
-    const value = await o.getAttribute("value");
-    const name = ((await o.textContent()) ?? "").trim();
+    const value = await o.getAttribute("value", { timeout: 1000 });
+    const name = ((await o.textContent({ timeout: 1000 })) ?? "").trim();
     if (value) found.links.push(name ? { name, url: abs(value) } : { url: abs(value) });
   }
   for (const a of await page.locator(".swagger-ui .info a.link[href]").all()) {
-    const href = await a.getAttribute("href");
+    const href = await a.getAttribute("href", { timeout: 1000 });
     if (href) found.links.push({ url: abs(href) });
   }
   const input = page.locator(".swagger-ui .topbar input.download-url-input").first();
   if (await input.count()) {
-    const v = await input.inputValue().catch(() => "");
+    const v = await input.inputValue({ timeout: 1000 }).catch(() => "");
     if (v) found.links.push({ url: abs(v) });
   }
   const titleEl = page.locator(".swagger-ui .info .title").first();
   if (await titleEl.count()) {
     // The title holds the version in child elements; take the first text line.
-    const t = ((await titleEl.innerText().catch(() => "")) ?? "").split(/\r?\n/)[0]!.trim();
-    const v = ((await titleEl.locator(".version").first().innerText().catch(() => "")) ?? "").trim();
+    const t = ((await titleEl.innerText({ timeout: 1000 }).catch(() => "")) ?? "").split(/\r?\n/)[0]!.trim();
+    const version = titleEl.locator(".version").first();
+    const v = (await version.count()) ? ((await version.innerText({ timeout: 1000 }).catch(() => "")) ?? "").trim() : "";
     const title = v && t.endsWith(v) ? t.slice(0, -v.length).trim() : t;
     if (title) found.title = title;
   }

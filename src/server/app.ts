@@ -12,12 +12,13 @@ import { registerTools } from "./mcp/tools/index.js";
 import type { RunBinding } from "./mcp/tools/runtime.js";
 import { RunManager } from "./runs/index.js";
 import { ScenarioRepository } from "./replay/repository.js";
-import { applyToolsets, TOOLSET_NAMES, type ToolsetName } from "./mcp/toolsets.js";
+import { applyToolsets } from "./mcp/toolsets.js";
 import { ReplayRepairs } from "./replay/repairs.js";
 import { ReplayEngine } from "./replay/engine.js";
 import type { PendingDialog, ToolResult } from "../shared/tools.js";
 import { truncate } from "./security/index.js";
 import { KnowledgeService } from "./knowledge/service.js";
+import { ApiService } from "./api/service.js";
 
 export const APP_VERSION = "0.1.0";
 
@@ -53,6 +54,7 @@ export class App {
   readonly evidence: EvidenceRegistry;
   readonly dialogs: DialogManager;
   readonly knowledge: KnowledgeService;
+  readonly api: ApiService;
   /** Final results of dialog-suspended operations, keyed by operation ID. */
   readonly suspendedOps = new Map<string, Promise<ToolResult>>();
   readonly refs = new RefRegistry();
@@ -95,6 +97,7 @@ export class App {
     this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
     this.dialogs = new DialogManager(this.log);
     this.knowledge = new KnowledgeService(this.config.knowledge, this.config.dataDir, this.log);
+    this.api = new ApiService(this.config);
     this.pageHooks.push((session, tracked) => this.dialogs.attach(session.sessionId, tracked.pageId, tracked.page));
     // Dialogs nobody's operation triggered, and dialogs the human closed in Chrome, go on the timeline
     // of the runs using that session (triggered ones are recorded by the operation itself).
@@ -150,7 +153,7 @@ export class App {
 
   createMcpServer(clientSessionId: () => string | undefined): McpServer {
     const server = new McpServer({ name: "browser-testing", version: APP_VERSION }, { instructions: SERVER_INSTRUCTIONS });
-    const done = applyToolsets(server, this.config.mcp.toolsets.filter((t): t is ToolsetName | "all" => t === "all" || TOOLSET_NAMES.includes(t as ToolsetName)));
+    const done = applyToolsets(server, this.config.mcp.toolsets);
     registerTools(server, { app: this, clientSessionId });
     done();
     return server;
