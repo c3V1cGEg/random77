@@ -184,7 +184,7 @@ export function RunPage({ runId }: { runId: string }) {
         </div>
         <div className="col">
           <NotePanel runId={runId} selectedSeq={selectedSeq} clear={() => setSelectedSeq(undefined)} busy={busy} act={act} />
-          <Timeline runId={runId} events={events} selectedSeq={selectedSeq} select={setSelectedSeq} cases={run.cases.map((c) => c.id)} shown={shown} setShown={setShown} />
+          <Timeline runId={runId} events={events} selectedSeq={selectedSeq} select={setSelectedSeq} cases={run.cases} shown={shown} setShown={setShown} />
         </div>
       </div>
     </section>
@@ -803,17 +803,26 @@ const TYPE_LABEL: Record<string, string> = {
 };
 
 /** Events that need attention: defects, uncertain operations, and anything with a failing or warning status. */
-export const isProblem = (e: RunEvent) => e.type === "defect" || e.type === "uncertain" || (e.status !== undefined && ["bad", "warn"].includes(tone(e.status)));
+/** A human pause or instruction is not a problem of the application under test. */
+export const isProblem = (e: RunEvent) => e.actor !== "human" && (e.type === "defect" || e.type === "uncertain" || (e.status !== undefined && ["bad", "warn"].includes(tone(e.status))));
 
 /** Which timeline events are shown: all, only problems, or the events of one case. */
 type Shown = "all" | "problems" | string;
 
-function Timeline(props: { runId: string; events: RunEvent[]; selectedSeq?: number; select: (seq?: number) => void; cases: string[]; shown: Shown; setShown: (s: Shown) => void }) {
+function Timeline(props: { runId: string; events: RunEvent[]; selectedSeq?: number; select: (seq?: number) => void; cases: RunRecord["cases"]; shown: Shown; setShown: (s: Shown) => void }) {
   const { runId, selectedSeq, select, cases, shown, setShown } = props;
   const problems = props.events.filter(isProblem).length;
   const events = shown === "all" ? props.events : shown === "problems" ? props.events.filter(isProblem) : props.events.filter((e) => e.caseId === shown);
   const [follow, setFollow] = useState(true);
   const [preview, setPreview] = useState<string>();
+  /** Cases whose events are folded into one line. New cases start open. */
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (id: string) => setCollapsed((old) => {
+    const next = new Set(old);
+    if (!next.delete(id)) next.add(id);
+    return next;
+  });
+  const caseIds = [...new Set(events.flatMap((e) => (e.caseId ? [e.caseId] : [])))];
   const list = useRef<HTMLOListElement>(null);
   const following = useRef(follow);
   following.current = follow;
@@ -845,8 +854,8 @@ function Timeline(props: { runId: string; events: RunEvent[]; selectedSeq?: numb
           <option value="all">All events</option>
           <option value="problems">Problems ({problems})</option>
           {cases.map((c) => (
-            <option key={c} value={c}>
-              Case {c}
+            <option key={c.id} value={c.id}>
+              Case {c.id}
             </option>
           ))}
         </select>
@@ -858,65 +867,117 @@ function Timeline(props: { runId: string; events: RunEvent[]; selectedSeq?: numb
         <label className="toggle small">
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> follow
         </label>
+        {caseIds.length > 0 && (
+          <span className="fold-all">
+            <button type="button" className="link small" disabled={collapsed.size === 0} onClick={() => setCollapsed(new Set())}>
+              Expand all
+            </button>
+            <button type="button" className="link small" disabled={caseIds.every((id) => collapsed.has(id))} onClick={() => setCollapsed(new Set(caseIds))}>
+              Collapse all
+            </button>
+          </span>
+        )}
       </h2>
       {events.length === 0 && props.events.length > 0 && <p className="muted">No events match.</p>}
       <ol className="events" ref={list} onScroll={onScroll}>
-        {events.map((e) => (
-          <li key={e.seq} className={`ev ev-${e.type.replace(/\./g, "-")} actor-${e.actor}${selectedSeq === e.seq ? " selected" : ""}`} data-seq={e.seq}>
-            <button type="button" className="seq" title="Attach a note to this event" onClick={() => select(selectedSeq === e.seq ? undefined : e.seq)}>
-              #{e.seq}
-            </button>
-            <span className="muted small">{fmtClock(e.ts)}</span> <span className={`actor ${e.actor}`}>{e.actor}</span> <span className="type">{TYPE_LABEL[e.type] ?? e.type}</span>
-            {e.status && <span className={`badge ${tone(e.status)}`}>{e.status}</span>}
-            {e.caseId && <span className="mono small">{e.caseId}</span>}
-            {e.sessionId && <span className="muted small">[{e.role ? `${e.role}/` : ""}{e.sessionId}]</span>}
-            {e.refSeq && e.type === "note" && <span className="muted small">→ #{e.refSeq}</span>}
-            <RuleIds ids={e.rules} />
-            <div className="summary">{e.summary}</div>
-            {(e.expected || e.actual) && (
-              <div className="small">
-                {e.expected && <div>expected: {e.expected}</div>}
-                {e.actual && <div>actual: {e.actual}</div>}
-              </div>
-            )}
-            {e.evidence?.length ? (
-            <div className="evidence-list">
-            {e.evidence.map((rel) =>
-              /\.(png|jpe?g|webp)$/i.test(rel) ? (
-                <a
-                  key={rel}
-                  href={api.fileUrl(runId, rel)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="evidence"
-                  onClick={(ev) => {
-                    // A plain click opens the preview; Ctrl/Cmd/middle click still opens a new tab.
-                    if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-                    ev.preventDefault();
-                    setPreview(rel);
-                  }}
-                >
-                  <img src={api.fileUrl(runId, rel)} alt={rel} loading="lazy" onLoad={toEnd} />
-                </a>
-              ) : /\.zip$/i.test(rel) ? (
-                // Traces are not served over HTTP: they hold full page snapshots and network data.
-                <code key={rel} className="evidence" title="Open locally with npx playwright show-trace">
-                  {rel}
-                </code>
-              ) : (
-                <a key={rel} href={api.fileUrl(runId, rel)} target="_blank" rel="noopener noreferrer" className="evidence">
-                  {rel}
-                </a>
-              ),
-            )}
-            </div>
-            ) : null}
-          </li>
-        ))}
+        {segments(events).map((g) => {
+          const item = (e: RunEvent) => <EventItem key={e.seq} e={e} runId={runId} selected={selectedSeq === e.seq} select={select} preview={setPreview} loaded={toEnd} inCase={Boolean(g.caseId)} />;
+          if (!g.caseId) return item(g.events[0]!);
+          const c = cases.find((x) => x.id === g.caseId);
+          const open = !collapsed.has(g.caseId);
+          const bad = g.events.filter(isProblem).length;
+          return (
+            <li key={`g${g.events[0]!.seq}`} className={`case-group${open ? " open" : ""}`}>
+              <button type="button" className="case-head" aria-expanded={open} onClick={() => toggle(g.caseId!)}>
+                <span aria-hidden="true">{open ? "▾" : "▸"}</span> <span className="mono">{g.caseId}</span> {c && <span className="case-title">{c.title}</span>}
+                {c && c.result !== "NOT_RUN" && <span className={`badge ${tone(c.result)}`}>{c.result}</span>}
+                {bad > 0 && <span className="badge bad">{bad} problem{bad > 1 ? "s" : ""}</span>}
+                <span className="muted small">{g.events.length} event{g.events.length > 1 ? "s" : ""}</span>
+              </button>
+              {open && <ol className="events-in-case">{g.events.map(item)}</ol>}
+            </li>
+          );
+        })}
       </ol>
       {preview && <ImagePreview url={api.fileUrl(runId, preview)} name={preview} close={() => setPreview(undefined)} />}
     </section>
   );
+}
+
+/** One timeline event; a click on its number selects it for a note. */
+function EventItem({ e, runId, selected, select, preview, loaded, inCase }: { e: RunEvent; runId: string; selected: boolean; inCase?: boolean; select: (seq?: number) => void; preview: (rel: string) => void; loaded: () => void }) {
+  return (
+    <li className={`ev ev-${e.type.replace(/\./g, "-")} actor-${e.actor}${selected ? " selected" : ""}`} data-seq={e.seq}>
+      <button type="button" className="seq" title="Attach a note to this event" onClick={() => select(selected ? undefined : e.seq)}>
+        #{e.seq}
+      </button>
+      <span className="muted small">{fmtClock(e.ts)}</span> <span className={`actor ${e.actor}`}>{e.actor}</span> <span className="type">{TYPE_LABEL[e.type] ?? e.type}</span>
+      {e.status && <span className={`badge ${tone(e.status)}`}>{e.status}</span>}
+      {e.caseId && !inCase && <span className="mono small">{e.caseId}</span>}
+      {e.sessionId && <span className="muted small">[{e.role ? `${e.role}/` : ""}{e.sessionId}]</span>}
+      {e.refSeq && e.type === "note" && <span className="muted small">→ #{e.refSeq}</span>}
+      <RuleIds ids={e.rules} />
+      <div className="summary">{e.summary}</div>
+      {(e.expected || e.actual) && (
+        <div className="small">
+          {e.expected && <div>expected: {e.expected}</div>}
+          {e.actual && <div>actual: {e.actual}</div>}
+        </div>
+      )}
+      {e.evidence?.length ? (
+      <div className="evidence-list">
+      {e.evidence.map((rel) =>
+        /\.(png|jpe?g|webp)$/i.test(rel) ? (
+          <a
+            key={rel}
+            href={api.fileUrl(runId, rel)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="evidence"
+            onClick={(ev) => {
+              // A plain click opens the preview; Ctrl/Cmd/middle click still opens a new tab.
+              if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+              ev.preventDefault();
+              preview(rel);
+            }}
+          >
+            <img src={api.fileUrl(runId, rel)} alt={rel} loading="lazy" onLoad={loaded} />
+          </a>
+        ) : /\.zip$/i.test(rel) ? (
+          // Traces are not served over HTTP: they hold full page snapshots and network data.
+          <code key={rel} className="evidence" title="Open locally with npx playwright show-trace">
+            {rel}
+          </code>
+        ) : (
+          <a key={rel} href={api.fileUrl(runId, rel)} target="_blank" rel="noopener noreferrer" className="evidence">
+            {rel}
+          </a>
+        ),
+      )}
+      </div>
+      ) : null}
+    </li>
+  );
+}
+
+/**
+ * Consecutive events of one case form a group. Events with no case (a pause, an instruction, a note)
+ * stay in the group of the case that is open, until its result; run events always stand alone.
+ */
+type Segment = { caseId?: string; events: RunEvent[] };
+export function segments(events: RunEvent[]): Segment[] {
+  const out: Segment[] = [];
+  let open: Segment | undefined;
+  for (const e of events) {
+    if (e.caseId ? open?.caseId === e.caseId : open && !e.type.startsWith("run.")) open!.events.push(e);
+    else if (e.caseId) out.push((open = { caseId: e.caseId, events: [e] }));
+    else {
+      open = undefined;
+      out.push({ events: [e] });
+    }
+    if (e.type === "case.result") open = undefined;
+  }
+  return out;
 }
 
 function ImagePreview({ url, name, close }: { url: string; name: string; close: () => void }) {

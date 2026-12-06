@@ -15,4 +15,8 @@ describe("UI styles", () => {
     expect(css).toMatch(/h2 select, h2 button, h2 label \{ font-weight: normal;/);
     expect(css).toMatch(/\.actions \.danger:not\(:first-child\) \{ margin-left: 16px; \}/);
   });
+
+  it("a case header in the timeline stays on top while its events scroll", () => {
+    expect(/\.case-head \{[^}]*position: sticky; top: 0;/.test(css)).toBe(true);
+  });
 });

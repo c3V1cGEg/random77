@@ -309,6 +309,39 @@ describe("UI", () => {
     expect(rows[1]!.textContent).toContain("Include in knowledge extraction");
   });
 
+  it("timeline: the events of a case fold under one header, one by one or all at once", async () => {
+    const cases = [{ id: "TC-01", title: "Sign in", result: "PASS" }, { id: "TC-02", title: "Order", result: "FAIL" }];
+    routes["GET /api/runs/r_1"] = { run: runRecord({ cases }), plan: "", executing: false, attached: false };
+    const { container } = render(<RunPage runId="r_1" />);
+    await screen.findByText("Timeline");
+    act(() => {
+      FakeEventSource.last!.emit({ kind: "event", event: ev(1, { type: "run.started" }) });
+      FakeEventSource.last!.emit({ kind: "event", event: ev(2, { type: "case.started", caseId: "TC-01" }) });
+      FakeEventSource.last!.emit({ kind: "event", event: ev(3, { type: "control", actor: "human", status: "PAUSED" }) });
+      FakeEventSource.last!.emit({ kind: "event", event: ev(4, { type: "case.started", caseId: "TC-02" }) });
+      FakeEventSource.last!.emit({ kind: "event", event: ev(5, { type: "defect", caseId: "TC-02" }) });
+    });
+    await screen.findByText("event 5");
+    const heads = () => [...container.querySelectorAll<HTMLButtonElement>(".case-head")];
+    expect(heads().map((h) => h.textContent)).toEqual([expect.stringContaining("TC-01 Sign in"), expect.stringContaining("1 problem")]);
+    expect(heads()[1]!.textContent).toContain("2 events");
+    // A human pause is not a problem.
+    expect(heads()[0]!.textContent).not.toContain("problem");
+    // The pause (#3) has no case but stays in the open case group.
+    fireEvent.click(heads()[0]!);
+    expect(heads()[0]!.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("event 3")).toBeNull();
+    expect(screen.getByText("event 5")).toBeTruthy();
+    expect(screen.getByText("event 1")).toBeTruthy();
+    fireEvent.click(screen.getByText("Collapse all"));
+    expect(screen.queryByText("event 5")).toBeNull();
+    expect(screen.getByText("event 1")).toBeTruthy();
+    expect((screen.getByText("Collapse all") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText("Expand all"));
+    expect(screen.getByText("event 3")).toBeTruthy();
+    expect(screen.getByText("event 5")).toBeTruthy();
+  });
+
   it("timeline filter: problems only, or the events of one case chosen in the list or from the cases table", async () => {
     const cases = [{ id: "TC-01", title: "a", result: "PASS" }, { id: "TC-02", title: "b", result: "FAIL" }];
     routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "completed", cases }), plan: "", executing: false, attached: false };
