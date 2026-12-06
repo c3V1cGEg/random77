@@ -14,6 +14,8 @@ import { ApiClientError, buildUrl, isMutationMethod, type ApiBody } from "../../
 import { CheckSchema, describeCheck, parseCheck, runCheck, type Check, type CheckResult } from "../../api/checks.js";
 import { filterHeaders, isJsonContentType, isTextContentType, redactBody, selectBody, summarizeBody } from "../../api/response.js";
 import { baseUrlFor } from "../../api/service.js";
+import { evidenceBody, maskHeaders, maskUrl, writeApiEvidence } from "../../api/evidence.js";
+import { newIntent } from "./intent.js";
 import type { SchemaCheck } from "../../api/spec/validate.js";
 import { redact, truncate } from "../../security/policy.js";
 import { defineTool, execute, ToolError, type ToolDeps } from "./runtime.js";
@@ -297,14 +299,25 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
         checksIn.push(pc.check);
       }
       const kind = isMutationMethod(method) ? "mutation" : "observation";
+      // For replay: the request as given, {var} markers kept as input kinds, credentials redacted.
+      const requestIntent = redactBody(
+        Object.fromEntries(
+          Object.entries({ spec: a.spec, operationId: op?.operationId, method, path: template, server: a.server, pathParams: a.pathParams, query: a.query, headers: a.headers, body: a.body, bodyType: a.bodyType }).filter(([, v]) => v !== undefined),
+        ),
+        c.api.sensitiveFields,
+      ) as Record<string, unknown>;
+      const sentHeaders = { ...headers, ...(body && "json" in body ? { "content-type": "application/json" } : body && "text" in body ? { "content-type": body.contentType ?? "text/plain" } : body && "form" in body ? { "content-type": "application/x-www-form-urlencoded" } : body ? { "content-type": "multipart/form-data" } : {}) };
+      const caseOf = () => deps.app.runs.store.get(a.run).currentCaseId;
       return execute(deps, {
         tool: "api_request",
         kind,
         runId: a.run,
         channel: { kind: "api", clientId: "default" },
         timeoutMs: c.timeouts.apiRequestMs + 5_000,
+        intent: { ...newIntent("api_request"), args: requestIntent },
         run: async (_ctx, opId) => {
           let res;
+          const startedAt = new Date().toISOString();
           const mark = kind === "mutation";
           if (mark) deps.app.runs.markInFlight(a.run, opId, "api_request", `${method} ${template}`);
           try {
@@ -330,7 +343,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
           }
           const schema: SchemaCheck = spec && op ? api().validatorOf(spec).checkResponse(op.path, op.method, res.status, ct, json, res.body.length === 0 && !res.truncated) : "no-schema";
           const checks: CheckResult[] = checksIn.map((ch) => runCheck(ch, { status: res.status, headers: res.headers, body: json, text, schema, ms: res.ms, sensitiveFields: c.api.sensitiveFields }));
-          return { res, json, text, ct, schema, checks };
+          return { res, json, text, ct, schema, checks, startedAt };
         },
         ok: ({ res, json, text, ct, schema, checks }) => {
           const h = filterHeaders(res.headers, c.api.returnHeaders);
@@ -361,12 +374,44 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
           v
             ? `${method} ${template} → ${v.res.status} · ${v.res.ms} ms${v.checks.length ? ` · ${v.checks.filter((x) => x.passed).length}/${v.checks.length} checks${v.checks.some((x) => !x.passed) ? ` (failed: ${v.checks.filter((x) => !x.passed).map((x) => describeCheck(checksIn[v.checks.indexOf(x)]!)).join(", ")})` : ""}` : ""}`
             : `${method} ${template} ${st}`,
+        evidence: (v) => {
+          const runs = deps.app.runs;
+          const seq = runs.store.get(a.run).lastSeq + 1;
+          const sens = c.api.sensitiveFields;
+          const rel = writeApiEvidence(runs.store.runDir(a.run), seq, op?.operationId ?? `${method}-${template}`, {
+            request: { method, url: maskUrl(url, sens), headers: maskHeaders(sentHeaders), ...(body ? { body: evidenceBody("json" in body ? body.json : "text" in body ? body.text : "form" in body ? body.form : body.multipart, "json" in body ? undefined : sentHeaders["content-type"], sens) } : {}), bytes: v.res.requestBytes },
+            response: { status: v.res.status, statusText: v.res.statusText, headers: maskHeaders(v.res.headers), ...(v.res.body.length ? { body: evidenceBody(v.res.body, v.ct, sens) } : {}), bytes: v.res.bytes, ...(v.res.truncated ? { truncated: true } : {}), url: maskUrl(v.res.url, sens) },
+            redirects: v.res.redirects.map((r) => ({ status: r.status, url: maskUrl(r.url, sens) })),
+            timing: { start: v.startedAt, ms: v.res.ms },
+            ...(spec ? { spec: { id: spec.meta.id, revision: spec.revision.revision, ...(op?.operationId ? { operationId: op.operationId } : {}) } } : {}),
+          });
+          return [rel];
+        },
+        after: (v, result) => {
+          // One assertion event per expect, after the request event, so the timeline reads in order.
+          v.checks.forEach((r, i) => {
+            const ch = checksIn[i]!;
+            deps.app.runs.recordEvent(a.run, {
+              type: "assertion",
+              actor: deps.app.runs.actorFor(a.run),
+              tool: "api_request",
+              ...(typeof result.op === "string" ? { operationId: result.op } : {}),
+              ...(caseOf() ? { caseId: caseOf() } : {}),
+              status: r.passed ? "PASSED" : "FAILED",
+              summary: truncate(`${method} ${template}: ${describeCheck(ch)} ${r.passed ? "passed" : "failed"}${r.error ? ` (${r.error})` : ""}`, 500),
+              ...(r.expected !== undefined ? { expected: truncate(typeof r.expected === "string" ? r.expected : JSON.stringify(r.expected), 500) } : {}),
+              ...(r.actual !== undefined ? { actual: truncate(typeof r.actual === "string" ? r.actual : JSON.stringify(r.actual), 500) } : {}),
+              data: { check: r.sensitive && "expected" in ch ? { ...ch, expected: "[REDACTED]" } : ch, ...(r.sensitive ? { sensitive: true } : {}) },
+            });
+          });
+        },
         data: (v) => ({
           http: {
             ...(spec ? { specId: spec.meta.id, specRevision: spec.revision.revision } : {}),
             ...(op?.operationId ? { operationId: op.operationId } : {}),
             method,
             pathTemplate: template,
+            path: safePath(url),
             status: v.res.status,
             ms: v.res.ms,
             requestBytes: v.res.requestBytes,
@@ -378,4 +423,14 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       });
     },
   );
+}
+
+/** The path of a URL; a query is shown as `?…`, as its values may hold tokens. */
+function safePath(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${u.pathname}${u.search ? "?…" : ""}`;
+  } catch {
+    return "";
+  }
 }

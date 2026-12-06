@@ -140,6 +140,10 @@ export const RunRecordSchema = z
     currentCaseId: z.string().optional(),
     instructions: z.array(InstructionSchema).default([]),
     uncertain: z.array(UncertainOperationSchema).default([]),
+    /** The API spec revisions the run uses (plan 004 §8.2); a run keeps its revision when a newer one appears. */
+    apiSpecs: z
+      .array(z.object({ id: z.string(), revision: z.string(), version: z.string().optional(), sha256: z.string(), sourceUrl: z.string().optional() }).strict())
+      .optional(),
     /** Mutation requests sent and not yet settled (plan 004 §5.6); after a restart each one is UNCERTAIN. */
     inFlight: z.array(z.object({ operationId: z.string(), tool: z.string(), summary: z.string(), at: z.string() }).strict()).default([]),
     reconcileRequired: z.boolean().default(false),

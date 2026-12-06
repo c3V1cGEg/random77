@@ -64,7 +64,11 @@ export class ApiService {
   /** runId → specId → revision. */
   private readonly runSpecs = new Map<string, Map<string, RunSpecRef>>();
 
-  constructor(private readonly config: AppConfig) {
+  constructor(
+    private readonly config: AppConfig,
+    /** Called when a run pins a revision, to record the run's specs in run.json. */
+    private readonly onPin: (runId: string, refs: RunSpecRef[]) => void = () => {},
+  ) {
     this.client = new ApiClient(() => this.config);
     this.store = new SpecStore(path.join(config.dataDir, "api-specs"), config.api.specRetention, (id) => this.revisionsInUse(id));
   }
@@ -120,6 +124,7 @@ export class ApiService {
     let m = this.runSpecs.get(runId);
     if (!m) this.runSpecs.set(runId, (m = new Map()));
     m.set(id, ref);
+    this.onPin(runId, [...m.values()]);
     return ref;
   }
 

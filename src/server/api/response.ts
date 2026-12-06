@@ -14,9 +14,13 @@ export const SENSITIVE_FIELDS = ["access_token", "refresh_token", "id_token", "t
 
 const norm = (k: string) => k.toLowerCase().replace(/[-\s]/g, "_");
 
+/** Too generic to match as a suffix: `error_code`, `next_page_token` are not credentials. */
+const EXACT_ONLY = new Set(["code", "token", "session", "cookie"]);
+
+/** A sensitive name, or one that ends with one: `x_api_key`, `user_password`, `oauth_client_secret`. */
 export function isSensitiveField(name: string, extra: readonly string[] = []): boolean {
   const n = norm(name);
-  return SENSITIVE_FIELDS.includes(n) || extra.some((e) => norm(e) === n);
+  return SENSITIVE_FIELDS.some((f) => n === f || (!EXACT_ONLY.has(f) && n.endsWith(`_${f}`))) || extra.some((e) => norm(e) === n);
 }
 
 export interface FilteredHeaders {

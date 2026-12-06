@@ -150,6 +150,8 @@ export interface OpRequest<T> {
   intent?: Intent;
   /** Extra event data from the operation's value. */
   data?: (value: T) => Record<string, unknown> | undefined;
+  /** Runs after the operation's event is recorded (only when the operation returned a value). */
+  after?: (value: T, result: ToolResult) => void;
   /** IDs of the knowledge rules the operation checks. */
   rules?: string[];
 }
@@ -200,7 +202,7 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
       ...(typeof result.error === "string" ? { error: result.error } : {}),
       ...(req.intent && req.runId ? { intent: req.intent } : {}),
       ...(req.rules?.length ? { rules: req.rules } : {}),
-      ...(v !== undefined && req.data && req.runId && result.status === "OK" ? { data: req.data(v) ?? {} } : {}),
+      ...(v !== undefined && req.data && req.runId && (result.status === "OK" || result.status === "FAILED") ? { data: req.data(v) ?? {} } : {}),
     });
   const started = Date.now();
   const outcome = await app.scheduler.submit<T>({
@@ -284,6 +286,7 @@ export async function execute<T>(deps: ToolDeps, req: OpRequest<T>): Promise<Too
       break;
   }
   record(result, value, durationMs);
+  if (value !== undefined && req.after && (result.status === "OK" || result.status === "FAILED")) req.after(value, result);
   return result;
 }
 

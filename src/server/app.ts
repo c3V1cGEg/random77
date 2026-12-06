@@ -97,7 +97,10 @@ export class App {
     this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
     this.dialogs = new DialogManager(this.log);
     this.knowledge = new KnowledgeService(this.config.knowledge, this.config.dataDir, this.log);
-    this.api = new ApiService(this.config);
+    this.api = new ApiService(this.config, (runId, refs) => {
+      if (this.runs.store.has(runId)) this.runs.store.update(runId, (r) => void (r.apiSpecs = refs));
+    });
+    for (const r of this.runs.store.listRuns()) if (r.apiSpecs?.length) this.api.restoreRun(r.id, r.apiSpecs);
     this.pageHooks.push((session, tracked) => this.dialogs.attach(session.sessionId, tracked.pageId, tracked.page));
     // Dialogs nobody's operation triggered, and dialogs the human closed in Chrome, go on the timeline
     // of the runs using that session (triggered ones are recorded by the operation itself).

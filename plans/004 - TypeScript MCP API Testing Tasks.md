@@ -53,7 +53,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A7a. Run control for API steps.** The gate for every `api_*` tool with a run. Pause lets a sent request settle (`PAUSE_REQUESTED` → `PAUSED`). Stop is terminal (the removal of run-scoped credentials comes with the vault). Step mode: one request per permit. Instructions, `REPLAN_REQUIRED` and reconcile block mutations. The "in flight" mark makes an interrupted request `UNCERTAIN` after a restart (§5.6).
   Done when: integration tests cover each row of the §5.6 table, with a slow fixture endpoint for pause and stop during a request.
 
-- [ ] **A8. Events and evidence.** `data.http`, `data.intent`, assertion events for `expect`, the evidence file `api/<seq>-<name>.json` with all headers and bodies, credentials masked by the rules of §8.3 (§8.2). `run.json` records the spec revisions used. A run keeps its revision when a newer one appears.
+- [x] **A8. Events and evidence.** `data.http`, `data.intent`, assertion events for `expect`, the evidence file `api/<seq>-<name>.json` with all headers and bodies, credentials masked by the rules of §8.3 (§8.2). `run.json` records the spec revisions used. A run keeps its revision when a newer one appears.
   Done when: unit tests check the event data and that the evidence file is served as `text/plain`.
 
 - [ ] **A9. Final scrub in `toCallResult()`.** Run `scrubSecrets()` on every serialized tool result. Log `LEAK_BLOCKED` with no value and count it (§6.6, 5). This also closes the gap for `browser_snapshot` text (§2).
