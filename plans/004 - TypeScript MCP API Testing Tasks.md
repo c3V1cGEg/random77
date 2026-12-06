@@ -136,7 +136,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## Phase 5 — Replay and UI completion (§12, §8.3)
 
-- [ ] **A33. Spec diff for regression.** Changed, added and removed operations between two spec revisions, available to the agent in compact form (§9, regression).
+- [x] **A33. Spec diff for regression.** Changed, added and removed operations between two spec revisions, available to the agent in compact form (§9, regression).
   Done when: unit tests with two fixture revisions pass.
 
 - [ ] **A30. Scenario steps.** `api_request`, `api_assert`, `api_capture` steps, `roles[].auth`, `environment.apis`, validator rules for literal credentials (§12).

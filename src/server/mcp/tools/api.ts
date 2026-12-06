@@ -11,6 +11,7 @@ import { loadSpec, SpecError } from "../../api/spec/loader.js";
 import { isSpecId } from "../../api/spec/store.js";
 import { HTTP_METHODS, type OperationInfo } from "../../api/spec/index.js";
 import { suggestInputs } from "../../api/spec/inputs.js";
+import { diffSpecs } from "../../api/spec/diff.js";
 import { ApiClientError, buildUrl, isMutationMethod, type ApiBody } from "../../api/client.js";
 import { CheckSchema, describeCheck, parseCheck, runCheck, type Check, type CheckResult } from "../../api/checks.js";
 import { filterHeaders, getPath, isJsonContentType, isSensitiveField, pathSegments, selectBody, summarizeBody } from "../../api/response.js";
@@ -214,6 +215,32 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       const auths = info ? [...new Set(origins.flatMap((o) => deps.app.auths.satisfying(o, info.security)))] : [];
       const inputs = a.inputs ? suggestInputs(api().indexOf(s), a.operation) : undefined;
       return { status: "OK", spec: s.meta.id, revision: s.revision.revision, operation: view, ...(auths.length ? { auths } : {}), ...(inputs ? { inputs } : {}) };
+    },
+  );
+
+  defineTool(
+    server,
+    "api_spec_diff",
+    "Operations added, removed and changed between two revisions of a spec (default: the previous and the latest), for regression testing.",
+    {
+      spec: specArg,
+      from: z.string().min(1).max(100).optional().describe("revision; default the one before 'to'"),
+      to: z.string().min(1).max(100).optional().describe("revision; default the latest"),
+    },
+    async (a): Promise<ToolResult> => {
+      const meta = api().store.meta(specOrThrow(a.spec).meta.id)!;
+      const revs = meta.revisions.map((r) => r.revision);
+      const to = a.to ?? meta.latest;
+      const ti = revs.indexOf(to);
+      const from = a.from ?? (ti > 0 ? revs[ti - 1] : undefined);
+      if (ti < 0 || (a.from !== undefined && !revs.includes(a.from)))
+        throw new ToolError(`unknown revision of ${meta.id}`, "ERROR", "UNKNOWN_REVISION", `Revisions: ${revs.join(", ").slice(0, 300)}.`);
+      if (from === undefined) return { status: "OK", spec: meta.id, revisions: revs, note: "only one revision is stored; nothing to compare" };
+      const fa = api().store.get(meta.id, from);
+      const fb = api().store.get(meta.id, to);
+      if (!fa || !fb) throw new ToolError(`revision file of ${meta.id} is missing`, "ERROR", "UNKNOWN_REVISION");
+      const d = diffSpecs(fa.document, fb.document);
+      return { status: "OK", spec: meta.id, from, to, ...d, ...(!d.added.length && !d.removed.length && !d.changed.length ? { note: "no operation changes" } : {}) };
     },
   );
 

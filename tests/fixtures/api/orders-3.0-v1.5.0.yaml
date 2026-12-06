@@ -1,0 +1,75 @@
+openapi: 3.0.3
+info:
+  title: Orders API
+  version: 1.5.0
+servers:
+  - url: /api
+paths:
+  /orders:
+    get:
+      operationId: listOrders
+      tags: [orders]
+      summary: List orders
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Order" }
+    post:
+      operationId: createOrder
+      tags: [orders]
+      summary: Create an order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewOrder" }
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "400": { $ref: "common.yaml#/components/responses/Problem" }
+  /orders/{orderId}:
+    get:
+      operationId: getOrder
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: One order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "404": { description: Not found }
+    delete:
+      operationId: deleteOrder
+      parameters:
+        - { name: orderId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Deleted }
+components:
+  parameters:
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+  schemas:
+    NewOrder:
+      type: object
+      required: [item, quantity, customer]
+      properties:
+        item: { type: string }
+        customer: { type: string }
+        quantity: { type: integer, minimum: 1, maximum: 100 }
+    Order:
+      allOf:
+        - $ref: "#/components/schemas/NewOrder"
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string, enum: [new, approved, rejected] }
+            parent: { $ref: "#/components/schemas/Order" }

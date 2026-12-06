@@ -70,6 +70,17 @@ describe("api spec tools", () => {
     expect(qty).toMatchObject({ required: true });
     expect(qty.values).toEqual(expect.arrayContaining([{ kind: "boundary", value: 100, note: "maximum 100" }, { kind: "invalid", value: 101, note: "above maximum 100" }]));
     expect((await c.call("api_operation", { spec: "orders-api", operation: "createOrder" })).inputs).toBeUndefined();
+    const one = await c.call("api_spec_diff", { spec: "orders-api" });
+    expect(one).toMatchObject({ status: "OK", note: "only one revision is stored; nothing to compare" });
+    expect((await c.call("api_spec_load", { source: "specs/orders-3.0-v1.5.0.yaml" })).spec).toMatchObject({ id: "orders-api", version: "1.5.0" });
+    const d = await c.call("api_spec_diff", { spec: "orders-api" });
+    expect(d).toMatchObject({ status: "OK", from: "1.4.2", to: "1.5.0", versions: { from: "1.4.2", to: "1.5.0" }, removed: [] });
+    expect(d.added).toEqual([{ id: "deleteOrder", method: "DELETE", path: "/orders/{orderId}" }]);
+    const create = d.changed.find((x: any) => x.id === "createOrder");
+    expect(create).toMatchObject({ breaking: true });
+    expect(create.changes).toContain("request body/properties/customer: added (required)");
+    expect(d.changed.find((x: any) => x.id === "getOrder")).toMatchObject({ previous: { id: "getOrder", path: "/orders/{id}" } });
+    expect((await c.call("api_spec_diff", { spec: "orders-api", from: "0.0.1" })).code).toBe("UNKNOWN_REVISION");
     const out = await c.call("api_spec_load", { source: "../../etc/passwd" });
     expect(out.status).toBe("BLOCKED");
   });

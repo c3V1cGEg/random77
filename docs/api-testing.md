@@ -12,8 +12,9 @@ The tools are in the `api` toolset. The agent enables it with `tools_enable` whe
 | `api_spec_load` | Loads a spec from a URL or from a file under the base folder. Swagger 2.0 is converted to OpenAPI 3.0. |
 | `api_specs` | The specs in the store, with their revisions. |
 | `api_operations` | Operations of a spec, a page at a time, with a filter by tag, method or text. |
-| `api_operation` | One operation, with `$ref` expanded to a small depth. |
+| `api_operation` | One operation, with `$ref` expanded to a small depth. With `inputs`, also suggested values. |
 | `api_schema` | One named schema. |
+| `api_spec_diff` | Operations added, removed and changed between two revisions of a spec, with a pointer line per change and a `breaking` mark. |
 | `api_request` | Sends a request for an operation or a path, with an auth, values and `expect` checks. Returns a compact, filtered response. |
 | `api_assert` | Runs checks on the last response of an operation, kept on the server until the run ends. |
 | `api_capture` | Takes a value from a kept response by body path or header. A sensitive value is sealed: the agent gets its name only. |
