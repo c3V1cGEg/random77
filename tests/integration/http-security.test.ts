@@ -52,8 +52,12 @@ describe("embedded HTTP server security", () => {
     expect(r.body).toContain("ui");
   });
 
-  it("does not serve the UI shell for unknown paths", async () => {
-    expect((await raw(srv.port, { path: "/knowledgebase" })).status).toBe(404);
+  it("answers an unknown page with 404 and the UI shell, so the UI can say that the page does not exist", async () => {
+    const r = await raw(srv.port, { path: "/knowledgebase", headers: { accept: "text/html" } });
+    expect(r.status).toBe(404);
+    expect(r.body).toContain("ui");
+    expect((await raw(srv.port, { path: "/missing.js" })).status).toBe(404);
+    expect((await raw(srv.port, { path: "/missing.js" })).body).not.toContain("ui");
   });
 
   it.each([

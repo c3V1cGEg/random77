@@ -57,6 +57,12 @@ export async function startHttpServer(opts: HttpServerOptions): Promise<RunningH
   app.get("/index.html", sendIndex);
   app.use(express.static(opts.uiDir, { index: false }));
   app.get(UI_ROUTE, sendIndex);
+  // Any other page a browser asks for: the UI shell with 404, so the UI shows "Page not found".
+  app.use((req, res, next) => {
+    if ((req.method !== "GET" && req.method !== "HEAD") || path.extname(req.path) || !req.accepts("html")) return next();
+    res.status(404);
+    sendIndex(req, res);
+  });
 
   const server = http.createServer(app);
   await new Promise<void>((resolve, reject) => {

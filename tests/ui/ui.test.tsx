@@ -207,6 +207,15 @@ describe("UI", () => {
     await waitFor(() => expect(container.querySelectorAll(".evidence-list a")).toHaveLength(2));
   });
 
+  it("shows a page-not-found page with a link home for an unknown address", async () => {
+    history.replaceState(null, "", "/nope");
+    render(<App />);
+    expect(screen.getByRole("heading", { name: "Page not found" })).toBeTruthy();
+    expect(screen.getByText("/nope")).toBeTruthy();
+    fireEvent.click(screen.getByText("Go to the test suites"));
+    expect(await screen.findByRole("heading", { name: "Test Suites" })).toBeTruthy();
+  });
+
   it("deletes a run after confirmation and goes back to its suite; the button is off while an agent holds the run", async () => {
     routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "completed" }), plan: "", executing: false, attached: false };
     routes["DELETE /api/runs/r_1"] = { deleted: ["r_1"] };

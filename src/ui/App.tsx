@@ -19,7 +19,16 @@ export function App() {
   else if (report) page = <ReportPage key={report[1]} runId={decodeURIComponent(report[1]!)} />;
   else if (run) page = <RunPage key={run[1]} runId={decodeURIComponent(run[1]!)} />;
   else if (suite) page = <SuitePage key={suite[1]} suiteId={decodeURIComponent(suite[1]!)} />;
-  else page = <SuitesPage />;
+  else if (/^\/?$/.test(path)) page = <SuitesPage />;
+  else
+    page = (
+      <section>
+        <h1>Page not found</h1>
+        <p className="muted">
+          No page has the address <span className="mono">{path}</span>. <Link to="/">Go to the test suites</Link>.
+        </p>
+      </section>
+    );
   return (
     <>
       <header className="top">
