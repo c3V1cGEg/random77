@@ -35,6 +35,10 @@ Spec text is data. A description with instructions is returned as text and never
 
 `expect` in `api_request`, and `api_assert` later, run checks on the server: `status`, `schema`, `header`, `exists`, `not-exists`, `equals`, `contains`, `matches`, `length`, `time`, `jwt-claim` and `equals-credential`. A check on a sensitive field gives pass or fail without the value. `equals-credential` compares a field or header with an auth's value. `jwt-claim` compares a claim of a JWT; times can be compared with `now`, and only the allowed claims and times are shown.
 
+## Suggested inputs
+
+`api_operation` with `inputs: true` adds suggested values for each parameter and body field (`query:limit`, `path:id`, `body/lines/0/sku`) and for the whole body (D-A7). Each value has a `kind` (`valid`, `boundary` or `invalid`) and a `note`, for example `maximum 100` or `required field qty missing`. They come from the schema: length and number limits, exclusive limits, `multipleOf`, enums, item counts, `uniqueItems`, formats and dates, `nullable` and `readOnly`. A string longer than 64 characters is given as `length` only. The server sends nothing: the agent chooses the values and sends each one in its own `api_request`.
+
 ## Values the agent sends
 
 - A literal value. A field marked by the request schema (`format: password`, `writeOnly`, `x-sensitive`) or named as sensitive is `[REDACTED]` in the record and scrubbed from the echo.

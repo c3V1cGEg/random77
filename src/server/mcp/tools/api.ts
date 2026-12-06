@@ -10,6 +10,7 @@ import { discoverSpecs, DiscoverError, policyFetch, swaggerReader } from "../../
 import { loadSpec, SpecError } from "../../api/spec/loader.js";
 import { isSpecId } from "../../api/spec/store.js";
 import { HTTP_METHODS, type OperationInfo } from "../../api/spec/index.js";
+import { suggestInputs } from "../../api/spec/inputs.js";
 import { ApiClientError, buildUrl, isMutationMethod, type ApiBody } from "../../api/client.js";
 import { CheckSchema, describeCheck, parseCheck, runCheck, type Check, type CheckResult } from "../../api/checks.js";
 import { filterHeaders, getPath, isJsonContentType, isSensitiveField, pathSegments, selectBody, summarizeBody } from "../../api/response.js";
@@ -199,6 +200,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       run: optionalRunArg,
       full: z.boolean().optional().describe("keep long descriptions, x- fields"),
       depth: z.number().int().min(0).max(6).optional(),
+      inputs: z.boolean().optional().describe("add suggested valid, boundary and invalid values per field; nothing is sent"),
     },
     async (a): Promise<ToolResult> => {
       const s = specOrThrow(a.spec, a.run);
@@ -210,7 +212,8 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       const origin = originOf(baseUrlFor(s.document, s.revision.sourceUrl ?? s.meta.sourceUrl, cfg().policy.allowedDomains));
       const origins = origin ? [origin] : a.run ? runOrigins(a.run) : [];
       const auths = info ? [...new Set(origins.flatMap((o) => deps.app.auths.satisfying(o, info.security)))] : [];
-      return { status: "OK", spec: s.meta.id, revision: s.revision.revision, operation: view, ...(auths.length ? { auths } : {}) };
+      const inputs = a.inputs ? suggestInputs(api().indexOf(s), a.operation) : undefined;
+      return { status: "OK", spec: s.meta.id, revision: s.revision.revision, operation: view, ...(auths.length ? { auths } : {}), ...(inputs ? { inputs } : {}) };
     },
   );
 
@@ -224,6 +227,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
       run: optionalRunArg,
       full: z.boolean().optional(),
       depth: z.number().int().min(0).max(6).optional(),
+      inputs: z.boolean().optional().describe("add suggested valid, boundary and invalid values per field; nothing is sent"),
     },
     async (a): Promise<ToolResult> => {
       const s = specOrThrow(a.spec, a.run);

@@ -65,6 +65,11 @@ describe("api spec tools", () => {
     expect(s.schema.required).toEqual(["item", "quantity"]);
     expect((await c.call("api_schema", { spec: "orders-api", name: "Nope" })).code).toBe("UNKNOWN_SCHEMA");
     expect((await c.call("api_operation", { spec: "orders-api", operation: "nope" })).code).toBe("UNKNOWN_OPERATION");
+    const sug = await c.call("api_operation", { spec: "orders-api", operation: "createOrder", inputs: true });
+    const qty = sug.inputs.fields.find((f: any) => f.field === "body/quantity");
+    expect(qty).toMatchObject({ required: true });
+    expect(qty.values).toEqual(expect.arrayContaining([{ kind: "boundary", value: 100, note: "maximum 100" }, { kind: "invalid", value: 101, note: "above maximum 100" }]));
+    expect((await c.call("api_operation", { spec: "orders-api", operation: "createOrder" })).inputs).toBeUndefined();
     const out = await c.call("api_spec_load", { source: "../../etc/passwd" });
     expect(out.status).toBe("BLOCKED");
   });

@@ -131,7 +131,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A28. `api-standard` rules.** `RuleKind`, the folder, validation, index and search. The rule reference to `spec` and `operationId` (§11).
   Done when: knowledge unit tests pass with a fixture rule.
 
-- [ ] **A29. Suggested inputs.** The server computes boundary and negative values from a schema and returns them with `api_operation` on request. It sends nothing (D-A7).
+- [x] **A29. Suggested inputs.** The server computes boundary and negative values from a schema and returns them with `api_operation` on request. It sends nothing (D-A7).
   Done when: unit tests cover strings, numbers, enums, arrays, formats and dates.
 
 ## Phase 5 — Replay and UI completion (§12, §8.3)
