@@ -32,7 +32,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A2a. Raw link from Swagger.** `spec/discover.ts`: a raw link is used as it is. A Swagger UI page is opened in a background page in a temporary headless context. The raw link under the title and the entries of the definition selector are read from the page. Each raw link is downloaded. The Swagger page and each raw link must match `policy.allowedDomains` (§5.3). A page without a raw link is an error (§4.1).
   Done when: integration tests against fixture Swagger UI pages (one definition, several definitions, Swagger 2.0) find all specs. A page without a link gives the error. A Swagger page or a raw link on a host that is not allowed is `BLOCKED`.
 
-- [ ] **A2b. Spec store.** `spec/store.ts`: revisions by `info.version`, the hash guard (`1.4.2+a1b2c3`), no version, retention, revisions in use kept (§4.2).
+- [x] **A2b. Spec store.** `spec/store.ts`: revisions by `info.version`, the hash guard (`1.4.2+a1b2c3`), no version, retention, revisions in use kept (§4.2).
   Done when: unit tests cover a new version, the same version with the same content, the same version with new content, and no version.
 
 - [ ] **A3. Operation index and compact views.** `spec/index.ts`: rows, filters, pagination, one operation with `$ref` expanded to depth 3, one schema. Long descriptions and `x-` fields are dropped (§4.3).
