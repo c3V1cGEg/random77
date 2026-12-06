@@ -23,14 +23,14 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## Phase 1 — Foundation (§3, §4, §5, §8)
 
-- [ ] **A1. Configuration.** Add the `api` section (no spec list: specs are found at run time, §4.1), `timeouts.apiRequestMs`, top-level `secretEnv` (alias `replay.secretEnv`) and `"api"` in `mcp.toolsets` (§14). Refuse a config field that holds a credential-like value. Update `docs/configuration.md`.
-  Done when: schema unit tests for defaults, the alias and the refusal pass.
+- [ ] **A1. Configuration.** Add the `api` section with `api.tokenUrls` (no spec list and no auth list: specs and auths are created at run time, §4.1, §6.2), `timeouts.apiRequestMs`, top-level `secretEnv` (alias `replay.secretEnv`) and `"api"` in `mcp.toolsets` (§14). Refuse a config field that holds a credential-like value. Update `docs/configuration.md`.
+  Done when: schema unit tests for defaults, `api.tokenUrls`, the alias and the refusal pass.
 
 - [ ] **A2. Spec loader.** `src/server/api/spec/loader.ts`: JSON and YAML, OpenAPI 3.0 and 3.1, Swagger 2.0 converted to 3.0 (D-A6), local and same-host `$ref`, remote `$ref` only on allowed hosts, cycles kept.
   Done when: unit tests with fixtures in `tests/fixtures/api/` cover each case, including a 2.0 spec, a cyclic schema and a `$ref` to a host that is not allowed.
 
-- [ ] **A2a. Raw link from Swagger.** `spec/discover.ts`: a raw link is used as it is. A Swagger UI page is opened in a background page in a temporary headless context. The raw link under the title and the entries of the definition selector are read from the page. Each raw link is downloaded. A page without a raw link is an error (§4.1).
-  Done when: integration tests against fixture Swagger UI pages (one definition, several definitions, Swagger 2.0) find all specs, and a page without a link gives the error.
+- [ ] **A2a. Raw link from Swagger.** `spec/discover.ts`: a raw link is used as it is. A Swagger UI page is opened in a background page in a temporary headless context. The raw link under the title and the entries of the definition selector are read from the page. Each raw link is downloaded. The Swagger page and each raw link must match `policy.allowedDomains` (§5.3). A page without a raw link is an error (§4.1).
+  Done when: integration tests against fixture Swagger UI pages (one definition, several definitions, Swagger 2.0) find all specs. A page without a link gives the error. A Swagger page or a raw link on a host that is not allowed is `BLOCKED`.
 
 - [ ] **A2b. Spec store.** `spec/store.ts`: revisions by `info.version`, the hash guard (`1.4.2+a1b2c3`), no version, retention, revisions in use kept (§4.2).
   Done when: unit tests cover a new version, the same version with the same content, the same version with new content, and no version.
@@ -44,16 +44,16 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A5. API channel in `execute()`.** Add `channel` to `OpRequest` (§5.1). Only a browser channel watches dialogs and recovers pages. No change in browser tool behavior.
   Done when: all existing tests pass, and a unit test runs an API-channel operation through the scheduler and the gate.
 
-- [ ] **A6. HTTP client.** `src/server/api/client.ts` with `APIRequestContext`: base URL and path parameters, query, JSON/form/multipart/text bodies, manual redirects with the policy per hop, production and destructive rules, TLS options, timeouts, `maxResponseBytes`, rate limit, network error codes (§5.3, §5.4).
-  Done when: integration tests against a local fixture server cover each rule.
+- [ ] **A6. HTTP client.** `src/server/api/client.ts` with `APIRequestContext`: base URL and path parameters, query, JSON/form/multipart/text bodies, manual redirects with the policy per hop, production and destructive rules, the token request rule (`policy.allowedDomains` or `api.tokenUrls`, used only for token requests), TLS options, timeouts, `maxResponseBytes`, rate limit, network error codes (§5.3, §5.4).
+  Done when: integration tests against a local fixture server cover each rule. An API request to a host that is only in `api.tokenUrls` is `BLOCKED`.
 
-- [ ] **A7. `api_request` without auth.** Kind by method, `expect`, `select`, body summaries, schema check against the documented response, `undocumented-status` (§5.5). Header allow-list already active (§6.6, 1).
+- [ ] **A7. `api_request` without auth.** Kind by method, `expect`, `select`, body summaries. `spec/validate.ts` with `ajv` and `ajv-formats` (D-A1, recorded as a new dependency in D7): check of the request body before sending, check of the response against the documented schema, `undocumented-status` (§5.5). Header allow-list already active (§6.6, 1).
   Done when: integration tests cover the gate (`BLOCKED` before plan approval, while paused, during reconcile; `GET` as an observation), `UNCERTAIN` after a sent timeout, and the result size.
 
-- [ ] **A7a. Run control for API steps.** The gate for every `api_*` tool with a run. Pause lets a sent request settle (`PAUSE_REQUESTED` → `PAUSED`). Stop is terminal and removes run-scoped credentials. Step mode: one request per permit. Instructions, `REPLAN_REQUIRED` and reconcile block mutations. The "in flight" mark makes an interrupted request `UNCERTAIN` after a restart (§5.6).
+- [ ] **A7a. Run control for API steps.** The gate for every `api_*` tool with a run. Pause lets a sent request settle (`PAUSE_REQUESTED` → `PAUSED`). Stop is terminal (the removal of run-scoped credentials comes with the vault). Step mode: one request per permit. Instructions, `REPLAN_REQUIRED` and reconcile block mutations. The "in flight" mark makes an interrupted request `UNCERTAIN` after a restart (§5.6).
   Done when: integration tests cover each row of the §5.6 table, with a slow fixture endpoint for pause and stop during a request.
 
-- [ ] **A8. Events and evidence.** `data.http`, `data.intent`, assertion events for `expect`, the evidence file `api/<seq>-<name>.json` (§8.2). `run.json` records the spec revisions used. A run keeps its revision when a newer one appears.
+- [ ] **A8. Events and evidence.** `data.http`, `data.intent`, assertion events for `expect`, the evidence file `api/<seq>-<name>.json` with all headers and bodies, credentials masked by the rules of §8.3 (§8.2). `run.json` records the spec revisions used. A run keeps its revision when a newer one appears.
   Done when: unit tests check the event data and that the evidence file is served as `text/plain`.
 
 - [ ] **A9. Final scrub in `toCallResult()`.** Run `scrubSecrets()` on every serialized tool result. Log `LEAK_BLOCKED` with no value and count it (§6.6, 5). This also closes the gap for `browser_snapshot` text (§2).
@@ -64,11 +64,11 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## Phase 2 — Credential boundary (§6)
 
-- [ ] **A11. Vault.** `src/server/api/auth/vault.ts`: values in memory only, state, expiry, allowed claims, registration of each value with its base64 and URL-encoded forms, `forget` (§6.1, §6.6, 3).
-  Done when: unit tests check registration, expiry and that `forget` removes the value.
+- [ ] **A11. Vault.** `src/server/api/auth/vault.ts`: values in memory only, state, expiry, allowed claims, registration of each value with its base64 and URL-encoded forms, `forget`, removal of run-scoped values and sealed variables at stop. No value on disk; after a restart each auth is `missing` (§6.1, §6.6, 3, §5.6, D-A3).
+  Done when: unit tests check registration, expiry, and that `forget` and stop remove the values.
 
 - [ ] **A12. Auth store and the `env` way.** `src/server/api/auth/store.ts`: definitions in `<dataDir>/api-auths.json`, by API origin, with no values; refusal of a field that `redact()` changes. The `env` way: API key, basic, bearer and client credentials from a `secretEnv` name, refresh before expiry. `apply` rules and the link to `securitySchemes` in `api_operation` (§6.2, §6.3).
-  Done when: unit tests cover the store and the refusals, and integration tests make requests with each `env` kind against the fixture API.
+  Done when: unit tests cover the store and the refusals (a credential-like field, a variable not in `secretEnv`), and integration tests make requests with each `env` kind against the fixture API. A token URL outside `policy.allowedDomains` and `api.tokenUrls` is refused.
 
 - [ ] **A13. Egress filter.** `src/server/api/filter.ts`: header allow-list, body fields by schema mark and name, token endpoint rule, value scrub, non-JSON bodies (§6.6).
   Done when: unit tests cover each rule.
@@ -85,7 +85,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A17. `paste` way and the auth routes.** UI API routes for definitions, paste, test and forget (JSON, Origin check). The value of a paste is sent once and never returned (§6.3, §8.3).
   Done when: integration tests cover each route, and no answer contains the pasted value.
 
-- [ ] **A18. Canary end-to-end test.** `tests/integration/api-security-e2e.test.ts` with the hostile fixture API (§15). It checks tool results, the run folder, the report, the server log and `LEAK_BLOCKED == 0`.
+- [ ] **A18. Canary end-to-end test.** `tests/integration/api-security-e2e.test.ts` with the hostile fixture API (§15). It checks tool results, the run folder, the report, `api-auths.json`, the server log and `LEAK_BLOCKED == 0`.
   Done when: the test passes and fails if one filter rule is removed (check this once by hand, then restore).
 
 - [ ] **A19. Security documentation.** The API table in `docs/security.md`. The API section in `docs/authentication.md`. A new `docs/api-testing.md` and `docs/api-decisions.md` with D-A1 to D-A11 as decided.
@@ -99,8 +99,8 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A20a. API console.** `/runs/<id>/api`: run state and controls, the Authenticate panel with **Add auth** and the five ways, the live request list with request and response details and timing. Credentials masked by the rules of §8.3. The run page gets the same Authenticate panel.
   Done when: UI tests cover the controls, the panel and the request details. The canary values never appear in the console data. A browser check at 390 px and at 1440 px shows no overflow.
 
-- [ ] **A21. `spec-oauth` way.** OAuth data from `securitySchemes` or an issuer, PKCE, `state` and `nonce`, intercept mode with `page.route()` and the static answer page, loopback mode with `/auth/callback`, the `Origin` header on the token request, code exchange, refresh, silent sign-in (§6.3, §6.4).
-  Done when: integration tests with a fake identity provider (in the test process) and a headless window complete the flow in both modes. The application server gets no request on its callback. A wrong or used `state` is refused.
+- [ ] **A21. `spec-oauth` way.** OAuth data from `securitySchemes` or an issuer, PKCE, `state` and `nonce`, intercept mode with `page.route()` and the static answer page, loopback mode with `/auth/callback`, the `Origin` header on the token request, code exchange, refresh, silent sign-in. Token requests only to `policy.allowedDomains` or `api.tokenUrls` (§5.3, §6.3, §6.4).
+  Done when: integration tests with a fake identity provider (in the test process) and a headless window complete the flow in both modes. The application server gets no request on its callback. A wrong or used `state` is refused. A token URL outside both lists is refused, and the panel names the list to change.
 
 - [ ] **A22. `app-sign-in` and `swagger` ways.** Header capture from the application's requests to the API origin, kept current while the tab is open. Cookie requests through `BrowserContext.request`. Token capture from Swagger UI's token response or first request. Learned OAuth fields from the authorization and token requests (§6.3).
   Done when: integration tests pass with the demo app extended by a token API and a cookie API, and with a fixture Swagger UI. A fixture Swagger UI with a broken OAuth setup gives learned fields that make `spec-oauth` work.
@@ -136,17 +136,17 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 
 ## Phase 5 — Replay and UI completion (§12, §8.3)
 
+- [ ] **A33. Spec diff for regression.** Changed, added and removed operations between two spec revisions, available to the agent in compact form (§9, regression).
+  Done when: unit tests with two fixture revisions pass.
+
 - [ ] **A30. Scenario steps.** `api_request`, `api_assert`, `api_capture` steps, `roles[].auth`, `environment.apis`, validator rules for literal credentials (§12).
   Done when: validator unit tests pass, and old revisions stay valid.
 
-- [ ] **A31. Recorder and preflight.** Steps from `data.intent`. Redacted values become gaps. The preflight checks base URLs and auths. It warns, but does not fail, when `info.version` or the hash changed since recording, and lists the changed operations of the scenario (§12). A human auth becomes a checkpoint.
+- [ ] **A31. Recorder and preflight.** Steps from `data.intent`. Redacted values become gaps. The preflight checks base URLs and auths. It warns, but does not fail, when `info.version` or the hash changed since recording, and lists the changed operations of the scenario with the spec diff (§12). A human auth becomes a checkpoint.
   Done when: replay integration tests record and replay a run with browser and API steps.
 
 - [ ] **A32. `API` page.** `/api-specs` with specs, source URLs, revisions, warnings, problems, **Refresh**, **Add** and coverage per spec (§8.3).
   Done when: UI tests pass. A browser check at 390 px and at 1440 px shows no overflow.
-
-- [ ] **A33. Spec diff for regression.** Changed, added and removed operations between two spec revisions, available to the agent in compact form (§9, regression).
-  Done when: unit tests with two fixture revisions pass.
 
 - [ ] **A34. Manual test steps.** `docs/manual-testing.md`: a real client, a test identity provider, and the checks a person does (§17).
   Done when: the steps are complete for each acceptance criterion that needs a person.
