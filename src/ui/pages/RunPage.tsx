@@ -20,6 +20,7 @@ export function RunPage({ runId }: { runId: string }) {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<string>();
   const [selectedSeq, setSelectedSeq] = useState<number>();
+  const [shown, setShown] = useState<string>("all");
 
   const load = useCallback(
     () =>
@@ -154,14 +155,21 @@ export function RunPage({ runId }: { runId: string }) {
       <div className="grid">
         <div className="col">
           <PlanPanel detail={detail} terminal={terminal} busy={busy} act={act} />
-          <CasesPanel detail={detail} />
+          <CasesPanel
+            detail={detail}
+            show={(caseId) => {
+              setShown(caseId);
+              // On a narrow screen the timeline is below the cases.
+              document.querySelector(".timeline")?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+            }}
+          />
           {run.replay && <ReplayDataPanel run={run} />}
           {!terminal && <InstructPanel detail={detail} busy={busy} act={act} />}
           {!terminal && control === "PAUSED" && !executing && <InterventionPanel detail={detail} busy={busy} act={act} />}
         </div>
         <div className="col">
           <NotePanel runId={runId} selectedSeq={selectedSeq} clear={() => setSelectedSeq(undefined)} busy={busy} act={act} />
-          <Timeline runId={runId} events={events} selectedSeq={selectedSeq} select={setSelectedSeq} />
+          <Timeline runId={runId} events={events} selectedSeq={selectedSeq} select={setSelectedSeq} cases={run.cases.map((c) => c.id)} shown={shown} setShown={setShown} />
         </div>
       </div>
     </section>
@@ -615,7 +623,7 @@ function PlanPanel({ detail, terminal, busy, act }: { detail: RunDetail; termina
   );
 }
 
-function CasesPanel({ detail }: { detail: RunDetail }) {
+function CasesPanel({ detail, show }: { detail: RunDetail; show: (caseId: string) => void }) {
   const { run } = detail;
   if (!run.cases.length) return null;
   return (
@@ -632,7 +640,11 @@ function CasesPanel({ detail }: { detail: RunDetail }) {
         <tbody>
           {run.cases.map((c) => (
             <tr key={c.id} className={run.currentCaseId === c.id ? "current" : undefined}>
-              <td className="mono">{c.id}</td>
+              <td className="mono">
+                <button type="button" className="link" title={`Show only the events of ${c.id} in the timeline`} onClick={() => show(c.id)}>
+                  {c.id}
+                </button>
+              </td>
               <td>
                 {c.title}
                 {c.strategy && <span className="muted"> · {c.strategy}</span>}
@@ -753,7 +765,16 @@ const TYPE_LABEL: Record<string, string> = {
   "instruction.acknowledged": "acknowledged",
 };
 
-function Timeline({ runId, events, selectedSeq, select }: { runId: string; events: RunEvent[]; selectedSeq?: number; select: (seq?: number) => void }) {
+/** Events that need attention: defects, uncertain operations, and anything with a failing or warning status. */
+export const isProblem = (e: RunEvent) => e.type === "defect" || e.type === "uncertain" || (e.status !== undefined && ["bad", "warn"].includes(tone(e.status)));
+
+/** Which timeline events are shown: all, only problems, or the events of one case. */
+type Shown = "all" | "problems" | string;
+
+function Timeline(props: { runId: string; events: RunEvent[]; selectedSeq?: number; select: (seq?: number) => void; cases: string[]; shown: Shown; setShown: (s: Shown) => void }) {
+  const { runId, selectedSeq, select, cases, shown, setShown } = props;
+  const problems = props.events.filter(isProblem).length;
+  const events = shown === "all" ? props.events : shown === "problems" ? props.events.filter(isProblem) : props.events.filter((e) => e.caseId === shown);
   const [follow, setFollow] = useState(true);
   const [preview, setPreview] = useState<string>();
   const end = useRef<HTMLLIElement>(null);
@@ -763,11 +784,26 @@ function Timeline({ runId, events, selectedSeq, select }: { runId: string; event
   return (
     <section className="panel timeline">
       <h2>
-        Timeline <span className="muted">{events.length} events</span>
+        Timeline <span className="muted">{shown === "all" ? `${events.length} events` : `${events.length} of ${props.events.length} events`}</span>
+        <select aria-label="Show events" value={shown} onChange={(e) => setShown(e.target.value)}>
+          <option value="all">All events</option>
+          <option value="problems">Problems ({problems})</option>
+          {cases.map((c) => (
+            <option key={c} value={c}>
+              Case {c}
+            </option>
+          ))}
+        </select>
+        {shown !== "all" && (
+          <button type="button" className="link small" onClick={() => setShown("all")}>
+            Show all
+          </button>
+        )}
         <label className="toggle small">
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> follow
         </label>
       </h2>
+      {events.length === 0 && props.events.length > 0 && <p className="muted">No events match.</p>}
       <ol className="events">
         {events.map((e) => (
           <li key={e.seq} className={`ev ev-${e.type.replace(/\./g, "-")} actor-${e.actor}${selectedSeq === e.seq ? " selected" : ""}`} data-seq={e.seq}>

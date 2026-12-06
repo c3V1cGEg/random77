@@ -196,6 +196,35 @@ describe("UI", () => {
     await waitFor(() => expect(container.querySelectorAll(".evidence-list a")).toHaveLength(2));
   });
 
+  it("timeline filter: problems only, or the events of one case chosen in the list or from the cases table", async () => {
+    const cases = [{ id: "TC-01", title: "a", result: "PASS" }, { id: "TC-02", title: "b", result: "FAIL" }];
+    routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "completed", cases }), plan: "", executing: false, attached: false };
+    const { container } = render(<RunPage runId="r_1" />);
+    await screen.findByLabelText("Show events");
+    act(() => {
+      for (const e of [
+        ev(1, { type: "case.started", caseId: "TC-01" }),
+        ev(2, { type: "assertion", caseId: "TC-01", status: "OK" }),
+        ev(3, { type: "case.started", caseId: "TC-02" }),
+        ev(4, { type: "assertion", caseId: "TC-02", status: "FAIL", summary: "alert missing" }),
+        ev(5, { type: "defect", caseId: "TC-02", summary: "quantity 100 accepted" }),
+        ev(6, { type: "note", actor: "human" }),
+      ])
+        FakeEventSource.last!.emit({ kind: "event", event: e });
+    });
+    const seqs = () => [...container.querySelectorAll("li.ev")].map((li) => Number(li.getAttribute("data-seq")));
+    await waitFor(() => expect(seqs()).toEqual([1, 2, 3, 4, 5, 6]));
+    expect(screen.getByRole("option", { name: "Problems (2)" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Show events"), { target: { value: "problems" } });
+    expect(seqs()).toEqual([4, 5]);
+    expect(screen.getByText("2 of 6 events")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "TC-01" }));
+    expect(seqs()).toEqual([1, 2]);
+    expect((screen.getByLabelText("Show events") as HTMLSelectElement).value).toBe("TC-01");
+    fireEvent.click(screen.getByText("Show all"));
+    expect(seqs()).toHaveLength(6);
+  });
+
   it("shows knowledge rule IDs on cases and events, and the knowledge revision", async () => {
     routes["GET /api/runs/r_1"] = {
       run: runRecord({ cases: [{ id: "TC-01", title: "Total", result: "PASS", rules: ["BR-001", "UX-TABLE-003"] }], knowledge: { revision: "a".repeat(40), state: "ready" } }),
