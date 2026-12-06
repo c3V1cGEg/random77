@@ -297,6 +297,18 @@ describe("UI", () => {
     await waitFor(() => expect(box.checked).toBe(true));
   });
 
+  it("run header: the title, badges and actions share one row; the results and the extraction choice the next", async () => {
+    routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "completed", cases: [{ id: "TC-01", title: "a", result: "PASS" }] }), plan: "", executing: false, attached: false };
+    const { container } = render(<RunPage runId="r_1" />);
+    await screen.findByLabelText("Case results");
+    const rows = [...container.querySelectorAll(".run-head > .run-row")];
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.querySelector("h1")).toBeTruthy();
+    expect(rows[0]!.querySelector(".actions")!.textContent).toContain("Delete run");
+    expect(rows[1]!.querySelector(".run-counts")).toBeTruthy();
+    expect(rows[1]!.textContent).toContain("Include in knowledge extraction");
+  });
+
   it("timeline filter: problems only, or the events of one case chosen in the list or from the cases table", async () => {
     const cases = [{ id: "TC-01", title: "a", result: "PASS" }, { id: "TC-02", title: "b", result: "FAIL" }];
     routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "completed", cases }), plan: "", executing: false, attached: false };

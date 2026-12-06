@@ -76,24 +76,47 @@ export function RunPage({ runId }: { runId: string }) {
       <nav className="crumbs">
         <Link to="/">Test Suites</Link> › <Link to={`/suites/${encodeURIComponent(run.suiteId)}`}>{run.suiteName}</Link> › <span>{run.name}</span>
       </nav>
+      {/* Two compact rows: what the run is and what to do with it; then its results and facts. */}
       <header className="run-head">
-        <h1>{run.name}</h1>
-        <div className="badges">
-          <span className={`badge ${tone(lifecycle)}`}>{lifecycle}</span>
-          {/* An interrupted run has no agent; "RUNNING" would suggest that it runs. */}
-          {!terminal && (lifecycle === "active" || control !== "RUNNING") && <span className={`badge ${tone(control)}`}>{control}</span>}
-          {run.stepMode && !terminal && <span className="badge warn">step mode</span>}
-          <span className="badge neutral">{run.mode}</span>
-          {executing && <span className="badge warn" aria-live="polite">executing browser operation…</span>}
-          {!terminal && <span className={`badge ${attached ? "ok" : "neutral"}`}>{attached ? "agent attached" : "no agent attached"}</span>}
-          {/* A finished run does not change, so the connection state is shown only while it runs. */}
-          {!terminal && <span className={`badge ${connected ? "ok" : "warn"}`} title="Live timeline connection">{connected ? "live" : "reconnecting…"}</span>}
+        <div className="run-row">
+          <div className="run-title">
+            <h1>{run.name}</h1>
+            <div className="badges">
+              <span className={`badge ${tone(lifecycle)}`}>{lifecycle}</span>
+              {/* An interrupted run has no agent; "RUNNING" would suggest that it runs. */}
+              {!terminal && (lifecycle === "active" || control !== "RUNNING") && <span className={`badge ${tone(control)}`}>{control}</span>}
+              {run.stepMode && !terminal && <span className="badge warn">step mode</span>}
+              <span className="badge neutral">{run.mode}</span>
+              {executing && <span className="badge warn" aria-live="polite">executing browser operation…</span>}
+              {!terminal && <span className={`badge ${attached ? "ok" : "neutral"}`}>{attached ? "agent attached" : "no agent attached"}</span>}
+              {/* A finished run does not change, so the connection state is shown only while it runs. */}
+              {!terminal && <span className={`badge ${connected ? "ok" : "warn"}`} title="Live timeline connection">{connected ? "live" : "reconnecting…"}</span>}
+            </div>
+          </div>
+          <div className="actions">
+            <Link to={`/runs/${encodeURIComponent(run.id)}/report`} className="button">
+              {terminal ? "Report" : "Report preview"}
+            </Link>
+            {terminal && <ReplayButton run={run} busy={busy} act={act} />}
+            <DeleteRunButton run={run} held={attached || executing} busy={busy} act={act} />
+          </div>
         </div>
-        <p className="run-counts" aria-label="Case results">
-          <Counts counts={counts} />
-          {run.outcome && <span className="outcome">{run.outcome}</span>}
-        </p>
-        <p className="muted">
+        <div className="run-row">
+          <p className="run-counts" aria-label="Case results">
+            <Counts counts={counts} />
+            {run.outcome && <span className="outcome">{run.outcome}</span>}
+          </p>
+          <label className="extraction" title="Only selects this run as evidence. It does not start an extraction.">
+            <input
+              type="checkbox"
+              checked={Boolean(run.extraction)}
+              disabled={busy !== undefined}
+              onChange={(e) => void act("Extraction selection", () => api.extraction(run.id, e.target.checked))}
+            />{" "}
+            Include in knowledge extraction
+          </label>
+        </div>
+        <p className="muted small run-meta">
           <span className="mono">{run.id}</span> · started {fmtTime(run.startedAt)}
           {run.endedAt && <> · ended {fmtTime(run.endedAt)} · took {duration(run.startedAt, run.endedAt)}</>}
           {run.environment && <> · {run.environment}</>}
@@ -104,37 +127,22 @@ export function RunPage({ runId }: { runId: string }) {
               {run.knowledge.state !== "ready" && <> ({run.knowledge.state})</>}
             </>
           )}
+          {run.replay && (
+            <>
+              {" "}
+              · <span className="badge neutral">replay</span> of scenario{" "}
+              <Link to={`/scenarios/${encodeURIComponent(run.replay.scenarioId)}`}>
+                {run.replay.scenarioId} r{run.replay.scenarioRevision}
+              </Link>
+              {run.replay.replayOf && (
+                <>
+                  {" "}
+                  · source run <Link to={`/runs/${encodeURIComponent(run.replay.replayOf)}`}>{run.replay.replayOf}</Link>
+                </>
+              )}
+            </>
+          )}
         </p>
-        <label className="extraction" title="Only selects this run as evidence. It does not start an extraction.">
-          <input
-            type="checkbox"
-            checked={Boolean(run.extraction)}
-            disabled={busy !== undefined}
-            onChange={(e) => void act("Extraction selection", () => api.extraction(run.id, e.target.checked))}
-          />{" "}
-          Include in knowledge extraction
-        </label>
-        {run.replay && (
-          <p>
-            <span className="badge neutral">replay</span> of scenario{" "}
-            <Link to={`/scenarios/${encodeURIComponent(run.replay.scenarioId)}`}>
-              {run.replay.scenarioId} r{run.replay.scenarioRevision}
-            </Link>
-            {run.replay.replayOf && (
-              <>
-                {" "}
-                · source run <Link to={`/runs/${encodeURIComponent(run.replay.replayOf)}`}>{run.replay.replayOf}</Link>
-              </>
-            )}
-          </p>
-        )}
-        <div className="actions">
-          <Link to={`/runs/${encodeURIComponent(run.id)}/report`} className="button">
-            {terminal ? "Report" : "Report preview"}
-          </Link>
-          {terminal && <ReplayButton run={run} busy={busy} act={act} />}
-          <DeleteRunButton run={run} held={attached || executing} busy={busy} act={act} />
-        </div>
       </header>
       {error && (
         <p className="error" role="alert">
@@ -143,7 +151,7 @@ export function RunPage({ runId }: { runId: string }) {
       )}
       {lifecycle === "interrupted" && run.mode !== "replay" && !attached && (
         <p className="notice warn" role="status">
-          The agent session ended before the run finished. Ask the agent to resume this run (<span className="mono">{run.id}</span>), or stop it to finish it with the current results.
+          The agent session ended before the run finished. Ask the agent to resume this run, or stop it to finish it with the current results.
         </p>
       )}
       {!terminal && <Controls runId={runId} control={control} stepMode={run.stepMode} executing={executing} busy={busy} act={act} />}
