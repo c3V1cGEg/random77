@@ -143,3 +143,14 @@ ol.events-in-case { list-style: none; margin: 0; padding: 0 0 0 12px; }
 ol.events-in-case > .ev:last-child { border-bottom: 0; }
 .fold-all { display: inline-flex; gap: 10px; margin-left: auto; }
 .md-table .nowrap { white-space: nowrap; }
+/* API events (plan 004 §8.3): one line per request, and the redacted request and response. */
+.http-line { overflow-wrap: anywhere; }
+.http-method { font-weight: 600; }
+.modal.api-evidence { width: min(960px, 95vw); }
+.api-evidence-body { overflow: auto; min-height: 0; }
+.api-part { margin: 0 0 12px; }
+.api-part h3 { margin: 4px 0; font-size: 1em; }
+.api-line { overflow-wrap: anywhere; margin-bottom: 4px; }
+.api-headers { font-size: 0.9em; }
+.api-headers dd { overflow-wrap: anywhere; }
+.api-body { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; margin: 4px 0; padding: 6px; border: 1px solid var(--line); border-radius: 4px; }

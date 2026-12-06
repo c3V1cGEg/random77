@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import type { ControlAction, RunDetail } from "../../shared/api.js";
 import type { CaseVerdict, RunComparison, StepOutcome } from "../../shared/comparison.js";
 import type { RunEvent } from "../../shared/events.js";
@@ -899,7 +899,7 @@ function Timeline(props: { runId: string; events: RunEvent[]; selectedSeq?: numb
           );
         })}
       </ol>
-      {preview && <ImagePreview url={api.fileUrl(runId, preview)} name={preview} close={() => setPreview(undefined)} />}
+      {preview && (/\.json$/i.test(preview) ? <ApiEvidenceView url={api.fileUrl(runId, preview)} name={preview} close={() => setPreview(undefined)} /> : <ImagePreview url={api.fileUrl(runId, preview)} name={preview} close={() => setPreview(undefined)} />)}
     </section>
   );
 }
@@ -917,7 +917,7 @@ function EventItem({ e, runId, selected, select, preview, loaded, inCase }: { e:
       {e.sessionId && <span className="muted small">[{e.role ? `${e.role}/` : ""}{e.sessionId}]</span>}
       {e.refSeq && e.type === "note" && <span className="muted small">→ #{e.refSeq}</span>}
       <RuleIds ids={e.rules} />
-      <div className="summary">{e.summary}</div>
+      {httpOf(e) ? <HttpLine e={e} /> : <div className="summary">{e.summary}</div>}
       {(e.expected || e.actual) && (
         <div className="small">
           {e.expected && <div>expected: {e.expected}</div>}
@@ -943,6 +943,21 @@ function EventItem({ e, runId, selected, select, preview, loaded, inCase }: { e:
           >
             <img src={api.fileUrl(runId, rel)} alt={rel} loading="lazy" onLoad={loaded} />
           </a>
+        ) : /^api\/.*\.json$/i.test(rel) ? (
+          <a
+            key={rel}
+            href={api.fileUrl(runId, rel)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="evidence"
+            onClick={(ev) => {
+              if (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+              ev.preventDefault();
+              preview(rel);
+            }}
+          >
+            request and response
+          </a>
         ) : /\.zip$/i.test(rel) ? (
           // Traces are not served over HTTP: they hold full page snapshots and network data.
           <code key={rel} className="evidence" title="Open locally with npx playwright show-trace">
@@ -957,6 +972,39 @@ function EventItem({ e, runId, selected, select, preview, loaded, inCase }: { e:
       </div>
       ) : null}
     </li>
+  );
+}
+
+interface HttpData {
+  method: string;
+  pathTemplate: string;
+  status: number;
+  ms: number;
+  auth?: string;
+  schema?: string;
+  undocumented?: boolean;
+}
+
+/** The `data.http` of an API event, when it has the fields a row needs. */
+export function httpOf(e: RunEvent): HttpData | undefined {
+  const h = e.data?.http as Partial<HttpData> | undefined;
+  return h && typeof h.method === "string" && typeof h.pathTemplate === "string" && typeof h.status === "number" ? (h as HttpData) : undefined;
+}
+
+const statusClass = (s: number) => (s >= 500 ? "bad" : s >= 400 ? "warn" : s >= 300 ? "muted" : "ok");
+
+/** `POST /orders → 201 · 84 ms · approver`, then what the summary adds (the checks). */
+function HttpLine({ e }: { e: RunEvent }) {
+  const h = httpOf(e)!;
+  const rest = e.summary.replace(/^\S+ \S+ → \d{3} · \d+ ms( · )?/, "");
+  return (
+    <div className="summary http-line">
+      <span className="mono http-method">{h.method}</span> <span className="mono http-path">{h.pathTemplate}</span> → <span className={`badge http-status ${statusClass(h.status)}`}>{h.status}</span> · {h.ms} ms
+      {h.auth && <> · <span className="http-auth">{h.auth}</span></>}
+      {h.schema === "invalid" && <> · <span className="badge bad">schema</span></>}
+      {h.undocumented && <> · <span className="badge warn">undocumented</span></>}
+      {rest && rest !== e.summary && <div className="muted small">{rest}</div>}
+    </div>
   );
 }
 
@@ -1001,6 +1049,99 @@ function ImagePreview({ url, name, close }: { url: string; name: string; close: 
           </button>
         </div>
         <img src={url} alt={name} />
+      </div>
+    </div>
+  );
+}
+
+interface EvidenceMessage {
+  method?: string;
+  url?: string;
+  status?: number;
+  statusText?: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  bytes?: number;
+  truncated?: boolean;
+}
+
+/** The redacted request and response of an API event (plan 004 §8.3); the file holds no credential. */
+function ApiEvidenceView({ url, name, close }: { url: string; name: string; close: () => void }) {
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const [data, setData] = useState<{ request?: EvidenceMessage; response?: EvidenceMessage; redirects?: { status: number; url: string }[]; timing?: { start: string; ms: number } }>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    closeButton.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [close]);
+  useEffect(() => {
+    let live = true;
+    fetch(url)
+      .then(async (r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const d = JSON.parse(await r.text());
+        if (live) setData(d);
+      })
+      .catch((e: Error) => live && setError(e.message));
+    return () => {
+      live = false;
+    };
+  }, [url]);
+  const part = (title: string, m: EvidenceMessage | undefined, line: string) =>
+    m && (
+      <section className="api-part">
+        <h3>{title}</h3>
+        <div className="mono api-line">{line}</div>
+        {m.headers && Object.keys(m.headers).length > 0 && (
+          <dl className="facts api-headers">
+            {Object.entries(m.headers).map(([k, v]) => (
+              <Fragment key={k}>
+                <dt className="mono">{k}</dt>
+                <dd className="mono">{v}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        )}
+        {m.body !== undefined && <pre className="api-body">{typeof m.body === "string" ? m.body : JSON.stringify(m.body, null, 2)}</pre>}
+        {m.truncated && <p className="muted small">The body was larger than the size limit; {m.bytes} bytes.</p>}
+      </section>
+    );
+  return (
+    <div className="modal-backdrop" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div className="modal api-evidence" role="dialog" aria-modal="true" aria-label={name}>
+        <div className="modal-bar">
+          <span className="mono small">{name}</span>
+          <a href={url} target="_blank" rel="noopener noreferrer">
+            Open as text
+          </a>
+          <button type="button" ref={closeButton} onClick={close}>
+            Close
+          </button>
+        </div>
+        <div className="api-evidence-body">
+          {error && <p className="error">Could not read the evidence: {error}</p>}
+          {!data && !error && <p className="muted">Loading…</p>}
+          {data && (
+            <>
+              {part("Request", data.request, `${data.request?.method ?? ""} ${data.request?.url ?? ""}`)}
+              {data.redirects && data.redirects.length > 0 && (
+                <section className="api-part">
+                  <h3>Redirects</h3>
+                  <ol className="mono small">
+                    {data.redirects.map((r, i) => (
+                      <li key={i}>
+                        {r.status} → {r.url}
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              )}
+              {part("Response", data.response, `${data.response?.status ?? ""} ${data.response?.statusText ?? ""}${data.timing ? ` · ${data.timing.ms} ms` : ""}`)}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

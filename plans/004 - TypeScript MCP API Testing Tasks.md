@@ -59,7 +59,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A9. Final scrub in `toCallResult()`.** Run `scrubSecrets()` on every serialized tool result. Log `LEAK_BLOCKED` with no value and count it (§6.6, 5). This also closes the gap for `browser_snapshot` text (§2).
   Done when: a unit test registers a value, shows it on a fixture page and checks that `browser_snapshot` does not return it.
 
-- [ ] **A10. Timeline rows.** The UI shows API events as `METHOD path → status · ms · auth` and opens the redacted evidence in a JSON view (§8.3).
+- [x] **A10. Timeline rows.** The UI shows API events as `METHOD path → status · ms · auth` and opens the redacted evidence in a JSON view (§8.3).
   Done when: UI tests pass. A check at 390 px and at 1440 px in a browser shows no overflow.
 
 ## Phase 2 — Credential boundary (§6)

@@ -195,6 +195,43 @@ describe("UI", () => {
     expect(JSON.parse(String(calls.find((c) => c.url === "/api/runs/r_1/notes")!.init!.body))).toEqual({ text: "Looks off", refSeq: 2 });
   });
 
+  it("API events: a request line with method, path, status class, time and auth, and the evidence in a JSON view", async () => {
+    routes["GET /api/runs/r_1"] = { run: runRecord(), plan: "", executing: false, attached: true };
+    const evidence = {
+      request: { method: "POST", url: "http://api.test/orders?api_key=••••", headers: { authorization: "Bearer ••••", "content-type": "application/json" }, body: { item: "pen", access_token: "[REDACTED]" }, bytes: 30 },
+      response: { status: 201, statusText: "Created", headers: { location: "/orders/1" }, body: { id: "1", note: `<img src=x onerror="window.__pwned=1">` }, bytes: 20, url: "http://api.test/orders" },
+      redirects: [{ status: 307, url: "http://api.test/orders" }],
+      timing: { start: "2026-01-01T00:00:00Z", ms: 84 },
+    };
+    routes["GET /api/runs/r_1/files/api/0003-createOrder.json"] = evidence;
+    const { container } = render(<RunPage runId="r_1" />);
+    await waitFor(() => expect(FakeEventSource.last).toBeTruthy());
+    const http = (status: number, extra: Record<string, unknown> = {}) => ({ http: { method: "POST", pathTemplate: "/orders", status, ms: 84, auth: "approver", schema: "valid", ...extra } });
+    act(() => {
+      FakeEventSource.last!.emit({ kind: "event", event: ev(3, { tool: "api_request", summary: "POST /orders → 201 · 84 ms · 2/3 checks (failed: item equals)", data: http(201), evidence: ["api/0003-createOrder.json"] }) });
+      FakeEventSource.last!.emit({ kind: "event", event: ev(4, { tool: "api_request", summary: "POST /orders → 500 · 9 ms", data: http(500, { auth: undefined, schema: "invalid" }) }) });
+    });
+    await waitFor(() => expect(container.querySelectorAll(".http-line")).toHaveLength(2));
+    const [ok, bad] = [...container.querySelectorAll(".http-line")];
+    expect(ok!.textContent).toBe("POST /orders → 201 · 84 ms · approver2/3 checks (failed: item equals)");
+    expect(ok!.querySelector(".http-status")!.className).toContain("ok");
+    expect(bad!.querySelector(".http-status")!.className).toContain("bad");
+    expect(bad!.textContent).toContain("schema");
+    expect(bad!.textContent).not.toContain("approver");
+
+    fireEvent.click(screen.getByText("request and response"));
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(dialog.querySelectorAll("pre.api-body")).toHaveLength(2));
+    expect(dialog.textContent).toContain("POST http://api.test/orders?api_key=••••");
+    expect(dialog.textContent).toContain("Bearer ••••");
+    expect(dialog.textContent).toContain("201 Created · 84 ms");
+    expect(dialog.textContent).toContain("307 → http://api.test/orders");
+    expect(dialog.querySelector("img")).toBeNull();
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("run header: coloured result counts with the outcome, the duration, no live badge once finished, and spaced evidence links", async () => {
     const cases = [{ id: "TC-01", title: "a", result: "PASS" }, { id: "TC-02", title: "b", result: "PASS" }, { id: "TC-03", title: "c", result: "FAIL" }];
     routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "completed", cases, outcome: "1 defect", endedAt: "2026-01-01T00:04:05Z" }), plan: "", executing: false, attached: false };
