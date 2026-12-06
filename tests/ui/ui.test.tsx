@@ -178,6 +178,24 @@ describe("UI", () => {
     expect(JSON.parse(String(calls.find((c) => c.url === "/api/runs/r_1/notes")!.init!.body))).toEqual({ text: "Looks off", refSeq: 2 });
   });
 
+  it("run header: coloured result counts with the outcome, the duration, no live badge once finished, and spaced evidence links", async () => {
+    const cases = [{ id: "TC-01", title: "a", result: "PASS" }, { id: "TC-02", title: "b", result: "PASS" }, { id: "TC-03", title: "c", result: "FAIL" }];
+    routes["GET /api/runs/r_1"] = { run: runRecord({ lifecycle: "completed", cases, outcome: "1 defect", endedAt: "2026-01-01T00:04:05Z" }), plan: "", executing: false, attached: false };
+    const { container } = render(<RunPage runId="r_1" />);
+    const counts = await screen.findByLabelText("Case results");
+    expect([...counts.querySelectorAll(".badge")].map((b) => [b.textContent, b.className])).toEqual([
+      ["2 pass", "badge ok"],
+      ["1 fail", "badge bad"],
+    ]);
+    expect(counts.textContent).toContain("1 defect");
+    expect(screen.getByText(/took 4 min 05 s/)).toBeTruthy();
+    act(() => FakeEventSource.last!.onopen?.());
+    expect(screen.queryByText("live")).toBeNull();
+    expect(screen.queryByText("reconnecting…")).toBeNull();
+    act(() => FakeEventSource.last!.emit({ kind: "event", event: ev(3, { type: "report.generated", evidence: ["report.md", "report.json"] }) }));
+    await waitFor(() => expect(container.querySelectorAll(".evidence-list a")).toHaveLength(2));
+  });
+
   it("shows knowledge rule IDs on cases and events, and the knowledge revision", async () => {
     routes["GET /api/runs/r_1"] = {
       run: runRecord({ cases: [{ id: "TC-01", title: "Total", result: "PASS", rules: ["BR-001", "UX-TABLE-003"] }], knowledge: { revision: "a".repeat(40), state: "ready" } }),

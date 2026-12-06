@@ -5,8 +5,10 @@ import type { RunEvent } from "../../shared/events.js";
 import type { RepairView } from "../../shared/repair.js";
 import type { RunRecord } from "../../shared/run.js";
 import { api } from "../api.js";
+import { Counts } from "../components/Counts.js";
 import { Markdown } from "../components/Markdown.js";
-import { countsText, fmtClock, fmtTime, tone } from "../format.js";
+import { duration } from "../../shared/duration.js";
+import { fmtClock, fmtTime, tone } from "../format.js";
 import { Link, navigate } from "../router.js";
 import { useRunStream } from "../useRunStream.js";
 
@@ -82,11 +84,16 @@ export function RunPage({ runId }: { runId: string }) {
           <span className="badge neutral">{run.mode}</span>
           {executing && <span className="badge warn" aria-live="polite">executing browser operation…</span>}
           {!terminal && <span className={`badge ${attached ? "ok" : "neutral"}`}>{attached ? "agent attached" : "no agent attached"}</span>}
-          <span className={`badge ${connected ? "ok" : "warn"}`} title="Live timeline connection">{connected ? "live" : "reconnecting…"}</span>
+          {/* A finished run does not change, so the connection state is shown only while it runs. */}
+          {!terminal && <span className={`badge ${connected ? "ok" : "warn"}`} title="Live timeline connection">{connected ? "live" : "reconnecting…"}</span>}
         </div>
+        <p className="run-counts" aria-label="Case results">
+          <Counts counts={counts} />
+          {run.outcome && <span className="outcome">{run.outcome}</span>}
+        </p>
         <p className="muted">
           <span className="mono">{run.id}</span> · started {fmtTime(run.startedAt)}
-          {run.endedAt && <> · ended {fmtTime(run.endedAt)}</>} · {countsText(counts)}
+          {run.endedAt && <> · ended {fmtTime(run.endedAt)} · took {duration(run.startedAt, run.endedAt)}</>}
           {run.environment && <> · {run.environment}</>}
           {run.knowledge && (
             <>
@@ -119,11 +126,12 @@ export function RunPage({ runId }: { runId: string }) {
             )}
           </p>
         )}
-        {terminal && <ReplayButton run={run} busy={busy} act={act} />}
-        <Link to={`/runs/${encodeURIComponent(run.id)}/report`} className="button">
-          {terminal ? "Report" : "Report preview"}
-        </Link>
-        {run.outcome && <p>Outcome: {run.outcome}</p>}
+        <div className="actions">
+          <Link to={`/runs/${encodeURIComponent(run.id)}/report`} className="button">
+            {terminal ? "Report" : "Report preview"}
+          </Link>
+          {terminal && <ReplayButton run={run} busy={busy} act={act} />}
+        </div>
       </header>
       {error && (
         <p className="error" role="alert">
@@ -779,7 +787,9 @@ function Timeline({ runId, events, selectedSeq, select }: { runId: string; event
                 {e.actual && <div>actual: {e.actual}</div>}
               </div>
             )}
-            {e.evidence?.map((rel) =>
+            {e.evidence?.length ? (
+            <div className="evidence-list">
+            {e.evidence.map((rel) =>
               /\.(png|jpe?g|webp)$/i.test(rel) ? (
                 <a
                   key={rel}
@@ -807,6 +817,8 @@ function Timeline({ runId, events, selectedSeq, select }: { runId: string; event
                 </a>
               ),
             )}
+            </div>
+            ) : null}
           </li>
         ))}
         <li ref={end} aria-hidden="true" />

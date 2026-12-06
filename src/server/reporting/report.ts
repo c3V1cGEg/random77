@@ -1,3 +1,4 @@
+import { duration } from "../../shared/duration.js";
 import type { RunEvent } from "../../shared/events.js";
 import { countResults, type FollowUp, type ResultCounts, type RunRecord, type TestCase } from "../../shared/run.js";
 import type { Scenario } from "../../shared/scenario.js";
@@ -219,15 +220,7 @@ function clock(ts: string, first: string): string {
   return ts.slice(0, 10) === first.slice(0, 10) ? ts.slice(11, 23) : ts.replace("T", " ").slice(0, 23);
 }
 
-/** A duration such as "850 ms", "2.9 s", "4 min 05 s" or "1 h 02 min". */
-export function duration(from: string, to: string): string {
-  const ms = Math.max(0, Date.parse(to) - Date.parse(from));
-  if (ms < 1000) return `${ms} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
-  const s = Math.round(ms / 1000);
-  if (s < 3600) return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
-  return `${Math.floor(s / 3600)} h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")} min`;
-}
+export { duration };
 
 /** Markdown report (follows the skill's references/templates/report.md structure). */
 export function renderMarkdown(r: JsonReport): string {

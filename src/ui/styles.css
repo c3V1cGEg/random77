@@ -107,3 +107,9 @@ a.button { display: inline-block; font: inherit; padding: 4px 12px; border: 1px 
 .report { max-width: 1100px; }
 .report .md-table { width: 100%; margin: 6px 0; }
 @media print { header.top, .crumbs, .no-print { display: none; } .panel { border: 0; } }
+.run-counts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.counts { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.counts .badge { font-size: 13px; padding: 1px 8px; margin: 0; }
+.outcome { font-weight: 600; }
+.actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.evidence-list { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: flex-start; margin-top: 4px; }
