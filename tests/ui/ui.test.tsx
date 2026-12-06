@@ -103,19 +103,30 @@ describe("UI", () => {
   });
 
   it("lists suites and navigates to the suite run history", async () => {
-    routes["GET /api/suites"] = { suites: [{ id: "s_1", name: `Checkout ${XSS}`, latestStatus: "completed", lastRunAt: "2026-01-01T00:00:00Z", runCount: 2 }] };
+    routes["GET /api/suites"] = { suites: [{ id: "s_1", name: `Checkout ${XSS}`, latestStatus: "completed", lastRunAt: "2026-01-01T00:00:00Z", runCount: 2, latestRunId: "r_1", latestCounts: { PASS: 3, FAIL: 1 } }] };
     routes["GET /api/suites/s_1?limit=50"] = {
       suite: { id: "s_1", name: "Checkout" },
       total: 1,
-      runs: [{ id: "r_1", suiteId: "s_1", name: "First", lifecycle: "completed", control: "RUNNING", plan: "approved", startedAt: "2026-01-01T00:00:00Z", counts: { PASS: 3, FAIL: 1, BLOCKED: 0, SKIPPED: 0, NOT_RUN: 0 }, executing: false, attached: false, resumable: false }],
+      runs: [{ id: "r_1", suiteId: "s_1", name: "First", lifecycle: "completed", control: "RUNNING", plan: "approved", startedAt: "2026-01-01T00:00:00Z", endedAt: "2026-01-01T00:00:02.900Z", counts: { PASS: 3, FAIL: 1, BLOCKED: 0, SKIPPED: 0, NOT_RUN: 0 }, executing: false, attached: false, resumable: false }],
     };
     const { container } = render(<App />);
-    const link = await screen.findByText(`Checkout ${XSS}`);
+    await screen.findByText(`Checkout ${XSS}`);
     expect(container.querySelector("img")).toBeNull();
-    fireEvent.click(link);
+    // The latest run: its status links to it, and its results are coloured counts.
+    expect(screen.getByText("completed").closest("a")!.getAttribute("href")).toBe("/runs/r_1");
+    expect([...container.querySelectorAll(".counts .badge")].map((b) => [b.textContent, b.className])).toEqual([
+      ["3 pass", "badge ok"],
+      ["1 fail", "badge bad"],
+    ]);
+    cleanup();
+    history.replaceState(null, "", "/");
+    render(<App />);
+    fireEvent.click(await screen.findByText(`Checkout ${XSS}`));
     expect(location.pathname).toBe("/suites/s_1");
-    expect(await screen.findByText("3 pass, 1 fail")).toBeTruthy();
+    expect(await screen.findByText("3 pass")).toBeTruthy();
+    expect(screen.getByText("1 fail").className).toBe("badge bad");
     expect(screen.getByText("First").getAttribute("href")).toBe("/runs/r_1");
+    expect(screen.getByText("2.9 s")).toBeTruthy();
     expect(screen.queryByText("Show more")).toBeNull();
   });
 

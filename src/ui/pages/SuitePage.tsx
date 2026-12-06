@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import type { RunSummary } from "../../shared/api.js";
 import type { ScenarioMeta } from "../../shared/scenario.js";
 import { api } from "../api.js";
-import { countsText, fmtTime, tone } from "../format.js";
+import { fmtTime, tone } from "../format.js";
+import { Counts } from "../components/Counts.js";
+import { duration } from "../../shared/duration.js";
 import { Link } from "../router.js";
 
 export function SuitePage({ suiteId }: { suiteId: string }) {
@@ -43,6 +45,7 @@ export function SuitePage({ suiteId }: { suiteId: string }) {
             <tr>
               <th>Run</th>
               <th>Started</th>
+              <th>Duration</th>
               <th>Status</th>
               <th>Results</th>
             </tr>
@@ -68,12 +71,15 @@ export function SuitePage({ suiteId }: { suiteId: string }) {
                   )}
                 </td>
                 <td>{fmtTime(r.startedAt)}</td>
+                <td>{r.endedAt ? duration(r.startedAt, r.endedAt) : <span className="muted">—</span>}</td>
                 <td>
                   <span className={`badge ${tone(r.lifecycle)}`}>{r.lifecycle}</span>
                   {r.lifecycle === "active" && <span className={`badge ${tone(r.control)}`}>{r.control}</span>}
                   {r.executing && <span className="badge warn">executing</span>}
                 </td>
-                <td>{countsText(r.counts)}</td>
+                <td>
+                  <Counts counts={r.counts} />
+                </td>
               </tr>
             ))}
           </tbody>

@@ -25,7 +25,7 @@ export const RunSummarySchema = z
 export type RunSummary = z.infer<typeof RunSummarySchema>;
 
 export const SuiteSummarySchema = z
-  .object({ id: z.string(), name: z.string(), latestStatus: z.string(), lastRunAt: z.string(), runCount: z.number().int() })
+  .object({ id: z.string(), name: z.string(), latestStatus: z.string(), lastRunAt: z.string(), runCount: z.number().int(), latestRunId: z.string().optional(), latestCounts: z.record(z.string(), z.number()).optional() })
   .strict();
 export type SuiteSummary = z.infer<typeof SuiteSummarySchema>;
 

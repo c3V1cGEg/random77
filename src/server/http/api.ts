@@ -254,6 +254,7 @@ export function createApiRouter(deps: ApiDeps): Router {
           latestStatus: latest ? (latest.lifecycle === "completed" || latest.lifecycle === "stopped" ? latest.lifecycle : latest.control === "RUNNING" ? latest.lifecycle : `${latest.lifecycle} (${latest.control})`) : "no runs",
           lastRunAt: latest?.startedAt ?? "",
           runCount: list.length,
+          ...(latest ? { latestRunId: latest.id, latestCounts: countResults(latest.cases) } : {}),
         };
       });
       return { suites: out.sort((a, b) => b.lastRunAt.localeCompare(a.lastRunAt)) };

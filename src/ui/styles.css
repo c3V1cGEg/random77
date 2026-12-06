@@ -113,3 +113,4 @@ a.button { display: inline-block; font: inherit; padding: 4px 12px; border: 1px 
 .outcome { font-weight: 600; }
 .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
 .evidence-list { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: flex-start; margin-top: 4px; }
+.badge-link { text-decoration: none; }

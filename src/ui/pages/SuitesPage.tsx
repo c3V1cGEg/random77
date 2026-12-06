@@ -3,6 +3,7 @@ import type { SuiteSummary } from "../../shared/api.js";
 import { api } from "../api.js";
 import { fmtTime, tone } from "../format.js";
 import { Link } from "../router.js";
+import { Counts } from "../components/Counts.js";
 
 export function SuitesPage() {
   const [suites, setSuites] = useState<SuiteSummary[] | null>(null);
@@ -34,7 +35,8 @@ export function SuitesPage() {
           <thead>
             <tr>
               <th>Suite</th>
-              <th>Latest status</th>
+              <th>Latest run</th>
+              <th>Latest results</th>
               <th>Last run</th>
               <th>Runs</th>
             </tr>
@@ -46,8 +48,15 @@ export function SuitesPage() {
                   <Link to={`/suites/${encodeURIComponent(s.id)}`}>{s.name}</Link>
                 </td>
                 <td>
-                  <span className={`badge ${tone(s.latestStatus)}`}>{s.latestStatus}</span>
+                  {s.latestRunId ? (
+                    <Link to={`/runs/${encodeURIComponent(s.latestRunId)}`} className="badge-link">
+                      <span className={`badge ${tone(s.latestStatus)}`}>{s.latestStatus}</span>
+                    </Link>
+                  ) : (
+                    <span className={`badge ${tone(s.latestStatus)}`}>{s.latestStatus}</span>
+                  )}
                 </td>
+                <td>{s.latestCounts && <Counts counts={s.latestCounts} />}</td>
                 <td>{fmtTime(s.lastRunAt)}</td>
                 <td>{s.runCount}</td>
               </tr>
