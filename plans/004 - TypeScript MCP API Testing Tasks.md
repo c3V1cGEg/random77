@@ -128,7 +128,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A27. Report.** API steps to reproduce with `curl` placeholders, expected and actual for API checks, auths per case, the API coverage section, contract deviations with the spec pointer (§10).
   Done when: report unit tests pass, including a check that no placeholder holds a value.
 
-- [ ] **A28. `api-standard` rules.** `RuleKind`, the folder, validation, index and search. The rule reference to `spec` and `operationId` (§11).
+- [x] **A28. `api-standard` rules.** `RuleKind`, the folder, validation, index and search. The rule reference to `spec` and `operationId` (§11).
   Done when: knowledge unit tests pass with a fixture rule.
 
 - [x] **A29. Suggested inputs.** The server computes boundary and negative values from a schema and returns them with `api_operation` on request. It sends nothing (D-A7).

@@ -1,5 +1,6 @@
 import path from "node:path";
 import {
+  API_STANDARDS_FOLDER,
   ApplicationIdSchema,
   parseGlossary,
   parseRetiredIds,
@@ -250,6 +251,9 @@ export function validateTree(tree: KnowledgeTree): ValidationResult {
     const fm = rule.frontmatter;
     const app = e.path.split("/")[1]!;
     if (fm.application !== app) errors.push(err("APPLICATION_MISMATCH", `application '${fm.application}' does not match the folder applications/${app}/`, e.path, 1));
+    const inApiFolder = e.path.split("/")[2] === API_STANDARDS_FOLDER;
+    if (fm.kind === "api-standard" && !inApiFolder) errors.push(err("KIND_FOLDER_MISMATCH", `an api-standard rule belongs in applications/${app}/${API_STANDARDS_FOLDER}/`, e.path, 1));
+    if (fm.kind !== "api-standard" && inApiFolder) errors.push(err("KIND_FOLDER_MISMATCH", `applications/${app}/${API_STANDARDS_FOLDER}/ holds api-standard rules only; this rule is '${fm.kind}'`, e.path, 1));
     const dup = byId.get(fm.id);
     if (dup) {
       errors.push(err("DUPLICATE_ID", `the ID ${fm.id} is also used in ${dup.path}`, e.path, 1));

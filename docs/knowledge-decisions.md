@@ -38,10 +38,11 @@ A rule is one Markdown file with YAML frontmatter, parsed with the `yaml` packag
 | `id` | yes | Upper-case letters, digits, `-` and `.`, starting with a letter, for example `BR-008.05.02` or `UX-TABLE-003`. The ID does not depend on the file name or the folder. |
 | `title` | yes | One line, up to 120 characters. |
 | `application` | yes | Matches the folder under `applications/`. |
-| `kind` | yes | `business` or `ui-standard`. |
+| `kind` | yes | `business`, `ui-standard` or `api-standard` (plan 004 §11; only in `applications/<app>/api-standards/`). |
 | `scope` | yes | `application` or a module or domain name. |
 | `tags` | no | Lower-case words. |
 | `related` | no | List of `{ id, type, reason? }`. `type` is `relates_to`, `depends_on`, `refines` or `exception_to`. The direction is always from this rule to the target. An `exception_to` needs a `reason`. |
+| `operations` | no | List of `{ spec, operationId }`: API operations the rule applies to (plan 004 §11). The spec is not copied into the knowledge base. |
 
 ID allocation: the author chooses the ID. The validator refuses duplicates, and `knowledge_search` can list the IDs that are used under a prefix. No central counter exists.
 

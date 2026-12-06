@@ -65,7 +65,7 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
   defineTool(
     server,
     "knowledge_search",
-    "Search approved rules by words, ID, ID prefix, scope, tags or kind (default: the configured application). Returns IDs, titles, summaries and glossary matches.",
+    "Search approved rules by words, ID, ID prefix, scope, tags, kind or API operation (default: the configured application). Returns IDs, titles, summaries and glossary matches.",
     {
       query: z.string().max(200).optional().describe("words from the task: features, components, terms"),
       id: RuleIdSchema.optional(),
@@ -74,6 +74,7 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
       scope: ScopeSchema.optional(),
       tags: z.array(TagSchema).max(10).optional(),
       kind: RuleKindSchema.optional(),
+      operation: z.string().max(400).optional().describe("operationId or spec#operationId"),
       limit: z.number().int().min(1).max(50).default(10),
     },
     async (a): Promise<ToolResult> => {
@@ -87,6 +88,7 @@ export function registerKnowledgeTools(server: McpServer, deps: ToolDeps): void 
         ...(a.scope ? { scope: a.scope } : {}),
         ...(a.tags ? { tags: a.tags } : {}),
         ...(a.kind ? { kind: a.kind } : {}),
+        ...(a.operation ? { operation: a.operation } : {}),
         limit: a.limit,
       });
       return { status: "OK", ...head(s), total: r.total, ...(r.allWords !== undefined ? { allWords: r.allWords } : {}), results: r.rules, ...(r.glossary.length ? { glossary: r.glossary } : {}) };

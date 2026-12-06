@@ -221,7 +221,7 @@ export function registerApiTools(server: McpServer, deps: ToolDeps): void {
   defineTool(
     server,
     "api_spec_diff",
-    "Operations added, removed and changed between two revisions of a spec (default: the previous and the latest), for regression testing.",
+    "Operations added, removed and changed between two spec revisions (default: previous and latest).",
     {
       spec: specArg,
       from: z.string().min(1).max(100).optional().describe("revision; default the one before 'to'"),

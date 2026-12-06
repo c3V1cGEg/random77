@@ -15,6 +15,8 @@ export interface IndexedRule {
   /** First paragraph of the rule, up to 300 characters. */
   summary: string;
   related: { id: string; type: RelationType; reason?: string }[];
+  /** API operations the rule refers to, as `spec#operationId`. */
+  operations?: string[];
   /** Rules that link to this rule. */
   referencedBy: { id: string; type: RelationType }[];
 }
@@ -59,6 +61,7 @@ export function buildIndex(v: ValidationResult, revision?: string): KnowledgeInd
       tags: [...fm.tags].sort(),
       summary: summarize(r.body),
       related: fm.related.map((x) => ({ id: x.id, type: x.type, ...(x.reason ? { reason: x.reason } : {}) })).sort(byId),
+      ...(fm.operations?.length ? { operations: fm.operations.map((o) => `${o.spec}#${o.operationId}`).sort() } : {}),
       referencedBy: [],
     };
   }

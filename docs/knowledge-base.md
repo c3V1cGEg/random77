@@ -1,6 +1,6 @@
 # Knowledge base
 
-The knowledge base holds the team's approved testing knowledge: business rules, UI standards and a glossary. It is a Git repository of Markdown files that the team owns and reviews with pull requests. The browser-testing server reads it and helps the agent propose changes. It never commits, pushes or opens pull requests. Decisions: `docs/knowledge-decisions.md`.
+The knowledge base holds the team's approved testing knowledge: business rules, UI standards, API standards and a glossary. An API standard (`kind: api-standard`, in `applications/<app>/api-standards/`) covers errors, pagination, naming, status codes, versioning or idempotency. A rule can name the API operations it applies to with `operations: [{ spec, operationId }]`; the spec is not copied into the knowledge base. It is a Git repository of Markdown files that the team owns and reviews with pull requests. The browser-testing server reads it and helps the agent propose changes. It never commits, pushes or opens pull requests. Decisions: `docs/knowledge-decisions.md`.
 
 ## Setup
 

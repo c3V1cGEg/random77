@@ -52,10 +52,11 @@ A rule is one Markdown file with YAML frontmatter, in `applications/<application
 | `id` | yes | A stable, unique ID, for example `BR-008.05.02` or `UX-TABLE-003`. It does not change when the file moves. |
 | `title` | yes | One line. |
 | `application` | yes | The application folder name. |
-| `kind` | yes | `business` or `ui-standard`. |
+| `kind` | yes | `business`, `ui-standard` or `api-standard`. An `api-standard` rule (errors, pagination, naming, status codes, versioning, idempotency) is in `applications/<application>/api-standards/`, and only those rules are there. |
 | `scope` | yes | `application`, or a module or domain name. |
 | `tags` | no | Lower-case words. |
 | `related` | no | Links to other rules: `relates_to`, `depends_on`, `refines` or `exception_to`. The link goes from this rule to the other rule. An `exception_to` link needs a `reason`. |
+| `operations` | no | API operations the rule applies to: `{ spec, operationId }`, with the spec ID of the API spec store. Do not copy the spec into the knowledge base. |
 
 The example below is illustrative. It is not an approved rule.
 

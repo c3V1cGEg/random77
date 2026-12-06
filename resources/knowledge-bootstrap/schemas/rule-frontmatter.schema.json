@@ -20,7 +20,8 @@
       "type": "string",
       "enum": [
         "business",
-        "ui-standard"
+        "ui-standard",
+        "api-standard"
       ]
     },
     "scope": {
@@ -66,6 +67,31 @@
         "required": [
           "id",
           "type"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "operations": {
+      "maxItems": 20,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "spec": {
+            "type": "string",
+            "maxLength": 330,
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,253}(-\\d{1,5})?)?$"
+          },
+          "operationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[^\\s]+$"
+          }
+        },
+        "required": [
+          "spec",
+          "operationId"
         ],
         "additionalProperties": false
       }

@@ -12,8 +12,29 @@ export const ApplicationIdSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/,
 export const ScopeSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, "expected 'application' or a lower-case module or domain name");
 export const TagSchema = z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/, "expected a lower-case tag");
 
-export const RuleKindSchema = z.enum(["business", "ui-standard"]);
+export const RuleKindSchema = z.enum(["business", "ui-standard", "api-standard"]);
 export type RuleKind = z.infer<typeof RuleKindSchema>;
+
+/** The folder of `api-standard` rules: `applications/<app>/api-standards/` (plan 004 §11). */
+export const API_STANDARDS_FOLDER = "api-standards";
+
+/** A spec ID as the API spec store makes it (`orders-api` or `orders@api.example.test`). */
+export const SpecRefSchema = z
+  .string()
+  .max(330)
+  .regex(/^[a-z0-9][a-z0-9._-]{0,63}(@[a-z0-9.-]{1,253}(-\d{1,5})?)?$/, "expected a spec ID such as orders-api");
+/** A rule refers to an operation by spec and operationId; the spec itself is not copied into the knowledge base. */
+export const OperationRefSchema = z
+  .object({
+    spec: SpecRefSchema,
+    operationId: z
+      .string()
+      .min(1)
+      .max(200)
+      .regex(/^[^\s]+$/, "expected an operationId without spaces"),
+  })
+  .strict();
+export type OperationRef = z.infer<typeof OperationRefSchema>;
 
 export const RelationTypeSchema = z.enum(["relates_to", "depends_on", "refines", "exception_to"]);
 export type RelationType = z.infer<typeof RelationTypeSchema>;
@@ -42,6 +63,7 @@ export const RuleFrontmatterSchema = z
     scope: ScopeSchema,
     tags: z.array(TagSchema).max(20).default([]),
     related: z.array(RelationSchema).max(50).default([]),
+    operations: z.array(OperationRefSchema).max(20).optional(),
   })
   .strict()
   .superRefine((fm, ctx) => {
@@ -56,6 +78,12 @@ export const RuleFrontmatterSchema = z
       const key = `${r.type} ${r.id}`;
       if (seenRel.has(key)) ctx.addIssue({ code: "custom", path: ["related", i], message: `duplicate relation ${r.type} ${r.id}` });
       seenRel.add(key);
+    });
+    const seenOps = new Set<string>();
+    fm.operations?.forEach((o, i) => {
+      const key = `${o.spec}#${o.operationId}`;
+      if (seenOps.has(key)) ctx.addIssue({ code: "custom", path: ["operations", i], message: `duplicate operation ${key}` });
+      seenOps.add(key);
     });
   });
 export type RuleFrontmatter = z.infer<typeof RuleFrontmatterSchema>;

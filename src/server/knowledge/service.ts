@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { AppConfig } from "../config/index.js";
+import type { RuleKind } from "../../shared/knowledge.js";
 import { buildIndex, serializeIndex, type IndexedRule, type KnowledgeIndex } from "./indexer.js";
 import { readRevisionTree } from "./approved.js";
 import { knowledgeStatus, type KnowledgeStatus } from "./status.js";
@@ -23,7 +24,9 @@ export interface SearchQuery {
   application?: string;
   scope?: string;
   tags?: string[];
-  kind?: "business" | "ui-standard";
+  kind?: RuleKind;
+  /** An API operation the rule refers to: `operationId` or `spec#operationId`. */
+  operation?: string;
   limit?: number;
 }
 
@@ -34,6 +37,7 @@ export interface SearchHit {
   scope: string;
   tags: string[];
   summary: string;
+  operations?: string[];
 }
 
 export interface LinkedRule {
@@ -151,10 +155,11 @@ export class KnowledgeService {
       if (q.scope && r.scope !== q.scope) continue;
       if (q.kind && r.kind !== q.kind) continue;
       if (q.tags?.length && !q.tags.every((t) => r.tags.includes(t))) continue;
+      if (q.operation && !(r.operations ?? []).some((o) => o === q.operation || o.endsWith(`#${q.operation}`))) continue;
       let score = 1;
       if (words.length) {
         const title = new Set(tokens(r.title));
-        const meta = new Set([...r.tags, r.scope, ...tokens(id)]);
+        const meta = new Set([...r.tags, r.scope, ...tokens(id), ...(r.operations ?? []).flatMap((o) => tokens(o.split("#")[1]!))]);
         const body = new Set(tokens(s.tree?.text.get(r.path) ?? r.summary));
         let matched = 0;
         score = 0;
@@ -177,7 +182,7 @@ export class KnowledgeService {
           .slice(0, 10)
           .map((g) => ({ term: g.term, definition: g.definition, aliases: g.aliases, scope: g.scope }))
       : [];
-    return { total: hits.length, ...(words.length > 1 ? { allWords } : {}), rules: hits.slice(0, limit).map(({ id, r }) => ({ id, title: r.title, kind: r.kind, scope: r.scope, tags: r.tags, summary: r.summary })), glossary };
+    return { total: hits.length, ...(words.length > 1 ? { allWords } : {}), rules: hits.slice(0, limit).map(({ id, r }) => ({ id, title: r.title, kind: r.kind, scope: r.scope, tags: r.tags, summary: r.summary, ...(r.operations ? { operations: r.operations } : {}) })), glossary };
   }
 
   /**
