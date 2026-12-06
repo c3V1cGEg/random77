@@ -122,8 +122,9 @@ h2 select, h2 button, h2 label { font-weight: normal; font-size: 13px; }
 table.list .mono, .md-table .mono { white-space: nowrap; }
 /* Narrow screens: wide tables scroll sideways instead of widening the page. */
 @media (max-width: 700px) {
-  table.list, .report .md-table { display: block; overflow-x: auto; }
-  .report .md-table td, .report .md-table th { min-width: 4em; }
+  table.list, .md-table { display: block; overflow-x: auto; }
+  /* Table cells keep whole words; the table scrolls instead of splitting "Expected" into "Expe cted". */
+  .md-table td, .md-table th { overflow-wrap: break-word; }
 }
 /* Run header: two dense rows (title, badges | actions; counts | extraction) and one line of facts. */
 .run-head { margin-bottom: 8px; }

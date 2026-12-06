@@ -7,7 +7,8 @@ const css = fs.readFileSync(path.resolve(import.meta.dirname, "../../src/ui/styl
 describe("UI styles", () => {
   it("narrow screens: wide tables scroll inside their box, and IDs do not break", () => {
     const narrow = /@media \(max-width: 700px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
-    expect(narrow).toMatch(/table\.list, \.report \.md-table \{ display: block; overflow-x: auto; \}/);
+    expect(narrow).toMatch(/table\.list, \.md-table \{ display: block; overflow-x: auto; \}/);
+    expect(narrow).toMatch(/\.md-table td, \.md-table th \{ overflow-wrap: break-word; \}/);
     expect(css).toMatch(/table\.list \.mono, \.md-table \.mono \{ white-space: nowrap; \}/);
   });
 
