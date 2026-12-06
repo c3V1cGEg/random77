@@ -488,7 +488,8 @@ step("api_capture", { name, path, type, sealed? }),
 ```
 
 - `roles` get an optional `auth` (an auth name) beside `profileId`. A role can have a browser profile, an auth or both.
-- `environment.apis`: the base URLs per spec. The preflight checks them against `allowedDomains`, checks that the auths exist, and warns when the current spec revision differs from the recorded one.
+- `environment.apis`: the base URLs per spec, with the spec ID, `info.version` and hash recorded in the run. The preflight checks the base URLs against `allowedDomains` and checks that the auths exist.
+- **Changed API version.** The preflight loads the current spec from its raw link. When `info.version` (or the hash, §4.2) differs from the recorded one, the preflight shows a warning: "API orders changed from 1.4.2 to 1.5.0. The replay can fail." It also lists the operations of the scenario that were changed or removed (spec diff, §16 phase 5). It is a warning, not a failure. The human decides to start the replay or not, and it is the human's responsibility to know that the replay can fail. The report and the replay result name both versions.
 - An auth that needs a human becomes a checkpoint before the first step that uses it: "Sign in for API auth approver". The replay calls `api_auth_request` and waits as at a checkpoint.
 - The recorder builds API steps from `data.intent`. A redacted value becomes a `{ "secret" }` parameter gap, as for password fields today.
 - Repairs: an API step has no target to repair. A failed API step is a failure, not a repair candidate.
@@ -577,14 +578,14 @@ Each phase ends with a working server, passing tests and updated documentation.
 
 | ID | Question | Proposal |
 |---|---|---|
-| D-A1 | Schema validation library | `ajv` with `ajv-formats` (JSON Schema 2020-12 for OpenAPI 3.1; a small conversion for 3.0 `nullable`). Record in D7. No OpenAPI parser library: the `yaml` library and an own `$ref` resolver are enough, and they keep the supply chain small. |
-| D-A2 | Scenario schema version | Keep version 1 and add the API operations. An older server refuses an unknown `op` with `UNKNOWN_OP`, which is safe. |
+| D-A1 | Schema validation library | **Decided:** `ajv` with `ajv-formats` (JSON Schema 2020-12 for OpenAPI 3.1; a small conversion for 3.0 `nullable`). Record in D7. No OpenAPI parser library: the `yaml` library and an own `$ref` resolver are enough, and they keep the supply chain small. |
+| D-A2 | Scenario schema version | **Decided:** keep version 1 and add the API operations. An older server refuses an unknown `op` with `UNKNOWN_OP`, which is safe. When the API version changed since recording, the preflight warns the human, and the human is responsible for starting the replay (§12). |
 | D-A3 | Keep tokens across a server restart | **Decided:** no. After a restart, the human authenticates again. This is often silent with the profile's identity provider cookies. Encrypted storage with an OS key store can come later if needed. |
 | D-A4 | Response size limit with `APIRequestContext` | Check `Content-Length` before the body is read. Use `fetch` with a stream reader only if a test shows memory problems. |
 | D-A5 | Self-signed TLS in test environments | **Decided:** `tls.caFile` first. `tls.insecureHosts` only for named hosts, with a warning in the run header. |
 | D-A6 | Swagger 2.0 | Supported, because Swagger UI often serves 2.0. The server converts it to 3.0 when it loads it: own code for the common parts (`host`, `basePath`, `schemes`, `definitions`, `parameters` with `in: body` and `formData`, `securityDefinitions`), or the `swagger2openapi` library. **Decided:** choose after a test with real 2.0 specs. |
 | D-A10 | Spec source | **Decided:** not configured. Specs are loaded at run time from the raw OpenAPI link that Swagger UI shows (§4.1) and kept in a local store with revisions by `info.version` and a hash guard (§4.2). |
 | D-A11 | Auths | **Decided:** not configured. The human creates them at run time in the API console with one of five ways, and the server saves the definitions without values (§6.2, §6.3). URLs follow the browser rule: only `policy.allowedDomains`, and `api.tokenUrls` for token requests (§5.3). |
-| D-A7 | Server-side generation of boundary and negative inputs | The server suggests values from the schema. The agent chooses and sends each one in its own call. No server loop sends requests. |
+| D-A7 | Server-side generation of boundary and negative inputs | **Decided:** the server suggests values from the schema. The agent chooses and sends each one in its own call. No server loop sends requests. |
 | D-A8 | Mixed browser and API cases in one scenario | **Decided:** yes. Roles can have a profile and an auth. |
 | D-A9 | Name of the shared secret list | Proposal, not final: `secretEnv` at the top level, with `replay.secretEnv` as an alias. |

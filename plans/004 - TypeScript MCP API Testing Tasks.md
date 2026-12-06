@@ -139,7 +139,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [ ] **A30. Scenario steps.** `api_request`, `api_assert`, `api_capture` steps, `roles[].auth`, `environment.apis`, validator rules for literal credentials (§12).
   Done when: validator unit tests pass, and old revisions stay valid.
 
-- [ ] **A31. Recorder and preflight.** Steps from `data.intent`. Redacted values become gaps. The preflight checks base URLs, auths and the spec revision. A human auth becomes a checkpoint.
+- [ ] **A31. Recorder and preflight.** Steps from `data.intent`. Redacted values become gaps. The preflight checks base URLs and auths. It warns, but does not fail, when `info.version` or the hash changed since recording, and lists the changed operations of the scenario (§12). A human auth becomes a checkpoint.
   Done when: replay integration tests record and replay a run with browser and API steps.
 
 - [ ] **A32. `API` page.** `/api-specs` with specs, source URLs, revisions, warnings, problems, **Refresh**, **Add** and coverage per spec (§8.3).
