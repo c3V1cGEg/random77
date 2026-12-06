@@ -60,6 +60,30 @@ Either way the run stays blocked for state-changing steps until the agent has ch
 signed-in account and page and recorded a reconcile event. If a login is needed, it pauses for you
 as on the first sign-in.
 
+## API auths
+
+API tests (`docs/api-testing.md`) use **auths** instead of browser sessions. An auth has a name, an optional role, the API origin, a way, and optionally the security schemes it satisfies, how it is applied (`apply`) and a check operation. Definitions are saved in `<dataDir>/api-auths.json` and hold no values. A field that looks like a credential, or is named like one, is refused.
+
+Ways that work now:
+
+- **`env`**: an API key, a bearer token, basic auth (`user` plus a password variable) or client credentials (`clientId`, `tokenUrl`, `scopes`, `audience`). The value comes from an environment variable named in `secretEnv`. A token URL must be in `policy.allowedDomains` or start with an `api.tokenUrls` prefix. A client-credentials token is refreshed before it expires.
+- **`paste`**: the human gets a token in another way (a CLI, Postman, the developer tools) and pastes it in the Authenticate panel. The value is sent once and never shown again.
+
+The ways `app-sign-in`, `spec-oauth` and `swagger` (a human sign-in in a visible window) come with the API console.
+
+UI API routes of the Authenticate panel (JSON only, with the Origin check):
+
+| Route | What it does |
+|---|---|
+| `GET /api/auths?origin=` | Definitions with state, expiry, allowed claims and the last check. No values. |
+| `POST /api/auths` | Creates or replaces a definition. |
+| `DELETE /api/auths` `{origin, name}` | Deletes the definition and its value. |
+| `POST /api/auths/paste` `{origin, name, value, kind?, user?, expiresIn?}` | Puts a pasted value in the vault. The answer has the state only. |
+| `POST /api/auths/test` `{origin, name}` | Sends one `GET` to the check operation with the credential: the auth's `check`, or a `GET` operation of a spec for the origin that needs authentication and has no required parameters (for example `/me`). Shows the status and the subject (`200 · approver01`). A `401` or `403` makes the auth `failed`. |
+| `POST /api/auths/forget` `{origin, name}` | Deletes the value from the vault and keeps the definition. |
+
+States: `missing`, `acquiring`, `valid`, `expired`, `failed`. After a server restart every auth is `missing` until it is authenticated again; `env` auths are acquired again when first used. A request with an auth that is not usable is `BLOCKED` with `AUTH_REQUIRED`: ask the human to authenticate it. The agent never gets a value and never tries to get one.
+
 ## What is never done
 
 - No credentials, tokens, cookies or MFA codes pass through MCP tools, the chat or the run

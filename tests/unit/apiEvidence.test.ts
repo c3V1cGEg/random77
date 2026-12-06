@@ -39,5 +39,7 @@ describe("API evidence masking", () => {
   it("matches sensitive names exactly or as a suffix, but not generic suffixes", () => {
     expect(["x-api-key", "user_password", "oauth_client_secret", "Refresh-Token", "token"].every((n) => isSensitiveField(n))).toBe(true);
     expect(["error_code", "next_page_token", "session_count", "tokens"].some((n) => isSensitiveField(n))).toBe(false);
+    expect(["session_id", "sessionId", "accessToken", "apiKey", "clientSecret", "x.api.key"].every((n) => isSensitiveField(n))).toBe(true);
+    expect(["codeId", "nextPageToken", "sessionCount", "authorId"].some((n) => isSensitiveField(n))).toBe(false);
   });
 });

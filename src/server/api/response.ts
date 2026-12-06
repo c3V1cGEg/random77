@@ -12,7 +12,10 @@ const CREDENTIAL_HEADERS = new Set(["set-cookie", "authorization", "www-authenti
 
 export const SENSITIVE_FIELDS = ["access_token", "refresh_token", "id_token", "token", "session", "sessionid", "cookie", "code", "password", "passwd", "secret", "client_secret", "api_key", "apikey", "private_key", "authorization"];
 
-const norm = (k: string) => k.toLowerCase().replace(/[-\s]/g, "_");
+/** `accessToken`, `Access-Token` and `access token` become `access_token`. */
+const norm = (k: string) => k.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase().replace(/[-\s.]/g, "_");
+/** Without separators, so `session_id` matches `sessionid` and `api_key` matches `apikey`. */
+const compact = (k: string) => k.replace(/_/g, "");
 
 /** Too generic to match as a suffix: `error_code`, `next_page_token` are not credentials. */
 const EXACT_ONLY = new Set(["code", "token", "session", "cookie"]);
@@ -20,7 +23,8 @@ const EXACT_ONLY = new Set(["code", "token", "session", "cookie"]);
 /** A sensitive name, or one that ends with one: `x_api_key`, `user_password`, `oauth_client_secret`. */
 export function isSensitiveField(name: string, extra: readonly string[] = []): boolean {
   const n = norm(name);
-  return SENSITIVE_FIELDS.some((f) => n === f || (!EXACT_ONLY.has(f) && n.endsWith(`_${f}`))) || extra.some((e) => norm(e) === n);
+  const c = compact(n);
+  return SENSITIVE_FIELDS.some((f) => n === f || c === compact(f) || (!EXACT_ONLY.has(f) && n.endsWith(`_${f}`))) || extra.some((e) => compact(norm(e)) === c);
 }
 
 export interface FilteredHeaders {
