@@ -16,7 +16,7 @@ import { applyToolsets } from "./mcp/toolsets.js";
 import { ReplayRepairs } from "./replay/repairs.js";
 import { ReplayEngine } from "./replay/engine.js";
 import type { PendingDialog, ToolResult } from "../shared/tools.js";
-import { truncate } from "./security/index.js";
+import { leaksBlocked, onLeakBlocked, truncate } from "./security/index.js";
 import { KnowledgeService } from "./knowledge/service.js";
 import { ApiService } from "./api/service.js";
 
@@ -55,6 +55,7 @@ export class App {
   readonly dialogs: DialogManager;
   readonly knowledge: KnowledgeService;
   readonly api: ApiService;
+  private unsubscribeLeaks: () => void = () => {};
   /** Final results of dialog-suspended operations, keyed by operation ID. */
   readonly suspendedOps = new Map<string, Promise<ToolResult>>();
   readonly refs = new RefRegistry();
@@ -97,6 +98,8 @@ export class App {
     this.evidence = new EvidenceRegistry(this.config.evidence.maxLogEntries);
     this.dialogs = new DialogManager(this.log);
     this.knowledge = new KnowledgeService(this.config.knowledge, this.config.dataDir, this.log);
+    // A leak blocked at the last check is a filter defect: logged without the value (plan 004 §6.6, 5).
+    this.unsubscribeLeaks = onLeakBlocked((where) => this.log(`LEAK_BLOCKED: a registered secret value was removed from the result of ${where}; total ${leaksBlocked()}`));
     this.api = new ApiService(this.config, (runId, refs) => {
       if (this.runs.store.has(runId)) this.runs.store.update(runId, (r) => void (r.apiSpecs = refs));
     });
@@ -318,6 +321,7 @@ export class App {
       await this.scheduler.shutdown(this.config.timeouts.operationMs);
       await this.sessions.shutdown();
       await this.api.dispose();
+      this.unsubscribeLeaks();
       await this.mcp?.closeAll();
       await this.http?.close();
     })();

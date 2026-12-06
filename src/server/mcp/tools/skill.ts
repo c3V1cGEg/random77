@@ -2,6 +2,7 @@ import path from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { buildBundle, loadSkillTree, SKILL_NAMES, SkillBundleError, type SkillName, type SkillTree } from "../../skill/bundle.js";
+import { scrubOutgoing } from "../../security/index.js";
 import type { ToolDeps } from "./runtime.js";
 
 /**
@@ -31,7 +32,7 @@ export function registerSkillTools(server: McpServer, deps: ToolDeps): void {
           const total = t.files.reduce((n, f) => n + f.bytes.length, 0);
           return { content: [{ type: "text" as const, text: JSON.stringify({ status: "OK", skill: t.name, version: t.version, bundleId: t.bundleId, files: t.files.length, totalBytes: total }) }] };
         }
-        return { content: [{ type: "text" as const, text: buildBundle(t, { maxBytes: deps.app.opts.maxSkillBundleBytes }) }] };
+        return { content: [{ type: "text" as const, text: scrubOutgoing(buildBundle(t, { maxBytes: deps.app.opts.maxSkillBundleBytes }), "get_testing_skill") }] };
       } catch (e) {
         const code = e instanceof SkillBundleError ? e.code : "ERROR";
         deps.app.log(`get_testing_skill failed: ${(e as Error).message}`);

@@ -6,7 +6,7 @@ import { errors as pwErrors } from "playwright";
 import type { App } from "../../app.js";
 import type { Admission, OperationContext, OperationKind, SettledOutcome } from "../../execution/index.js";
 import { SessionError } from "../../browser/index.js";
-import { PolicyError, redact, truncate } from "../../security/index.js";
+import { PolicyError, redact, scrubOutgoing, truncate } from "../../security/index.js";
 import { ID_PREFIX, newId } from "../../../shared/ids.js";
 import type { BlockReason, ToolStatus } from "../../../shared/status.js";
 import { ToolResultSchema, type ToolResult } from "../../../shared/tools.js";
@@ -316,12 +316,14 @@ export function blockedHint(reason: BlockReason): string {
 
 export const MAX_RESULT_CHARS = 60_000;
 
-export function toCallResult(r: ToolResult): CallToolResult {
+export function toCallResult(r: ToolResult, tool = "tool"): CallToolResult {
   // Contract guard: every tool answers with the compact envelope (§6).
   const parsed = ToolResultSchema.safeParse(r);
   if (!parsed.success) r = { status: "ERROR", error: "internal: tool produced an invalid result envelope" };
   let text = JSON.stringify(r);
   if (text.length > MAX_RESULT_CHARS) text = JSON.stringify({ status: "ERROR", error: `result exceeded ${MAX_RESULT_CHARS} characters`, hint: "Use a scoped or paginated request." });
+  // The final check: no registered secret value leaves the server, whatever filter missed it.
+  text = scrubOutgoing(text, tool);
   return { content: [{ type: "text", text }], ...(r.status === "ERROR" ? { isError: true } : {}) };
 }
 
@@ -340,9 +342,9 @@ export function defineTool<S extends z.ZodRawShape>(
 ): void {
   server.registerTool(name, { description, inputSchema: shape }, (async (args: z.infer<z.ZodObject<S>>, extra: { signal?: AbortSignal }) => {
     try {
-      return toCallResult(await handler(args, { signal: extra?.signal ?? new AbortController().signal }));
+      return toCallResult(await handler(args, { signal: extra?.signal ?? new AbortController().signal }), name);
     } catch (e) {
-      return toCallResult(errorResult(e, "observation"));
+      return toCallResult(errorResult(e, "observation"), name);
     }
   }) as never);
 }

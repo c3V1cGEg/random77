@@ -56,7 +56,7 @@ Do not mark a task done until its "Done when" is verified (type-check, build, re
 - [x] **A8. Events and evidence.** `data.http`, `data.intent`, assertion events for `expect`, the evidence file `api/<seq>-<name>.json` with all headers and bodies, credentials masked by the rules of §8.3 (§8.2). `run.json` records the spec revisions used. A run keeps its revision when a newer one appears.
   Done when: unit tests check the event data and that the evidence file is served as `text/plain`.
 
-- [ ] **A9. Final scrub in `toCallResult()`.** Run `scrubSecrets()` on every serialized tool result. Log `LEAK_BLOCKED` with no value and count it (§6.6, 5). This also closes the gap for `browser_snapshot` text (§2).
+- [x] **A9. Final scrub in `toCallResult()`.** Run `scrubSecrets()` on every serialized tool result. Log `LEAK_BLOCKED` with no value and count it (§6.6, 5). This also closes the gap for `browser_snapshot` text (§2).
   Done when: a unit test registers a value, shows it on a fixture page and checks that `browser_snapshot` does not return it.
 
 - [ ] **A10. Timeline rows.** The UI shows API events as `METHOD path → status · ms · auth` and opens the redacted evidence in a JSON view (§8.3).
