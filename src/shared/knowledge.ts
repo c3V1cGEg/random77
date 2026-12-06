@@ -143,7 +143,15 @@ export const GlossaryEntrySchema = z
     scope: z.string().trim().max(64),
   })
   .strict();
-export type GlossaryEntry = z.infer<typeof GlossaryEntrySchema> & { line: number };
+/**
+ * `literal`: the Term cell is in backticks, so the term is text exactly as the application shows it
+ * (the backticks are not part of the term). A literal term whose definition starts with "English:"
+ * is a term in another language.
+ */
+export type GlossaryEntry = z.infer<typeof GlossaryEntrySchema> & { line: number; literal?: true };
+
+/** A term written in backticks: the text without them, or undefined. */
+const unquote = (cell: string): string | undefined => /^`([^`]+)`$/.exec(cell.trim())?.[1]?.trim();
 
 const GLOSSARY_HEADER = ["term", "definition", "aliases", "scope"];
 
@@ -185,8 +193,9 @@ export function parseGlossary(text: string, file = "glossary.md"): ParseResult<G
       continue;
     }
     const [term, definition, aliases, scope] = cells as [string, string, string, string];
+    const literal = unquote(term);
     const r = GlossaryEntrySchema.safeParse({
-      term,
+      term: literal ?? term,
       definition,
       aliases: aliases
         .split(",")
@@ -198,7 +207,7 @@ export function parseGlossary(text: string, file = "glossary.md"): ParseResult<G
       issues.push(...zodIssues(r.error, "GLOSSARY_ROW", file, line));
       continue;
     }
-    entries.push({ ...r.data, line });
+    entries.push({ ...r.data, line, ...(literal !== undefined ? { literal: true as const } : {}) });
   }
   return { ok: true, value: entries, issues };
 }

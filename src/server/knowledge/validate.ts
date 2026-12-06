@@ -146,6 +146,35 @@ function linkIssues(file: string, markdown: string, files: Set<string>, lineOffs
 }
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
+
+/**
+ * The English prose of Markdown: without code blocks, inline code (literal application text), link
+ * targets, URLs and HTML comments.
+ */
+export function prose(markdown: string): string {
+  return markdown
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/^\s*(```|~~~)[\s\S]*?^\s*\1.*$/gm, " ")
+    .replace(/`[^`\n]*`/g, " ")
+    .replace(/\]\([^)]*\)/g, "] ")
+    .replace(/<?\bhttps?:\/\/[^\s>)]+>?/g, " ");
+}
+
+/** A word with a letter outside the English alphabet. */
+const FOREIGN_WORD = /[\p{L}\p{M}'’-]*[^\P{L}A-Za-z][\p{L}\p{M}'’-]*/gu;
+
+/** Up to 5 distinct words of `text` that are not English, for a warning. */
+export function foreignWords(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(FOREIGN_WORD)) {
+    out.add(m[0]);
+    if (out.size >= 5) break;
+  }
+  return [...out];
+}
+
+/** A glossary term in another language: in backticks, with the English translation first. */
+const isForeignTerm = (g: GlossaryEntry) => g.literal === true && /^english:/i.test(g.definition);
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export function validateTree(tree: KnowledgeTree): ValidationResult {
@@ -187,6 +216,14 @@ export function validateTree(tree: KnowledgeTree): ValidationResult {
       }
   }
 
+  for (const e of glossary) {
+    const termWords = foreignWords(e.term);
+    if (termWords.length && !e.literal) warnings.push(err("UNMARKED_TERM", `'${e.term}' is not English; write the term in backticks (\`${e.term}\`) and start the definition with "English: <translation>."`, "glossary.md", e.line));
+    else if (e.literal && termWords.length && !isForeignTerm(e)) warnings.push(err("NO_TRANSLATION", `'${e.term}' is not English; start the definition with "English: <translation>."`, "glossary.md", e.line));
+    const defWords = foreignWords(prose(e.definition));
+    if (defWords.length) warnings.push(err("NON_ENGLISH_TEXT", `the definition of '${e.term}' has words that are not English: ${defWords.join(", ")}; write English, and put application text in backticks`, "glossary.md", e.line));
+  }
+
   // Retired IDs.
   let retired: RetiredId[] = [];
   const retiredText = tree.text.get("retired-ids.yaml");
@@ -225,6 +262,7 @@ export function validateTree(tree: KnowledgeTree): ValidationResult {
   }
   for (const r of retired) if (r.replacedBy && !byId.has(r.replacedBy)) errors.push(err("UNRESOLVED_REFERENCE", `${r.id} is replaced by ${r.replacedBy}, which does not exist`, "retired-ids.yaml"));
 
+  const foreignTerms = glossary.filter(isForeignTerm).map((g) => ({ term: g.term, re: new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(g.term)}(?=$|[^\\p{L}\\p{N}])`, "iu") }));
   const aliasPatterns = glossary.flatMap((g) => g.aliases.map((a) => ({ alias: a, term: g.term, re: new RegExp(`(^|[^\\p{L}\\p{N}])${escapeRe(a)}(?=$|[^\\p{L}\\p{N}])`, "iu") })));
   for (const rule of rules) {
     const fm = rule.frontmatter;
@@ -240,8 +278,11 @@ export function validateTree(tree: KnowledgeTree): ValidationResult {
     errors.push(...listDepthIssues(rule.body, rule.path, rule.bodyLine));
     const w = words(rule.body);
     if (w > MAX_RULE_WORDS) warnings.push(err("RULE_TOO_LONG", `${w} words; split long rules into linked rules (about ${MAX_RULE_WORDS} words at most)`, rule.path, rule.bodyLine));
-    const prose = `${fm.title}\n${rule.body.replace(/```[\s\S]*?```/g, "").replace(/`[^`]*`/g, "")}`;
-    for (const a of aliasPatterns) if (a.re.test(prose)) warnings.push(err("NON_PREFERRED_TERM", `'${a.alias}' is an alias; use the preferred term '${a.term}'`, rule.path));
+    const text = prose(`${fm.title}\n${rule.body}`);
+    for (const a of aliasPatterns) if (a.re.test(text)) warnings.push(err("NON_PREFERRED_TERM", `'${a.alias}' is an alias; use the preferred term '${a.term}'`, rule.path));
+    for (const t of foreignTerms) if (t.re.test(text)) warnings.push(err("UNMARKED_TERM", `'${t.term}' is a term in another language; write it as \`${t.term}\``, rule.path));
+    const other = foreignWords(text);
+    if (other.length) warnings.push(err("NON_ENGLISH_TEXT", `words that are not English: ${other.join(", ")}; write the text in English, and put application text in backticks`, rule.path));
   }
 
   for (const [file, text] of tree.text) {

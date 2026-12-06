@@ -2,7 +2,7 @@
 
 ## Writing protocol
 
-- Write in English. Use short, direct sentences, in the active voice. Follow the principles of ASD-STE100 (Simplified Technical English); formal compliance is not necessary.
+- Write in English (see [Language and terms](#language-and-terms)). Use short, direct sentences, in the active voice. Follow the principles of ASD-STE100 (Simplified Technical English); formal compliance is not necessary.
 - Write one requirement or one idea in each sentence.
 - Use the preferred terms of [the glossary](glossary.md). Do not use synonyms for style. If a concept has no term, add a glossary entry in the same pull request. If a meaning is not clear, ask. Do not guess.
 - Keep definitions in the glossary. Do not copy them into rules.
@@ -12,6 +12,36 @@
 - A rule describes the intended behavior, not a sequence of clicks.
 - Mark open questions and examples clearly. An open question is not a test oracle.
 - Do not record a defect as a rule. A rule states what the application must do.
+
+## Language and terms
+
+The application can use another language than English, for example Estonian. The rules must show clearly which words are the application's terms and which words are the English description.
+
+- Write all text in English: titles, rules, glossary definitions, image alt text and tags.
+- Write text that the application shows (labels, buttons, menu items, field names, status values, messages, document types) exactly as the application shows it, in backticks: `Kinnitatud`. Do this for English application text too. Text in backticks is literal. Text outside backticks is the English description.
+- Do not translate, shorten or inflect text in backticks. Use the form that the application shows, and build the English sentence around it: "the `Tellimus` page", not "the tellimuse page".
+- Put one term in one pair of backticks. Do not put English words into the backticks, and do not put application words outside them.
+- Add the English meaning in parentheses after the first use in a rule: `Kinnitatud` (confirmed).
+- A domain term in another language needs a glossary entry. Write the term in backticks in the `Term` cell. Start the definition with `English: <translation>.`, then define the term in English.
+- IDs, file names, folder names, scopes and tags use English and ASCII letters only.
+- If a title starts with a backtick, put the title in double quotes (YAML).
+
+| Not clear | Clear |
+|---|---|
+| Kui tellimus on kinnitatud, the user cannot change it. | When the status of an order is `Kinnitatud` (confirmed), the user cannot change the order. |
+| The kinnitatud tellimus is read-only. | An order with the status `Kinnitatud` is read-only. |
+| Salvesta is disabled until the form is valid. | The `Salvesta` (save) button is disabled until the form is valid. |
+| `Kinnitatud order` | the `Kinnitatud` order |
+
+Glossary entry:
+
+```markdown
+| Term | Definition | Aliases | Scope |
+|---|---|---|---|
+| `Kinnitatud` | English: confirmed. The status of an order that an approver accepted. |  | orders |
+```
+
+The validator warns about words with letters outside the English alphabet outside backticks (`NON_ENGLISH_TEXT`), and about glossary terms in another language that a rule does not put in backticks (`UNMARKED_TERM`). It cannot find words in another language that use only English letters. The author and the reviewer must check them.
 
 ## Rule format
 

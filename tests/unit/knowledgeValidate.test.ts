@@ -111,6 +111,48 @@ describe("knowledge validator", () => {
     expect(warningCodes(variant({ [UX]: rule("UX-TABLE-003", "", "Repurchased items. Use `purchase` here.") }))).toEqual([]);
   });
 
+  describe("terms in another language", () => {
+    const G = `${base.text.get("glossary.md")}| \`Kinnitatud\` | English: confirmed. The approver accepted the \`Tellimus\`. |  | orders |\n| \`Tellimus\` | English: order. The order document. |  | orders |\n`;
+    const warnings = (body: string, glossary = G) => validateTree(variant({ "glossary.md": glossary, [UX]: rule("UX-TABLE-003", "", body) })).warnings;
+
+    it("reads a term in backticks as literal application text, without the backticks", () => {
+      const g = validateTree(variant({ "glossary.md": G })).glossary;
+      expect(g.find((e) => e.term === "Kinnitatud")).toMatchObject({ literal: true, definition: "English: confirmed. The approver accepted the `Tellimus`." });
+      expect(g.find((e) => e.term === "Order")!.literal).toBeUndefined();
+      expect(validateTree(variant({ "glossary.md": G })).warnings).toEqual([]);
+    });
+
+    it("accepts English text with the terms in backticks, in the title too", () => {
+      expect(warnings("When the status is `Kinnitatud` (confirmed), the user cannot change the `Tellimus`. See [the list](https://example.com/tellimused/ülevaade).")).toEqual([]);
+      const t = variant({ "glossary.md": G, [UX]: rule("UX-TABLE-003").replace("title: T UX-TABLE-003", 'title: "`Kinnitatud` orders are read-only"') });
+      expect(validateTree(t).warnings).toEqual([]);
+    });
+
+    it("warns about a glossary term in another language that is not marked in a rule", () => {
+      expect(warnings("When the status is Kinnitatud, the user cannot change the tellimus.").map((w) => [w.code, w.message])).toEqual([
+        ["UNMARKED_TERM", expect.stringContaining("`Kinnitatud`")],
+        ["UNMARKED_TERM", expect.stringContaining("`Tellimus`")],
+      ]);
+    });
+
+    it("warns about words that are not English outside backticks, in the rule and the title", () => {
+      const w = warnings("Kui tellimus on kinnitatud, the user cannot change it. Müüja sees the `Tühistatud` status.");
+      expect(w.map((x) => x.code)).toContain("NON_ENGLISH_TEXT");
+      expect(w.find((x) => x.code === "NON_ENGLISH_TEXT")!.message).toContain("Müüja");
+      expect(w.find((x) => x.code === "NON_ENGLISH_TEXT")!.message).not.toContain("Tühistatud");
+      const t = variant({ [UX]: rule("UX-TABLE-003").replace("title: T UX-TABLE-003", "title: Tühistatud orders") });
+      expect(validateTree(t).warnings.map((x) => x.code)).toEqual(["NON_ENGLISH_TEXT"]);
+    });
+
+    it("warns about glossary entries without a mark, a translation or an English definition", () => {
+      const g = (row: string) => validateTree(variant({ "glossary.md": `${base.text.get("glossary.md")}${row}\n` })).warnings.map((w) => w.code);
+      expect(g("| Kinnitatud tellimus | English: confirmed order. Accepted. |  | orders |")).toEqual([]);
+      expect(g("| Müük | English: sale. A sale. |  | orders |")).toEqual(["UNMARKED_TERM"]);
+      expect(g("| `Müük` | A sale. |  | orders |")).toEqual(["NO_TRANSLATION"]);
+      expect(g("| `Müük` | English: sale. Kõik müügid. |  | orders |")).toEqual(["NON_ENGLISH_TEXT"]);
+    });
+  });
+
   it("gives the same result for the same input", () => {
     expect(JSON.stringify(validateTree(variant({ [BR]: null })))).toBe(JSON.stringify(validateTree(variant({ [BR]: null }))));
   });

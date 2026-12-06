@@ -22,13 +22,13 @@ describe("get_testing_skill", () => {
 
   it("version mode is a cheap check", async () => {
     const v = await c.call("get_testing_skill", { mode: "version" });
-    expect(v).toMatchObject({ status: "OK", skill: "browser-testing", version: "1.3.0", files: 21 });
-    expect(v.bundleId).toMatch(/^browser-testing@1\.3\.0\+[0-9a-f]{12}$/);
+    expect(v).toMatchObject({ status: "OK", skill: "browser-testing", version: "1.3.1", files: 21 });
+    expect(v.bundleId).toMatch(/^browser-testing@1\.3\.1\+[0-9a-f]{12}$/);
   });
 
   it("serves the knowledge-extraction skill on request", async () => {
     const v = await c.call("get_testing_skill", { mode: "version", skill: "knowledge-extraction" });
-    expect(v).toMatchObject({ status: "OK", skill: "knowledge-extraction", version: "1.0.0", files: 3 });
+    expect(v).toMatchObject({ status: "OK", skill: "knowledge-extraction", version: "1.1.0", files: 4 });
     const r = await c.client.callTool({ name: "get_testing_skill", arguments: { skill: "knowledge-extraction" } });
     const parsed = parseBundle((r.content as { text: string }[])[0]!.text);
     expect(parsed.bundleId).toBe(v.bundleId);

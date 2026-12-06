@@ -2,7 +2,7 @@
 name: browser-testing
 description: Plan, execute and document authorized browser tests using the local TypeScript MCP server, including multi-user workflows, interactive run control, and evidence-based assertions.
 metadata:
-  version: "1.3.0"
+  version: "1.3.1"
 ---
 
 # Browser testing

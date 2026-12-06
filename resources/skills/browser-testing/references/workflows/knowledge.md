@@ -11,7 +11,7 @@ The knowledge base is a separate Git repository of approved business rules and U
    - `unavailable`, `not-a-clone`, `no-default-branch`: plan from the task only. Say in the plan that knowledge was not available.
    - `fetch-failed`, `invalid`: you can use the results, but say in the plan and the report that they may be stale or incomplete.
 3. From the task, find the application, domain, features, component types and terms. Search with `knowledge_search` (words, IDs, ID prefix, scope, tags, kind). Use the glossary results to find the preferred terms.
-4. Read only the matching rules with `knowledge_read` (depth 1, or 2 when the links matter). Do not load the whole knowledge base.
+4. Read only the matching rules with `knowledge_read` (depth 1, or 2 when the links matter). Do not load the whole knowledge base. Text in backticks in a rule is the exact application text (for example a label in the application's language): use it as it is in locators and assertions; the words around it are the English description.
 5. Load the general UI standards for the component types in scope and the business exceptions to them (`exception_to`). An exception wins over the general standard in its scope.
 
 ## In the plan

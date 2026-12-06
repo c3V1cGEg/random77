@@ -28,12 +28,12 @@ const code = (fn: () => unknown) => {
 describe("skill bundle", () => {
   it("round-trips the canonical tree byte-exact through the reference parser", () => {
     const tree = loadSkillTree(ROOT);
-    expect(tree.version).toBe("1.3.0");
-    expect(tree.bundleId).toMatch(/^browser-testing@1\.3\.0\+[0-9a-f]{12}$/);
+    expect(tree.version).toBe("1.3.1");
+    expect(tree.bundleId).toMatch(/^browser-testing@1\.3\.1\+[0-9a-f]{12}$/);
     expect(tree.files[0]!.path).toBe("SKILL.md");
     const text = buildBundle(tree);
     const parsed = parseBundle(text);
-    expect(parsed).toMatchObject({ name: "browser-testing", version: "1.3.0", bundleId: tree.bundleId });
+    expect(parsed).toMatchObject({ name: "browser-testing", version: "1.3.1", bundleId: tree.bundleId });
     expect(parsed.files.map((f) => f.path)).toEqual(tree.files.map((f) => f.path));
     for (const f of parsed.files) {
       const disk = fs.readFileSync(path.join(ROOT, f.path));
@@ -43,7 +43,7 @@ describe("skill bundle", () => {
     // Deterministic: same tree, same bundle.
     expect(buildBundle(loadSkillTree(ROOT))).toBe(text);
     expect(text.indexOf("## Bootstrap instructions")).toBeLessThan(text.indexOf("BEGIN FILE:"));
-    expect(text.trimEnd().split("\n").at(-1)).toMatch(/^BUNDLE COMPLETE: browser-testing@1\.3\.0\+/);
+    expect(text.trimEnd().split("\n").at(-1)).toMatch(/^BUNDLE COMPLETE: browser-testing@1\.3\.1\+/);
   });
 
   it("keeps adversarial and multi-byte bodies intact", () => {
@@ -95,10 +95,10 @@ describe("skill bundle", () => {
     const dir = path.resolve("resources/skills/knowledge-extraction");
     const tree = loadSkillTree(dir);
     expect(tree.name).toBe("knowledge-extraction");
-    expect(tree.bundleId).toMatch(/^knowledge-extraction@1\.0\.0\+[0-9a-f]{12}$/);
+    expect(tree.bundleId).toMatch(/^knowledge-extraction@1\.1\.0\+[0-9a-f]{12}$/);
     const text = buildBundle(tree);
     expect(text.startsWith("# Knowledge-extraction skill bundle\n")).toBe(true);
-    expect(parseBundle(text)).toMatchObject({ name: "knowledge-extraction", version: "1.0.0", bundleId: tree.bundleId });
+    expect(parseBundle(text)).toMatchObject({ name: "knowledge-extraction", version: "1.1.0", bundleId: tree.bundleId });
     expect(code(() => loadSkillTree(tmpTree({ "SKILL.md": SKILL.replace("name: browser-testing", "name: other-skill") })))).toBe("SKILL_INVALID");
     expect(code(() => parseBundle(text.replaceAll("knowledge-extraction@", "other-skill@").replace("SKILL: knowledge-extraction", "SKILL: other-skill")))).toBe("BUNDLE_INVALID");
   });

@@ -56,6 +56,8 @@ Retired IDs: `retired-ids.yaml` at the repository root lists `{ id, replacedBy?,
 
 `Aliases` is a comma-separated list of non-preferred terms. The validator flags an alias that appears in a rule. Deciding whether two terms mean the same thing stays with the agent and the reviewer.
 
+All text is English. Application text (labels, status values, terms in the application's language) is written in backticks, exactly as the application shows it, so the reader can see which words are terms and which words are the description. A term in backticks in the `Term` cell is literal; the backticks are not part of the term. A literal term whose definition starts with `English: <translation>.` is a term in another language. The full writing rules are in the bootstrap `CONTRIBUTING.md` ("Language and terms") and in the knowledge-extraction skill.
+
 ## KD5 — Reading approved knowledge
 
 The approved knowledge is the tree of `<remote>/<defaultBranch>` after `git fetch`. The server reads it with `git ls-tree` and `git cat-file`, without a checkout. So uncommitted files, the checked-out branch and unmerged branches are never read as approved knowledge. Each run that uses knowledge records the commit ID of this revision.
@@ -69,7 +71,7 @@ Allowed paths:
 - the folders `schemas/`, `tooling/`, `.github/`, `.gitlab/`;
 - `applications/<application>/`: Markdown files, and any file in `assets/`. Every Markdown file except `README.md` is a rule.
 
-Errors fail the validation. Warnings are for the reviewer: a rule longer than 250 words, a glossary alias in a rule, the same term with different definitions, an alias that is also a preferred term, an image without alt text, and a missing glossary.
+Errors fail the validation. Warnings are for the reviewer: a rule longer than 250 words, a glossary alias in a rule, the same term with different definitions, an alias that is also a preferred term, an image without alt text, a missing glossary, words with letters outside the English alphabet outside backticks (`NON_ENGLISH_TEXT`), a glossary term in another language without backticks in a rule or in the glossary (`UNMARKED_TERM`), and such a term without an English translation (`NO_TRANSLATION`). Words in another language that use only English letters are found only through the glossary.
 
 The index maps each ID to its file path, title, application, kind, scope, tags, a short summary, and the forward and reverse relations. It also lists the glossary terms and the unresolved references. A file holds one rule, so the index has no anchors. The index is JSON, generated from one revision and stored in the server's data folder (`<dataDir>/knowledge/index-<commit>.json`). It is not committed. The same revision gives the same bytes.
 

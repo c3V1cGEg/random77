@@ -49,10 +49,10 @@ describe("skill installation", () => {
     const { root, target } = project();
     const text = buildBundle(loadSkillTree(path.resolve("resources/skills/browser-testing")));
     const r = installSkill(text, target);
-    expect(r).toMatchObject({ action: "installed", version: "1.3.0" });
+    expect(r).toMatchObject({ action: "installed", version: "1.3.1" });
     const src = snapshot(path.resolve("resources/skills/browser-testing"));
     const got = snapshot(target);
-    expect(JSON.parse(got[INSTALL_MANIFEST]!)).toMatchObject({ version: "1.3.0", bundleId: r.bundleId });
+    expect(JSON.parse(got[INSTALL_MANIFEST]!)).toMatchObject({ version: "1.3.1", bundleId: r.bundleId });
     delete got[INSTALL_MANIFEST];
     expect(got).toEqual(src);
     expect(fs.readdirSync(path.join(root, ".claude"))).toEqual(["skills"]);
@@ -161,7 +161,7 @@ describe("skill installation", () => {
     expect(errCode(() => installSkill(ke, target))).toBe("UNSAFE_TARGET");
     expect(fs.existsSync(target)).toBe(false);
     installSkill(buildBundle(loadSkillTree(path.resolve("resources/skills/browser-testing"))), target);
-    expect(installSkill(ke, keTarget)).toMatchObject({ action: "installed", version: "1.0.0" });
+    expect(installSkill(ke, keTarget)).toMatchObject({ action: "installed", version: "1.1.0" });
     expect(fs.readdirSync(path.join(root, ".claude", "skills")).sort()).toEqual(["browser-testing", "knowledge-extraction"]);
     expect(snapshot(keTarget)["SKILL.md"]).toBe(read(path.resolve("resources/skills/knowledge-extraction"), "SKILL.md"));
     expect(read(target, "SKILL.md")).toMatch(/^name: browser-testing$/m);
